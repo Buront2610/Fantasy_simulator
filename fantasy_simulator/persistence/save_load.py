@@ -11,7 +11,7 @@ import tempfile
 from typing import Any, Literal, Optional
 
 from .migrations import CURRENT_VERSION, UnsupportedSaveVersion, migrate
-from ..i18n import get_locale, set_locale
+from ..i18n import set_locale
 from ..simulation import Simulator
 
 logger = logging.getLogger(__name__)
@@ -63,24 +63,32 @@ def _load_failure(exc: Exception) -> LoadFailure:
     return "corrupted"
 
 
-def load_simulation_with_reason(path: str) -> tuple[Simulator | None, LoadFailure | None]:
-    """Return a stable failure category for callers that can offer a recovery action."""
+def load_simulation_with_reason(
+    path: str,
+    *,
+    restore_locale: bool = True,
+) -> tuple[Simulator | None, LoadFailure | None]:
+    """Load a snapshot with a stable failure category.
+
+    The default restores the save's display locale after successful hydration.
+    Pass ``restore_locale=False`` to keep the caller's selected locale.
+    """
     try:
         with open(path, "r", encoding="utf-8") as handle:
             data: Any = json.load(handle)
         data = migrate(data)
         simulator = Simulator.from_dict(data)
-        # Only switching to a fully loaded file should change the user's locale.
-        set_locale(data.get("locale", get_locale()))
+        if restore_locale and "locale" in data:
+            set_locale(data["locale"])
         return simulator, None
     except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
         logger.debug("Failed to load simulation from %s: %s", path, exc, exc_info=True)
         return None, _load_failure(exc)
 
 
-def load_simulation(path: str) -> Optional[Simulator]:
-    """Load a snapshot, preserving the original simulator-or-None API."""
-    simulator, reason = load_simulation_with_reason(path)
+def load_simulation(path: str, *, restore_locale: bool = True) -> Optional[Simulator]:
+    """Load a snapshot or return None; opt out of restoring its locale if needed."""
+    simulator, reason = load_simulation_with_reason(path, restore_locale=restore_locale)
     if reason is not None:
         logger.error("Failed to load simulation from %s: %s", path, reason)
     return simulator

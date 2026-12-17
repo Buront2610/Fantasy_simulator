@@ -297,6 +297,31 @@ supports:
 - save snapshots
 - location history browsing
 
+### Snapshot display language from Python
+
+The CLI still switches to the saved display language after a successful load.
+An embedding application can keep its own language instead and choose a display
+language for one operation:
+
+```python
+from fantasy_simulator.i18n import use_locale
+from fantasy_simulator.persistence import load_simulation_with_reason
+
+def render_summary(path: str, locale: str) -> str:
+    with use_locale(locale):  # "ja" or "en"
+        sim, reason = load_simulation_with_reason(path, restore_locale=False)
+        if sim is None:
+            raise ValueError(f"Cannot load snapshot: {reason}")
+        return sim.get_summary()
+```
+
+Use a separate scope for each load, report or save that needs a particular
+language. A scope restores the caller's language even if an operation raises.
+Saving within a scope writes the chosen language to the existing `locale` field;
+loading with `restore_locale=False` just ignores the saved preference. A scope
+does not set a permanent language on a world, translate previously stored
+free-form text, or make shared mutable simulators safe to advance concurrently.
+
 ## Design Direction
 
 - Adventures remain inside the main simulation instead of becoming a separate

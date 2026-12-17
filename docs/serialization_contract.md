@@ -11,6 +11,11 @@ the world model is split across typed helpers and compatibility adapters.
 - `Simulator.to_dict()` and `World.to_dict()` own new saves.
 - `load_simulation()` applies migrations before hydrating `Simulator` and
   `World`.
+- The top-level `locale` is a display preference, not world state.
+  The file loader restores it only after successful hydration by default (the
+  CLI behavior). Both file-loader variants accept `restore_locale=False`;
+  `Simulator.from_dict()` does not switch languages. Saving writes the active
+  display language, including an explicit `use_locale()` scope if present.
 
 ## Canonical Sources
 
