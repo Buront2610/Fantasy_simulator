@@ -214,3 +214,128 @@ def test_cumulative_serious_injury_leaves_goods_at_actual_site(cargo_world, monk
     assert sim.world.assets.stocks[("moon_silver", owner, AssetRef("site", "destination"))] == 6
     assert f"cargo:{run.adventure_id}:deliver" not in sim.world.assets.operations
     Simulator.from_dict(sim.to_dict())
+
+
+def _rescue_at_destination(sim, hero, *, disposition):
+    """Place a witness where a carrier is stationary before (or just after) delivery."""
+    source = depart(sim, hero)
+    advance_due(sim, source)
+    advance_due(sim, source)
+    assert source.state == "exploring" and hero.location_id == "destination"
+    if disposition == "delivered":
+        sim.world.routes = [sim.world.routes[0]]  # No return leg yet.
+        advance_due(sim, source)
+        assert source.objective.cargo.state == "delivered"
+    elif disposition == "dropped":
+        sim.world.assets.drop_carried(AssetRef("character", hero.char_id), AssetRef("site", "destination"),
+                                      operation_id="drop-at-incident", tick=sim.elapsed_days + 1)
+    hero.injury_status = "serious"
+    source.schedule.next_step_tick += 30
+    witness = Character("Medic", 28, "Female", "Human", "Mage", char_id="medic", location_id="destination")
+    sim.world.add_character(witness)
+    sim._maybe_start_adventure(year_fraction=1 / 360)
+    rescue = sim.world.get_adventure_by_id(witness.active_adventure_id)
+    assert rescue.objective.source_adventure_id == source.adventure_id
+    while rescue.state != "exploring":
+        advance_due(sim, rescue)
+    return source, rescue
+
+
+@pytest.mark.parametrize("disposition", ["carried", "dropped", "delivered"])
+def test_rescue_closes_original_shipment_without_moving_or_duplicating_goods(cargo_world, disposition):
+    sim, hero = cargo_world
+    source, rescue = _rescue_at_destination(sim, hero, disposition=disposition)
+    ledger = deepcopy(sim.world.assets.to_dict())
+    advance_due(sim, rescue)
+    assert source.is_resolved and source.outcome == "rescued"
+    assert source.objective.status == ("completed" if disposition == "delivered" else "failed")
+    assert source.objective.cargo.state == ("delivered" if disposition == "delivered" else "stranded")
+    assert sim.world.assets.to_dict() == ledger
+    assert hero.active_adventure_id == rescue.adventure_id
+    restored = Simulator.from_dict(sim.to_dict())
+    assert restored.world.assets.to_dict() == ledger
+    assert restored.world.get_adventure_by_id(source.adventure_id).objective == source.objective
+    finish(sim, rescue)
+    assert Simulator.from_dict(sim.to_dict()).world.assets.to_dict() == ledger
+
+
+def test_cargo_rescue_record_failure_rolls_back_both_parties_then_retries_once(cargo_world, monkeypatch):
+    sim, hero = cargo_world
+    source, rescue = _rescue_at_destination(sim, hero, disposition="carried")
+    sim.elapsed_days = rescue.schedule.next_step_tick - 1
+    before = deepcopy(sim.to_dict())
+    original = sim._record_adventure_step_result
+
+    def fail(*args):
+        original(*args)
+        assert source.objective.cargo.state == "stranded"
+        raise RuntimeError("rescue recording interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sim, "_record_adventure_step_result", fail)
+        with pytest.raises(RuntimeError, match="rescue recording interrupted"):
+            sim._advance_scheduled_adventures()
+    assert sim.to_dict() == before
+    assert source.objective.cargo.state == "in_transit" and hero.active_adventure_id == source.adventure_id
+    sim._advance_scheduled_adventures()
+    assert source.objective.cargo.state == "stranded"
+    assert sum(r.kind == "adventure_rescued" for r in sim.world.event_records) == 1
+    Simulator.from_dict(sim.to_dict())
+
+
+def test_disconnected_carrier_settles_at_real_waypoint_when_supplies_run_out(cargo_world):
+    from fantasy_simulator.simulation.adventure_travel import MAX_RETURN_WAIT_DAYS
+
+    sim, hero = cargo_world
+    run = depart(sim, hero)
+    advance_due(sim, run)
+    for route in sim.world.routes:
+        route.blocked = True
+    advance_due(sim, run)
+    for _ in range(MAX_RETURN_WAIT_DAYS):
+        advance_due(sim, run)
+    assert run.outcome == "stranded" and run.objective.cargo.state == "stranded"
+    assert run.objective.status == "failed"
+    owner = AssetRef("character", hero.char_id)
+    assert sim.world.assets.stocks[("moon_silver", owner, AssetRef("site", "waypoint"))] == 6
+    assert sim.world.assets.stocks[("moon_silver", owner, AssetRef("site", "home"))] == 4
+    assert f"cargo:{run.adventure_id}:deliver" not in sim.world.assets.operations
+    assert Simulator.from_dict(sim.to_dict()).world.assets.to_dict() == sim.world.assets.to_dict()
+
+
+@pytest.mark.parametrize("steps", [360, 3])
+def test_cargo_estimate_matches_uninterrupted_travel_and_is_read_only(cargo_world, steps):
+    sim, hero = cargo_world
+    sim.adventure_steps_per_year = steps
+    hero.dexterity = hero.wisdom = 90
+    sim.world.routes[0].route_type = "trail"
+    before = sim.to_dict()
+    estimate = sim.estimate_cargo_transport(hero.char_id, "destination")
+    assert estimate.route == ("home", "waypoint", "destination")
+    assert sim.to_dict() == before
+    run = depart(sim, hero)
+    start = run.schedule.last_tick
+    assert run.schedule.initial_provisions == estimate.budget
+    advance_due(sim, run)
+    advance_due(sim, run)
+    assert run.state == "exploring" and run.schedule.last_tick - start == estimate.outbound
+    advance_due(sim, run)
+    assert run.objective.cargo.state == "delivered"
+    assert run.schedule.last_tick - start == estimate.outbound + estimate.handling
+    finish(sim, run)
+    assert run.outcome == "safe_return"
+    assert run.schedule.last_tick - start == estimate.outbound + estimate.handling + estimate.returning
+
+
+def test_cargo_estimate_precedes_quantity_and_blank_preserves_stock(cargo_world):
+    sim, _ = cargo_world
+    before = sim.to_dict()
+    output, answers = [], iter(["1", "1", ""])
+    ctx = SimpleNamespace(
+        inp=SimpleNamespace(read_line=lambda _: next(answers)),
+        out=SimpleNamespace(print_line=output.append, print_warning=pytest.fail),
+    )
+    assert not request_cargo_transport(sim, ctx)
+    assert "home → waypoint → destination" in output
+    assert "7" in output[-1] and "10" in output[-1]
+    assert sim.to_dict() == before

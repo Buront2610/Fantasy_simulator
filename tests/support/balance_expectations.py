@@ -23,3 +23,9 @@ MIN_TOTAL_MAGIC_COMBAT_ACTIONS = 1
 # Keep gameplay bands unchanged; reserve 30 KB for this persistent, non-duplicated state.
 MAX_WORLD_HEALTH_SAVE_JSON_BYTES = 1_530_000
 MAX_WORLD_HEALTH_EVENT_RECORDS = 1_500
+
+# Aethoria starts near danger 48 and roads 46. Allow large local shocks, not
+# the old convergence to danger 96 / roads 0 or the collapse of regional contrast.
+MAX_LOCATION_MEAN_ABS_DRIFT = 25
+MIN_DANGER_SPAN = 20
+MIN_ROAD_CONDITION_MEAN = 25

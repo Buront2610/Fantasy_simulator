@@ -102,6 +102,10 @@ def _show_event_log(sim: Any, ctx: UIContext, last_n: int | None = None) -> None
 
 
 def _update_dirty_state_for_action(action: str, sim: Any, ctx: UIContext, current_dirty: bool = False) -> bool | None:
+    if action in {"advance_1_day", "advance_daily_live", "advance_1_year", "advance_5_years", "advance_auto"}:
+        if sim.get_pending_adventure_choices():
+            ctx.out.print_warning(tr("auto_pause_pending_decision"))
+            return current_dirty
     if action == "transport_cargo":
         return request_cargo_transport(sim, ctx) or current_dirty
     if action == "advance_1_day":
@@ -120,8 +124,7 @@ def _update_dirty_state_for_action(action: str, sim: Any, ctx: UIContext, curren
         _advance_auto(sim, ctx=ctx)
         return True
     if action == "resolve_pending_choice":
-        _resolve_pending_adventure_choice(sim, ctx=ctx)
-        return True
+        return _resolve_pending_adventure_choice(sim, ctx=ctx) or current_dirty
     if action == "save_snapshot":
         return not _save_simulation_snapshot(sim, ctx=ctx)
     return None
@@ -179,7 +182,15 @@ def _show_results(sim: Any, ctx: UIContext | None = None) -> None:
         out.print_separator("=")
         out.print_heading(f"  {tr('post_results')}")
         out.print_separator("=")
-        action = ctx.choose_key(tr("what_to_view"), _result_menu_options())
+        options = _result_menu_options()
+        if any(run.pending_choice is not None for run in sim.world.active_adventures):
+            pending = sim.get_pending_adventure_choices()
+            number = next(i for i, (key, _) in enumerate(options, 1) if key == "resolve_pending_choice")
+            out.print_warning(tr("choice.prompt_now", year=sim.world.year, month=sim.current_month,
+                                 day=sim.current_day, count=len(pending), number=number))
+            for item in pending:
+                out.print_line(f"  {item['character_name']} | {item['prompt']}")
+        action = ctx.choose_key(tr("what_to_view"), options)
 
         dirty_state = _update_dirty_state_for_action(action, sim, ctx, has_unsaved_changes)
         if dirty_state is not None:

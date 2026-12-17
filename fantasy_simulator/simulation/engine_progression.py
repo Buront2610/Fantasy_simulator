@@ -33,7 +33,20 @@ class EngineProgressionMixin:
         This is the canonical progression path. Month and year helpers
         delegate here so that partial-month state is preserved naturally.
         """
+        self._advance_window(days, pause_on_choice=False)
+
+    def advance_until_decision(self, max_days: int) -> int:
+        """Stop at a player decision, not at unrelated news. Return actual days."""
+        if max_days <= 0 or self._has_decision():
+            return 0
+        return self._advance_window(max_days, pause_on_choice=True)
+
+    def _has_decision(self) -> bool:
+        return any(run.pending_choice is not None for run in self.world.active_adventures)
+
+    def _advance_window(self, days: int, *, pause_on_choice: bool) -> int:
         self.pending_notifications.clear()
+        start = self.elapsed_days
         for _ in range(days):
             if self.current_month == 1 and self.current_day == 1:
                 self._reset_yearly_trackers()
@@ -46,6 +59,9 @@ class EngineProgressionMixin:
             self.elapsed_days += 1
             if year_delta:
                 self.world.advance_time(year_delta)
+            if pause_on_choice and self._has_decision():
+                break
+        return self.elapsed_days - start
 
     def _reset_yearly_trackers(self) -> None:
         """Clear per-year transient state at a new in-world year boundary."""

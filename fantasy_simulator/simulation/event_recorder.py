@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from ..world_event.api import WorldChangeRecording
 from ..world_event.models import EventResult, WorldEventRecord, generate_record_id
 
 if TYPE_CHECKING:
@@ -56,6 +57,13 @@ class EventRecorderMixin:
         pending_notifications: List[WorldEventRecord]
 
         def should_notify(self, record: WorldEventRecord) -> bool: ...
+
+    def _world_change_recording(self) -> WorldChangeRecording:
+        """Use the same date and ID stream as ordinary events, without duplicating their impacts."""
+        return WorldChangeRecording(
+            id_rng=self.id_rng, absolute_day=self.elapsed_days + 1,
+            calendar_key=self.world.calendar_definition.calendar_key,
+        )
 
     def _ensure_event_record_id_available(self, record_id: str) -> None:
         self.world._event_index.ensure_record_ids_current(self.world.event_records)

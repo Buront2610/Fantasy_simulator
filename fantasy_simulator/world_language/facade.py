@@ -65,7 +65,10 @@ def describe_language_lineage(world: Any, language_key: str) -> List[str]:
 
 
 def location_endonym(world: Any, location_id: str) -> str | None:
-    """Resolve a native/generated location name for the active world bundle."""
+    """Read the existing location's form, generating only when absent."""
+    location = world.get_location_by_id(location_id)
+    if location is not None and location.generated_endonym:
+        return location.generated_endonym
     return resolve_location_endonym(
         world._setting_bundle.world_definition,
         world.language_engine,

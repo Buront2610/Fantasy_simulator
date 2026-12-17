@@ -9,7 +9,7 @@ from typing import Any
 from fantasy_simulator.world_event.models import WorldEventRecord
 from fantasy_simulator.observation import build_era_timeline_projection
 from fantasy_simulator.persistence.migrations import CURRENT_VERSION
-from fantasy_simulator.persistence.save_load import load_simulation
+from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.world import World
 
@@ -132,6 +132,7 @@ def test_stale_era_civilization_snapshot_fields_do_not_override_canonical_record
     ]
     assert projection.current_era_id == "age_of_reckoning"
     assert projection.current_civilization_phase == "crisis"
+    assert restored.world._world_era_runtime().world_scores["safety"] == 35
     assert not hasattr(restored.world, "era_runtime")
     assert not hasattr(restored.world, "era_key")
     assert not hasattr(restored.world, "civilization_phase")
@@ -159,3 +160,32 @@ def test_stale_era_civilization_snapshot_without_records_is_not_projection_fallb
     assert projection.current_era_id is None
     assert projection.current_civilization_phase is None
     assert not hasattr(restored.world, "era_runtime")
+
+
+def test_midgame_scores_survive_partial_changes_era_shift_and_next_drift(tmp_path) -> None:
+    sim = Simulator(World(), seed=17)
+    world = sim.world
+    assert world.apply_civilization_phase_drift("crisis", score_deltas={"safety": -70, "mood": 9})
+    assert world.apply_era_shift("age_of_tides")
+    assert world.apply_civilization_phase_drift("stable", score_deltas={"traffic": 60, "mood": -2})
+    path = tmp_path / "drifts.json"
+    assert save_simulation(sim, str(path))
+    loaded = load_simulation(str(path))
+
+    assert loaded is not None
+    assert loaded.world._world_era_runtime().world_scores == world._world_era_runtime().world_scores == {
+        "prosperity": 50, "safety": 0, "traffic": 100, "mood": 57,
+    }
+    deltas = {"safety": 3, "traffic": -5}
+    direct = world.apply_civilization_phase_drift("crisis", score_deltas=deltas)
+    resumed = loaded.world.apply_civilization_phase_drift("crisis", score_deltas=deltas)
+    assert direct is not None and resumed is not None
+    assert direct.render_params == resumed.render_params
+    assert direct.impacts == resumed.impacts
+
+
+def test_world_scores_recover_from_older_impact_only_drift() -> None:
+    world = World()
+    world.event_records = _era_records()
+    world.event_records[-1].render_params.pop("score_changes")
+    assert world._world_era_runtime().world_scores["safety"] == 35

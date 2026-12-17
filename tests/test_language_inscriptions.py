@@ -1,0 +1,133 @@
+"""A discovery, not a preview, owns the inscription and its historical reading."""
+
+from dataclasses import replace
+
+import pytest
+
+from fantasy_simulator.adventure import AdventureRun
+from fantasy_simulator.adventure.objective import AdventureObjective
+from fantasy_simulator.adventure.policy import AdventurePolicyEngine
+from fantasy_simulator.character import Character
+from fantasy_simulator.i18n import get_locale, set_locale
+from fantasy_simulator.language.state import LanguageEvolutionRecord
+from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.ui.asset_presenter import asset_lines
+from fantasy_simulator.world import World
+from fantasy_simulator.world_language.inscriptions import grammar_for, read_inscription
+
+SITE = "loc_the_grey_pass"
+LORE = f"artifact:{SITE}:lore"
+
+
+@pytest.fixture
+def before_discovery(monkeypatch):
+    world = World()
+    hero = Character("Reader", 40, "Female", "Dwarf", "Warrior", char_id="reader", location_id="loc_frostpeak_summit")
+    world.add_character(hero)
+    sim = Simulator(world, seed=42, adventure_steps_per_year=360)
+    run = AdventureRun(hero.char_id, hero.name, hero.location_id, SITE, world.year, adventure_id="inscription",
+                       summary_log=["test"], objective=AdventureObjective())
+    sim._commit_adventure_start(run, [hero])
+    monkeypatch.setattr(AdventurePolicyEngine, "compute_injury_chance", lambda *_: 0)
+    monkeypatch.setattr(AdventurePolicyEngine, "compute_loot_chance", lambda *_: 1)
+    monkeypatch.setattr(sim.rng, "random", lambda: 0.9)
+    monkeypatch.setattr(sim.rng, "choice", lambda values: "lore_fragment" if "lore_fragment" in values else values[0])
+    sim.elapsed_days = run.schedule.next_step_tick - 1
+    sim._advance_scheduled_adventures()
+    assert run.state == "exploring"
+    sim.elapsed_days = run.schedule.next_step_tick - 1
+    return sim
+
+
+def test_discovery_stays_fixed_across_same_year_change_roundtrip_and_locale_switch(before_discovery):
+    sim = before_discovery
+    sim._advance_scheduled_adventures()
+    world = sim.world
+    item = world.assets.artifacts[LORE]
+    assert item.inscription == "zogud do ridad thuk kaz bar rig"
+    assert item.creation_year == 1000 and item.inscription_language == "khazic"
+    assert world.assets.artifacts[f"artifact:{SITE}:ward"].inscription == ""
+    change = LanguageEvolutionRecord(world.year, "khazic", "b", "p")
+    world._apply_language_evolution_record(change)
+    world.language_evolution_history.append(change)
+    current = grammar_for(world).utterance("khazic", "gate_closed", year=world.year)
+    assert current.surface != item.inscription
+    restored = Simulator.from_dict(sim.to_dict()).world
+    assert restored.assets.artifacts[LORE] == item
+    before = restored.to_dict()
+    locale = get_locale()
+    try:
+        set_locale("ja")
+        assert "番人たちが古い門を閉ざした。" in " ".join(asset_lines(restored, item.custodian))
+        set_locale("en")
+        assert "The guards closed the old gate." in " ".join(asset_lines(restored, item.custodian))
+    finally:
+        set_locale(locale)
+    assert before == restored.to_dict()
+
+
+def test_unknown_or_unverified_evidence_never_supplies_a_fluent_translation(before_discovery):
+    before_discovery._advance_scheduled_adventures()
+    world = before_discovery.world
+    item = world.assets.artifacts[LORE]
+    assert read_inscription(world, replace(item, inscription_stage="old-stage"), {}) is None
+    assert read_inscription(world, replace(item, inscription="Other hand"), {}) is None
+    reader = world.get_character_by_id("reader")
+    for level in (0, 45):
+        reader.known_languages = {"khazic": level}
+        lines = " ".join(asset_lines(world, item.custodian))
+        assert "The guards closed the old gate." not in lines
+        assert "番人たちが古い門を閉ざした。" not in lines
+        assert ("…" in lines) == (level == 45)
+    assert not world.language_evolution_history
+
+
+def test_failed_publication_rolls_back_the_new_cache_with_its_text(before_discovery, monkeypatch):
+    def fail(*_):
+        assert before_discovery.world.assets.artifacts[LORE].inscription
+        raise RuntimeError("publication failed")
+
+    sim = before_discovery
+    before = sim.world.assets.to_dict()
+    monkeypatch.setattr(sim, "_record_adventure_step_result", fail)
+    with pytest.raises(RuntimeError, match="publication failed"):
+        sim._advance_scheduled_adventures()
+    assert sim.world.assets.to_dict() == before
+    assert SITE not in sim.world.assets.seeded_sites
+
+
+def test_old_v9_optional_semantic_fields_can_be_absent_without_backfilling_unknown_words(before_discovery):
+    sim = before_discovery
+    bundle = sim.world.setting_bundle
+    bundle.world_definition.utterance_frames.clear()
+    sim.world.apply_setting_bundle(bundle)
+    sim._advance_scheduled_adventures()
+    old = sim.world.assets.artifacts[LORE]
+    assert old.inscription == "" and old.inscription_stage is None
+    assert Simulator.from_dict(sim.to_dict()).world.assets.artifacts[LORE] == old
+
+
+def test_semantic_place_name_preserves_committed_morphemes_across_load_and_later_change():
+    from fantasy_simulator.world_language import evolve_existing_endonyms
+    from fantasy_simulator.world_location.names import build_toponym_etymology
+
+    world = World()
+    bundle = world.setting_bundle
+    seed = bundle.world_definition.site_seed_by_id(SITE)
+    seed.toponym_roots = ["old", "pass"]
+    world.apply_setting_bundle(bundle)
+    assert world.location_endonym(SITE) == "Kazkar"
+    history = world.location_name_records(SITE)
+    assert history[-1].origin.root_keys == ("old", "pass")
+    assert history[-1].origin.segments == ("kaz", "kar")
+    record = LanguageEvolutionRecord(1000, "khazic", "k", "h", rule_position="initial")
+    world._apply_language_evolution_record(record)
+    world.language_evolution_history.append(record)
+    evolve_existing_endonyms(world, record)
+    assert world.location_endonym(SITE) == "Hazkar"
+    restored = World.from_dict(world.to_dict())
+    assert restored.location_name_records(SITE) == world.location_name_records(SITE)
+    etymology = build_toponym_etymology(restored, SITE)
+    assert etymology.surface_name == "Hazkar"
+    assert [c.surface for c in etymology.components] == ["kaz", "kar"]
+    assert etymology.source == "semantic_endonym"

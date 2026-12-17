@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping
 
+from ..character_model.life_stages import RATIO_FIELDS
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
     resolve_propagation_rule_overrides,
@@ -69,6 +70,10 @@ class RaceDefinition:
     description: str
     stat_bonuses: Dict[str, int] = field(default_factory=dict)
     lifespan_years: int | None = None
+    maturity_ratio: float | None = None
+    prime_ratio: float | None = None
+    middle_ratio: float | None = None
+    old_ratio: float | None = None
 
     def to_dict(self) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
@@ -78,6 +83,9 @@ class RaceDefinition:
         }
         if self.lifespan_years is not None:
             payload["lifespan_years"] = int(self.lifespan_years)
+        for key in RATIO_FIELDS:
+            if getattr(self, key) is not None:
+                payload[key] = getattr(self, key)
         return payload
 
     @classmethod
@@ -94,6 +102,7 @@ class RaceDefinition:
                 for key, value in dict(data.get("stat_bonuses", {})).items()
             },
             lifespan_years=lifespan_years,
+            **{key: data.get(key) for key in RATIO_FIELDS},
         )
 
 
@@ -135,6 +144,7 @@ class SiteSeedDefinition:
     language_key: str = ""
     native_name: str = ""
     controlling_faction_id: str = ""
+    toponym_roots: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -148,6 +158,7 @@ class SiteSeedDefinition:
             "language_key": self.language_key,
             "native_name": self.native_name,
             "controlling_faction_id": self.controlling_faction_id,
+            **({"toponym_roots": list(self.toponym_roots)} if self.toponym_roots else {}),
         }
 
     def as_world_data_entry(self) -> tuple[str, str, str, str, int, int]:
@@ -177,6 +188,7 @@ class SiteSeedDefinition:
             language_key=str(data.get("language_key", "")),
             native_name=str(data.get("native_name", "")),
             controlling_faction_id=str(data.get("controlling_faction_id", "")),
+            toponym_roots=string_list_payload(data.get("toponym_roots", []), field_name="toponym_roots"),
         )
 
 

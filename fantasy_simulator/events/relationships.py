@@ -6,6 +6,8 @@ import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, List
 
+from ..character_model.life_stages import life_stages, require_participants
+from .lifecycle import is_character_mature
 from ..character_model.personality import (
     PersonalityAffinity,
     PersonalityContext,
@@ -483,6 +485,7 @@ def resolve_marriage_event(
     rng: Any = random,
 ) -> EventResult:
     """Resolve romance, anniversary, or marriage between two characters."""
+    require_participants(world, "marriage", char1, char2)
     rel1 = char1.get_relationship(char2.char_id)
     rel2 = char2.get_relationship(char1.char_id)
     avg_rel = (rel1 + rel2) / 2
@@ -511,8 +514,8 @@ def resolve_marriage_event(
         )
 
     if (
-        char1.age < 18
-        or char2.age < 18
+        not is_character_mature(char1, world)
+        or not is_character_mature(char2, world)
         or rel1 < required_single
         or rel2 < required_single
         or avg_rel < required_average
@@ -570,17 +573,14 @@ def _add_mutual_relation_tag(
 
 def _remove_opposed_relation_tag(character: "Character", target_id: str, tag: str) -> None:
     opposed = {"friend": "rival", "rival": "friend"}.get(tag)
-    if opposed is None:
-        return
-    tags = character.relation_tags.get(target_id)
-    if tags is None:
-        return
-    character.relation_tags[target_id] = [current for current in tags if current != opposed]
-    if not character.relation_tags[target_id]:
-        del character.relation_tags[target_id]
+    if opposed is not None:
+        _remove_relation_tag(character, target_id, opposed)
 
 
 def _remove_relation_tag(character: "Character", target_id: str, tag: str) -> None:
+    # Expired evidence must not survive until the next save/load or silently
+    # become the cause of a later, newly established tie of the same kind.
+    character.relation_tag_sources.pop(f"{target_id}:{tag}", None)
     tags = character.relation_tags.get(target_id)
     if tags is None:
         return
@@ -600,6 +600,7 @@ def _meeting_description_key(avg_after: int) -> str:
 
 
 def _relationship_turning_point_key(
+    ages: tuple[float, float],
     char1: "Character",
     char2: "Character",
     personality: RelationshipPersonality,
@@ -626,7 +627,7 @@ def _relationship_turning_point_key(
     ) and avg_rel >= -10:
         return "value_alignment"
     if avg_rel >= 35 and (
-        abs(char1.age - char2.age) >= 10
+        abs(ages[0] - ages[1]) >= 10
         or max(first_profile["discipline"], second_profile["discipline"]) >= 68
         or max(first_profile["openness"], second_profile["openness"]) >= 72
     ):
@@ -679,13 +680,14 @@ def _relationship_turning_point_delta(
 
 
 def _relationship_turning_point_tags(
+    ages: tuple[float, float],
     key: str,
     char1: "Character",
     char2: "Character",
     source_event_id: str,
 ) -> List[Dict[str, str]]:
     if key == "mentorship":
-        if char1.age >= char2.age:
+        if ages[0] >= ages[1]:
             return _add_mutual_relation_tag(char1, char2, "mentor", "disciple", source_event_id)
         return _add_mutual_relation_tag(char1, char2, "disciple", "mentor", source_event_id)
     if key == "betrayal":
@@ -764,16 +766,18 @@ def resolve_relationship_turning_point_event(
     rng: Any = random,
 ) -> EventResult:
     """Resolve a personality-driven turning point between two characters."""
+    require_participants(world, "relationship_turning_point", char1, char2)
     personality = _relationship_personality(world, char1, char2)
     catalyst = _relationship_catalyst(world, char1, char2)
-    key = _relationship_turning_point_key(char1, char2, personality, catalyst)
+    ages = (char1.age * life_stages(char1, world).rate, char2.age * life_stages(char2, world).rate)
+    key = _relationship_turning_point_key(ages, char1, char2, personality, catalyst)
     delta = _relationship_turning_point_delta(key, personality, catalyst)
     char1.update_mutual_relationship(char2, delta, delta + rng.randint(-3, 3))
     rel1_after = char1.get_relationship(char2.char_id)
     rel2_after = char2.get_relationship(char1.char_id)
     avg_after = round((rel1_after + rel2_after) / 2)
     source_event_id = generate_record_id(rng)
-    relation_tag_updates = _relationship_turning_point_tags(key, char1, char2, source_event_id)
+    relation_tag_updates = _relationship_turning_point_tags(ages, key, char1, char2, source_event_id)
     personality_payload = _personality_metadata(personality, delta)
     catalyst_payload = _catalyst_metadata(catalyst, _catalyst_delta(personality.affinity.score, catalyst))
     reason_key = _relationship_turning_point_reason_key(key, personality, catalyst)
@@ -840,6 +844,7 @@ def resolve_meeting_event(
     rng: Any = random,
 ) -> EventResult:
     """Resolve a meeting and its relationship-tag side effects."""
+    require_participants(world, "meeting", char1, char2)
     base_delta = rng.randint(-15, 25)
     personality = _relationship_personality(world, char1, char2)
     personality_delta = _relationship_delta_from_personality_state(personality)

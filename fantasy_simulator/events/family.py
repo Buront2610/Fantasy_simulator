@@ -5,6 +5,8 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING, Any, Dict, List
 
+from ..character_model.life_stages import life_stages, require_participants
+from ..character_creator.builders import create_newborn_character
 from ..world_event.causality import pair_cause_event_ids
 from ..character_creator import CharacterCreator
 from ..world_event.models import EventResult, generate_record_id
@@ -25,8 +27,12 @@ def resolve_birth_event(
     rng: Any = random,
 ) -> EventResult:
     """Create a child for an established couple and tag the family links."""
+    require_participants(world, "birth", parent1, parent2)
     child = _create_child(parent1, parent2, world, rng)
     world.add_character(child, rng=rng)
+    if life_stages(child, world).enabled:
+        # Registration seeds an adult's language proficiency; a newborn has no such knowledge.
+        child.known_languages = {}
 
     birth_source_id = generate_record_id(rng)
     relation_tag_updates = _link_family(parent1, parent2, child, birth_source_id)
@@ -75,6 +81,12 @@ def resolve_birth_event(
 def _create_child(parent1: "Character", parent2: "Character", world: "World", rng: Any) -> "Character":
     creator = CharacterCreator(setting_bundle=world.setting_bundle)
     region = parent1.location_id or parent2.location_id or None
+    if life_stages(parent1, world).enabled:
+        return create_newborn_character(
+            race=rng.choice([parent1.race, parent2.race]), job=rng.choice([parent1.job, parent2.job]),
+            region=region, definition=world._setting_bundle.world_definition,
+            naming_rules_for_identity=creator.naming_rules_for_identity, rng=rng,
+        )
     child = creator.create_random(rng=rng, region=region, founder_background=False)
     child.age = 0
     child.location_id = parent1.location_id or parent2.location_id

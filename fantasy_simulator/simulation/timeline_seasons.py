@@ -21,6 +21,8 @@ SEASONAL_MODIFIERS: Dict[tuple, Dict[str, int]] = {
     ("autumn", "dungeon"): {"danger": +15},
 }
 
+# Restored modifiers may only target attributes produced by the seasonal rules.
+SEASONAL_ATTRIBUTES = frozenset(attr for modifiers in SEASONAL_MODIFIERS.values() for attr in modifiers)
 SeasonalDelta = tuple[Any, str, int]
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING, Any, Dict, List
 
+from ..character_model.life_stages import require_participants
 from ..combat_system.resolution import Combatant, CombatResolution, resolve_combat
 from ..world_event.causality import pair_cause_event_ids
 from ..world_event.models import EventResult, generate_record_id
@@ -73,6 +74,7 @@ def resolve_battle_event(
     rng: Any = random,
 ) -> EventResult:
     """Resolve a battle, including injury staging and possible fatal outcome."""
+    require_participants(world, "battle", char1, char2)
     resolution = resolve_combat(char1, char2, rng)
     _apply_battle_side_effects(resolution)
 

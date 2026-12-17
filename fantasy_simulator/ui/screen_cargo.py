@@ -4,6 +4,7 @@ from typing import Any
 
 from ..adventure.cargo_model import CARGO_CAPACITY
 from ..assets.models import AssetRef
+from ..character_model.life_stages import can_depart
 from ..i18n import tr
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext
@@ -16,6 +17,8 @@ def _cargo_options(world: Any) -> list[tuple[Any, str, str, int]]:
             continue
         carrier = world.get_character_by_id(owner.reference_id)
         if carrier is None or not carrier.alive or carrier.injury_status != "none" or carrier.active_adventure_id:
+            continue
+        if not can_depart(carrier, world, leader=True, purpose="transport"):
             continue
         if holder not in (owner, AssetRef("site", carrier.location_id)):
             continue
@@ -39,17 +42,28 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
     carrier, resource, source_kind, available = options[choice]
     destinations = sorted(site for site in sim.world.reachable_location_ids(carrier.location_id)
                           if site != carrier.location_id)
+    if not destinations:
+        ctx.out.print_warning(tr("cargo.no_route"))
+        return False
     for index, site in enumerate(destinations, 1):
         ctx.out.print_line(f"{index}. {sim.world.location_name(site)}")
     destination = _get_numeric_choice(tr("cargo.choose_destination"), len(destinations), ctx=ctx)
     if destination is None:
         return False
-    raw = ctx.inp.read_line(tr("cargo.quantity", maximum=available)).strip()
-    if not raw.isdecimal() or not 1 <= int(raw) <= available:
-        ctx.out.print_warning(tr("invalid_input"))
+    try:
+        estimate = sim.estimate_cargo_transport(carrier.char_id, destinations[destination])
+    except ValueError:
+        ctx.out.print_warning(tr("cargo.no_route"))
+        return False
+    ctx.out.print_line(" → ".join(map(sim.world.location_name, estimate.route)))
+    ctx.out.print_line(tr("cargo.estimate", outbound=estimate.outbound, handling=estimate.handling,
+                          returning=estimate.returning, budget=estimate.budget,
+                          total=estimate.outbound + estimate.handling + estimate.returning))
+    quantity = _get_numeric_choice(tr("cargo.quantity", maximum=available), available, ctx=ctx, retry=True)
+    if quantity is None:
         return False
     try:
-        run = sim.start_cargo_transport(carrier.char_id, destinations[destination], resource, int(raw),
+        run = sim.start_cargo_transport(carrier.char_id, destinations[destination], resource, quantity + 1,
                                         source_kind=source_kind)
     except ValueError:
         ctx.out.print_warning(tr("cargo.unavailable"))

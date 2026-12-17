@@ -17,6 +17,7 @@ class SupportsRuntimeStateLocation(Protocol):
     safety: int
     rumor_heat: int
     road_condition: int
+    state_remainders: Dict[str, float]
 
 
 def decay_world_state(

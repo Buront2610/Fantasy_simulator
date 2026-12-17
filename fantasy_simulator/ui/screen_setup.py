@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from secrets import randbelow
 from typing import List
 
 from ..character import Character
@@ -12,6 +13,27 @@ from .screen_input import _read_bounded_int
 from .screen_results import _show_results
 from .screen_simulation import _build_default_world, _run_simulation
 from .ui_context import UIContext, _default_ctx
+
+
+def _initial_window(ctx: UIContext) -> tuple[int, bool]:
+    """Blank is interactive; an explicit number generates unattended history."""
+    while True:
+        raw = ctx.inp.read_line(f"  > {tr('simulation_length')}: ").strip()
+        if not raw:
+            return 20, True
+        if raw.isdecimal() and len(raw) <= 3 and int(raw) <= 200:
+            return int(raw), False
+        ctx.out.print_warning(tr("invalid_input"))
+
+
+def _world_seed(ctx: UIContext) -> int:
+    while True:
+        raw = ctx.inp.read_line(f"  > {tr('simulation.seed')}: ").strip()
+        if not raw:
+            return randbelow(1_000_000_000)
+        if raw.isdecimal() and len(raw) <= 10:
+            return int(raw)
+        ctx.out.print_warning(tr("invalid_input"))
 
 
 def screen_new_simulation(ctx: UIContext | None = None) -> None:
@@ -30,18 +52,13 @@ def screen_new_simulation(ctx: UIContext | None = None) -> None:
         maximum=30,
         ctx=ctx,
     )
-    years = _read_bounded_int(
-        f"  > {tr('simulation_length')}: ",
-        default=20,
-        minimum=1,
-        maximum=200,
-        ctx=ctx,
-    )
-
-    world = _build_default_world(num_characters=num)
+    years, interactive = _initial_window(ctx)
+    seed = _world_seed(ctx)
+    world = _build_default_world(num_characters=num, seed=seed)
+    out.print_dim(tr("simulation.seed_pair", people=seed, timeline=seed + 1000))
     out.print_line()
     out.print_success(f"  {tr('world_created', world=world.name, count=num)}")
-    sim = _run_simulation(world, years, ctx=ctx)
+    sim = _run_simulation(world, years, ctx=ctx, interactive=interactive, seed=seed + 1000)
     _show_results(sim, ctx=ctx)
 
 
@@ -114,14 +131,7 @@ def screen_custom_simulation(ctx: UIContext | None = None) -> None:
             for _ in range(fill):
                 world.add_character(creator.create_random())
 
-            years = _read_bounded_int(
-                f"  > {tr('simulation_length')}: ",
-                default=20,
-                minimum=1,
-                maximum=200,
-                ctx=ctx,
-            )
-
-            sim = _run_simulation(world, years, ctx=ctx)
+            years, interactive = _initial_window(ctx)
+            sim = _run_simulation(world, years, ctx=ctx, interactive=interactive)
             _show_results(sim, ctx=ctx)
             break

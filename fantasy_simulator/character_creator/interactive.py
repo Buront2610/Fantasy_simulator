@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Protocol
 
+from ..character_model.life_stages import for_race
+from ..content.setting_bundle import SettingBundle
 from ..character import Character
 from .builders import add_origin_history
 from .naming import GENDERS, random_name
@@ -68,6 +70,21 @@ def _default_interactive_ctx(ctx: InteractiveContext | None) -> InteractiveConte
 class CharacterCreatorInteractiveMixin:
     naming_rules: Any
 
+    def _effective_bundle(self) -> SettingBundle:
+        raise NotImplementedError
+
+    def _starting_age(self, race: str, ctx: InteractiveContext) -> int:
+        stages = for_race(self._effective_bundle().world_definition, race)
+        lower, upper = stages.age_range(15, 80)
+        default, _ = stages.age_range(20, 20)
+        message = (tr("enter_scaled_starting_age", minimum=lower, maximum=upper)
+                   if stages.reference else tr("enter_starting_age"))
+        raw = self._prompt(message, default=str(default), ctx=ctx)
+        try:
+            return max(lower, min(upper, int(raw)))
+        except ValueError:
+            return default
+
     def _require_race_and_job_entries(
         self,
     ) -> tuple[List[tuple[str, str, Dict[str, int]]], List[tuple[str, str, List[str]]]]:
@@ -102,11 +119,7 @@ class CharacterCreatorInteractiveMixin:
             out.print_line(f"  {i}. {job_name:12s} - {job_desc[:60]}...")
         job = self._prompt_choice(tr("choose_job"), job_names, default=job_names[0], ctx=ctx)
 
-        age_str = self._prompt(tr("enter_starting_age"), default="20", ctx=ctx)
-        try:
-            age = max(15, min(80, int(age_str)))
-        except ValueError:
-            age = 20
+        age = self._starting_age(race, ctx)
 
         out.print_line(f"\n  {tr('stat_distribution_info')}")
         out.print_line(f"  {tr('accept_default_stats')}")

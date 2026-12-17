@@ -168,3 +168,35 @@ def test_completed_adventure_retention_prunes_old_runs_and_old_event_references(
     retained_event_ids = {record.record_id for record in world.event_records}
     assert "recent_event" in retained_event_ids
     assert len(retained_event_ids) <= 12
+
+
+def test_retention_preserves_vital_events_and_limits_cause_chains_without_dangling_edges():
+    world = World()
+    world.year = 1500
+    for i in range(100):
+        world.record_event(WorldEventRecord(record_id=f"m{i}", kind="meeting", year=1000 + i,
+                                            cause_event_ids=[f"m{i-1}"] if i else []))
+    kinds = ("death", "era_shifted", "civilization_phase_drifted", "terrain_cell_mutated")
+    for kind in kinds:
+        world.record_event(WorldEventRecord(record_id=kind, kind=kind, year=1100, cause_event_ids=["m99"]))
+    original = world.get_event_by_id("m99")
+    compact_world_history(world, max_event_records=1, recent_years=5)
+    assert [row.record_id for row in world.event_records] == ["m99", *kinds]
+    assert original.cause_event_ids == ["m98"]  # A transaction snapshot is never mutated.
+    boundary = world.get_event_by_id("m99")
+    assert not boundary.cause_event_ids
+    assert boundary.render_params["archived_cause_event_ids"] == ["m98"]
+    assert world.get_event_causes("death") == [boundary]
+    assert WorldEventRecord.from_dict(boundary.to_dict()) == boundary
+
+
+def test_overflow_protects_new_receipt_even_when_all_older_records_are_required():
+    world = World()
+    world.MAX_EVENT_RECORDS = 1
+    world.record_event(WorldEventRecord(record_id="old", kind="death"))
+    world.record_event(WorldEventRecord(record_id="new", kind="civilization_phase_drifted"))
+    world.record_event(WorldEventRecord(record_id="optional", kind="meeting"))
+    world.record_event(WorldEventRecord(record_id="last", kind="meeting"))
+    assert [row.record_id for row in world.event_records] == ["old", "new", "last"]
+    assert world.get_event_by_id("optional") is None
+    assert world._event_index.record_ids == {"old", "new", "last"}

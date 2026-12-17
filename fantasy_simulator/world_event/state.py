@@ -10,7 +10,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Protocol, Set
 
 from .models import WorldEventRecord
 from .index import location_ids_for_record
-from .record_updates import event_record_with_normalized_location_references
+from .record_updates import archive_pruned_causes, event_record_with_normalized_location_references
 from ..world_dynamics.rule_overrides import (
     DEFAULT_EVENT_IMPACT_RULES,
     clone_default_event_impact_rules as _clone_default_event_impact_rules,
@@ -73,6 +73,7 @@ def append_canonical_event_record(
     grid: Mapping[object, SupportsEventIndex],
     max_event_records: int,
     existing_record_ids: Optional[Set[str]] = None,
+    protected_record_ids: Optional[Set[str]] = None,
 ) -> WorldEventRecord:
     """Append an event record and maintain related per-location indexes.
 
@@ -111,7 +112,32 @@ def append_canonical_event_record(
     if len(event_records) <= max_event_records:
         return stored_record
 
-    del event_records[:-max_event_records]
+    _trim_overflow(event_records, stored_record, max_event_records, protected_record_ids, existing_record_ids, grid)
+    return stored_record
+
+
+def _trim_overflow(
+    event_records: List[WorldEventRecord],
+    stored_record: WorldEventRecord,
+    max_event_records: int,
+    protected_record_ids: Optional[Set[str]],
+    existing_record_ids: Optional[Set[str]],
+    grid: Mapping[object, SupportsEventIndex],
+) -> None:
+    # A just-appended record may be bound to a ledger operation immediately
+    # after this function returns. Prefer a soft overflow to losing a receipt.
+    protected = protected_record_ids or set()
+    excess = len(event_records) - max_event_records
+    evicted = set()
+    for item in event_records:
+        if item is not stored_record and item.record_id not in protected:
+            evicted.add(item.record_id)
+            if len(evicted) == excess:
+                break
+    if not evicted:
+        return
+    event_records[:] = [archive_pruned_causes(item, evicted)
+                        for item in event_records if item.record_id not in evicted]
     surviving_ids = {item.record_id for item in event_records}
     if existing_record_ids is not None:
         existing_record_ids.intersection_update(surviving_ids)
@@ -122,8 +148,6 @@ def append_canonical_event_record(
                 for record_id in location.recent_event_ids
                 if record_id in surviving_ids
             ]
-
-    return stored_record
 
 
 def clone_default_event_impact_rules() -> Dict[str, Dict[str, int]]:

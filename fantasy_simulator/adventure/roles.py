@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Any
 
+from ..character_model.life_stages import require_departure
+
 
 ROLE_SKILLS = {
     "frontline": ("Swordsmanship", "Shield Block", "Unarmed Combat", "Holy Strike"),
@@ -52,6 +54,15 @@ def role_holders(members: list[Any]) -> dict[str, str]:
         if holder is not None:
             result[role] = holder
     return result
+
+
+def validate_departure_stages(world: Any, run: Any) -> None:
+    """Guard direct world registration too, but never reject a casualty as a party member."""
+    purpose = run.objective.purpose if run.objective else "explore"
+    for member_id in dict.fromkeys([run.character_id, *run.member_ids]):
+        member = world.get_character_by_id(member_id)
+        if member is not None:
+            require_departure(member, world, leader=member_id == run.character_id, purpose=purpose)
 
 
 def choose_companions(leader: Any, candidates: list[Any], count: int, *, target: Any = None) -> list[Any]:

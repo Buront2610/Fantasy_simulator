@@ -10,6 +10,7 @@ from ..terrain import AtlasLayout
 from ..assets.ledger import AssetLedger
 from ..assets.persistence import validate_asset_references
 from ..world_event.record_updates import normalize_event_record_locations
+from ..world_language import location_endonym, refresh_generated_endonyms
 from ..world_arc import WorldArc
 from .terrain import (
     apply_sparse_terrain_event_overlay,
@@ -184,6 +185,12 @@ def _hydrate_calendar_and_language(
     world._language_runtime_states = {}
     world._language_engine = None
     if world.language_evolution_history:
+        # Keep the existing cache shape (including languages with no changes).
+        # Never replay on top of saved rules: history is authoritative.
+        valid_keys = {lang.language_key for lang in world._setting_bundle.world_definition.languages}
+        world._language_runtime_states = {
+            key: LanguageRuntimeState(language_key=key) for key in persisted_runtime_states if key in valid_keys
+        }
         for record in world.language_evolution_history:
             world._apply_language_evolution_record(record)
     else:
@@ -232,22 +239,35 @@ def _hydrate_topology(world: Any, data: Dict[str, Any], *, bundle_backed_structu
 
 
 def _refresh_loaded_endonyms(world: Any, data: Dict[str, Any]) -> None:
-    """Restore generated endonym invariants after load."""
-    if "setting_bundle" in data:
-        world._refresh_generated_endonyms()
-        return
-    for location in world.grid.values():
-        generated_endonym = location.generated_endonym.strip()
-        if generated_endonym:
-            location.generated_endonym = generated_endonym
-            location.aliases = [
-                alias for alias in location.aliases if alias != generated_endonym
-            ]
-            continue
-        endonym = world.location_endonym(location.id)
-        location.generated_endonym = (
-            endonym if endonym and endonym != location.canonical_name else ""
+    """Restore local names without reporting a new in-world name change.
+
+    The structural grid starts with the original bundle's names. A saved name
+    can already reflect language changes, including rules from an older build.
+    Only synthesize a missing surface; do not replay rename side effects.
+    """
+    definition = world._setting_bundle.world_definition
+    native = {
+        seed.location_id: seed.native_name.strip()
+        for seed in definition.site_seeds if seed.native_name.strip() and "setting_bundle" in data
+    }
+    grid = list(data.get("grid", []))
+    aliases = _serialized_location_id_aliases(world, grid)
+    saved = {
+        aliases.get(item["id"], item["id"]): item["generated_endonym"].strip()
+        for item in grid if item.get("id") and isinstance(item.get("generated_endonym"), str)
+    }
+    historical = {
+        aliases.get(entry.location_id, entry.location_id): entry.surface
+        for entry in world.location_name_history if entry.name_kind == "generated_endonym" and entry.surface
+    }
+
+    def resolve(location_id: str) -> str | None:
+        return (
+            native.get(location_id) or saved.get(location_id) or historical.get(location_id)
+            or location_endonym(definition, world.language_engine, location_id)
         )
+
+    refresh_generated_endonyms(locations=world.grid.values(), endonym_resolver=resolve)
 
 
 def hydrate_world_state(

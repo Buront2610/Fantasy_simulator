@@ -407,3 +407,32 @@ def test_natural_world_change_budget_roundtrips_through_save_load(tmp_path) -> N
     assert [record.to_dict() for record in restored.world.event_records] == [
         record.to_dict() for record in sim.world.event_records
     ]
+
+
+def test_natural_route_changes_keep_a_connected_map_even_after_many_pulses():
+    import random
+
+    for seed in (4, 7, 17):
+        world = World()
+        rng = random.Random(seed)
+        start = next(iter(world.grid.values())).id
+        for _ in range(24):
+            assert generate_route_world_change(world, month=1, day=1, rng=rng) is not None
+            assert len(world.reachable_location_ids(start)) == len(world.grid) - 1
+            assert sum(edge.blocked for edge in world.routes) <= 10
+
+
+def test_natural_route_changes_preserve_bridges_repair_cuts_and_allow_detours():
+    from fantasy_simulator.terrain import RouteEdge
+
+    world = World()
+    home, mid, end, bypass = [loc.id for loc in world.grid.values()][:4]
+    world.routes = [RouteEdge("bridge", home, mid), RouteEdge("branch", mid, end)]
+    assert generate_route_world_change(world, month=1, day=1, rng=FirstChoiceRng()) is None
+    world.routes[0].blocked = True
+    world.routes.extend([RouteEdge("detour1", mid, bypass), RouteEdge("detour2", bypass, end)])
+    reopened = generate_route_world_change(world, month=1, day=1, rng=FirstChoiceRng())
+    assert reopened.kind == "route_reopened" and reopened.render_params["route_id"] == "bridge"
+    closed = generate_route_world_change(world, month=1, day=1, rng=FirstChoiceRng())
+    assert closed.kind == "route_blocked" and closed.render_params["route_id"] != "bridge"
+    assert end in world.reachable_location_ids(home)

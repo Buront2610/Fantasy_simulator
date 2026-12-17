@@ -61,6 +61,18 @@ class FantasyAppService:
             days = _required_non_negative_int(command, "days")
             self._simulator.advance_days(days)
             return self._result(command_name, {"dashboard": self.dashboard().to_dict()})
+        if command_name == "advance_until_decision":
+            days = self._simulator.advance_until_decision(_required_non_negative_int(command, "max_days"))
+            return self._result(command_name, {"days_advanced": days,
+                                               "choices": self._simulator.get_pending_adventure_choices()})
+        if command_name == "get_pending_choices":
+            return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
+        if command_name in ("resolve_choice", "delegate_choice"):
+            adventure_id = _required_string(command, "adventure_id")
+            option = _required_string(command, "option") if command_name == "resolve_choice" else None
+            if not self._simulator.resolve_adventure_choice(adventure_id, option):
+                raise ValueError("Adventure or choice is not available")
+            return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
         if command_name == "get_event_causes":
             record_id = _required_string(command, "record_id")
             causes = [_event_summary(record).to_dict() for record in self._simulator.world.get_event_causes(record_id)]

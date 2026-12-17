@@ -330,3 +330,26 @@ def test_moving_unknown_artifact_is_rejected_as_invalid_reference():
     with pytest.raises(ValueError, match="Unknown artifact"):
         ledger.move_artifact("artifact:none", None, AssetRef("site", "x"), operation_id="op", tick=1,
                              reason="discovered")
+
+
+def test_real_overflow_and_annual_compaction_preserve_asset_receipt_after_500_years(at_cache, tmp_path):
+    from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
+
+    sim, run, _ = at_cache
+    advance_due(sim, run)
+    receipt = sim.world.event_records[-1].record_id
+    # Clear the adventure's history pointer, as normal retirement eventually
+    # does. A ledger reference alone must protect the original receipt.
+    run.related_event_ids.clear()
+    for year in range(500):
+        sim.world.year += 1
+        for _ in range(10):
+            sim._record_world_event("journey", kind="journey", location_id="home")
+    assert len(sim.world.event_records) == sim.world.MAX_EVENT_RECORDS
+    assert sim.world.get_event_by_id(receipt) is not None
+    compact_world_history(sim.world)
+    path = str(tmp_path / "long-history.json")
+    assert save_simulation(sim, path)
+    loaded = load_simulation(path)
+    assert loaded.world.assets.to_dict() == sim.world.assets.to_dict()
+    assert loaded.world.get_event_by_id(receipt) is not None

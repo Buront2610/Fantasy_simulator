@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
+from .grammar_schema import strings
+from .utterance import GlossedToken
 from .schema import SoundChangeRuleDefinition, sound_change_rules_from_payload
 
 
@@ -33,9 +35,19 @@ class LanguageEvolutionRecord:
     rule_description: str = ""
     cause_key: str = ""
     cause_event_id: str = ""
+    kind: str = "sound"
+    payload: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.kind not in ("sound", "syntax", "morphology", "lexical", "borrowing", "split"):
+            raise ValueError(f"Unknown language change kind: {self.kind}")
+        self.payload = strings(self.payload, "language change payload")
+        if self.kind != "sound" and (not self.payload or self.source_token or self.target_token):
+            raise ValueError(f"Invalid payload for {self.kind}")
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            **({"kind": self.kind, "payload": dict(self.payload)} if self.kind != "sound" else {}),
             "year": self.year,
             "language_key": self.language_key,
             "source_token": self.source_token,
@@ -54,6 +66,8 @@ class LanguageEvolutionRecord:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "LanguageEvolutionRecord":
         return cls(
+            kind=data.get("kind", "sound"),
+            payload=data.get("payload", {}),
             year=int(data.get("year", 0)),
             language_key=str(data.get("language_key", "")),
             source_token=str(data.get("source_token", "")),
@@ -132,9 +146,12 @@ class LocationNameHistoryRecord:
     previous_surface: str = ""
     reason_key: str = ""
     source_event_id: str = ""
+    origin: GlossedToken | None = None
+    origin_stage: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            **({"origin": self.origin.to_dict(), "origin_stage": self.origin_stage} if self.origin else {}),
             "location_id": self.location_id,
             "year": int(self.year),
             "surface": self.surface,
@@ -148,6 +165,8 @@ class LocationNameHistoryRecord:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "LocationNameHistoryRecord":
         return cls(
+            origin=GlossedToken.from_dict(data["origin"]) if "origin" in data else None,
+            origin_stage=str(data.get("origin_stage", "")),
             location_id=str(data.get("location_id", "")),
             year=int(data.get("year", 0)),
             surface=str(data.get("surface", "")),

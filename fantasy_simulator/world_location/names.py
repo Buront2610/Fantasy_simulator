@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List, TYPE_CHECKING
 
-from ..i18n import tr
+from ..i18n import get_locale, tr
 
 if TYPE_CHECKING:
     from ..content.setting_bundle import LanguageDefinition, SiteSeedDefinition
@@ -73,11 +73,26 @@ def build_toponym_etymology(world: "World", location_id: str) -> ToponymEtymolog
     if not generated:
         return None
 
+    if seed.toponym_roots:
+        evidence = next((record.origin for record in reversed(world.location_name_records(location_id))
+                         if record.language_key == language.language_key and record.origin), None)
+        if evidence:
+            labels = evidence.glosses_ja if get_locale() == "ja" else evidence.glosses
+            return ToponymEtymology(
+                location_id, location.canonical_name, language.language_key, language.display_name,
+                "semantic_endonym", generated, components=[
+                    ToponymComponent(key, form, gloss) for key, form, gloss in
+                    zip(evidence.root_keys, evidence.segments, labels)
+                ],
+            )
     trace = world.language_engine.trace_toponym(
         language.language_key,
         seed_key=location_id,
         region_type=seed.region_type,
     )
+    if seed.toponym_roots or trace.surface != generated:
+        return ToponymEtymology(location_id, location.canonical_name, language.language_key,
+                                language.display_name, "unattributed_endonym", generated)
     return ToponymEtymology(
         location_id=location_id,
         canonical_name=location.canonical_name,
@@ -136,6 +151,12 @@ def render_toponym_etymology_line(etymology: ToponymEtymology) -> str:
         surface_name=etymology.surface_name,
         language_name=etymology.language_name,
     )
+    if etymology.source == "semantic_endonym":
+        roots = [tr("location_etymology_root", surface=item.surface, meaning=item.gloss)
+                 for item in etymology.components]
+        return tr("location_etymology_roots", prefix=prefix, parts=" + ".join(roots))
+    if etymology.source == "unattributed_endonym":
+        return tr("location_etymology_unattributed", prefix=prefix)
     if etymology.source == "authored_native_name":
         return tr(
             "location_etymology_authored",

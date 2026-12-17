@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Mapping
+from typing import Dict, Mapping, Sequence
 
 from ..content.setting_bundle import (
     LanguageDefinition,
@@ -14,13 +14,15 @@ from .engine_profiles import GeneratedLanguageProfile, LanguageEngineProfileMixi
 from .engine_sound import (
     _FALLBACK_EVOLUTION_TARGETS,
     LanguageEngineSoundMixin,
+    StagePipelines,
     fallback_evolution_targets as _fallback_evolution_targets,
 )
 from .evolution import LanguageEvolutionPlanner
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_VOWELS, LanguageLexiconGenerator
 from .naming import LanguageNameGenerator
 from .resolver import LanguageResolver
-from .state import LanguageRuntimeState
+from .state import LanguageEvolutionRecord, LanguageRuntimeState
+from .grammar import LanguageGrammar
 
 
 def fallback_evolution_targets() -> Dict[str, list[str]]:
@@ -53,21 +55,26 @@ class LanguageEngine(
             runtime_state=self.runtime_state,
         )
         self._lexicon_generator = LanguageLexiconGenerator(
-            evolve_surface_form=self.evolve_surface_form,
+            evolve_surface_form=self._evolve_static_form,
             resolved_list=self._resolved_list,
         )
         self._evolution_planner = LanguageEvolutionPlanner(
             self._language_index,
             fallback_targets=_FALLBACK_EVOLUTION_TARGETS,
-            evolve_surface_form=self.evolve_surface_form,
-            evolve_surface_form_with_extra_rules=self._evolve_surface_form_with_extra_rules,
+            evolve_stage=self.evolve_stage,
             effective_sound_shift_map=self.effective_sound_shift_map,
             resolved_list=self._resolved_list,
             default_consonants=DEFAULT_CONSONANTS,
             default_vowels=DEFAULT_VOWELS,
         )
+        self._stage_cache: Dict[str, StagePipelines] = {}
+        self._static_lexicons: Dict[str, list[str]] = {}
         self._profile_cache: Dict[str, GeneratedLanguageProfile] = {}
         self._toponym_cache: Dict[tuple[str, str, str], str] = {}
+
+    def grammar_at(self, history: Sequence[LanguageEvolutionRecord]) -> LanguageGrammar:
+        """Build a language snapshot from history rather than mutable name caches."""
+        return LanguageGrammar(self.world_definition, history=history, engine=self)
 
     def has_languages(self) -> bool:
         return bool(self._language_index)

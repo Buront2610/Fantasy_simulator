@@ -5,9 +5,11 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
+from ..character_model.life_stages import LEGACY_MATURITY_YEARS, can_participate, life_stages
 from ..character_model.death_resolution import mark_character_dead
 from ..world_event.models import EventResult, generate_record_id
-from ..i18n import tr
+from ..i18n import tr, tr_term
+from .childhood import advance_childhood
 from ..simulation.calendar import annual_probability_to_fraction
 
 if TYPE_CHECKING:
@@ -18,14 +20,23 @@ if TYPE_CHECKING:
 DeathEventCallback = Callable[["Character", "World", Any], EventResult]
 
 
-def _age_band_for_ratio(age_ratio: float) -> str:
-    if age_ratio < 0.35:
-        return "young"
-    if age_ratio < 0.60:
-        return "prime"
-    if age_ratio < 0.85:
-        return "middle"
-    return "old"
+def is_character_mature(char: "Character", world: "World | None" = None) -> bool:
+    """Biological maturity, distinct from any stricter activity-specific floor."""
+    return (char.age >= LEGACY_MATURITY_YEARS if world is None
+            else life_stages(char, world).mature(char.age))
+
+
+def _scale_changes(deltas: Dict[str, int], rate: float, rng: Any) -> None:
+    """Unbiased stochastic rounding without per-character fractional save state."""
+    if rate == 1:
+        return
+    for stat, delta in deltas.items():
+        magnitude = abs(delta) * rate
+        whole = int(magnitude)
+        remainder = magnitude - whole
+        if remainder > 0 and rng.random() < remainder:
+            whole += 1
+        deltas[stat] = -whole if delta < 0 else whole
 
 
 def character_lifespan_years(char: "Character", world: "World") -> int:
@@ -38,26 +49,24 @@ def character_lifespan_years(char: "Character", world: "World") -> int:
 
 def natural_death_chance(char: "Character", world: "World", *, year_fraction: float = 1.0) -> float:
     """Return the natural decline chance for the given time slice."""
-    age_ratio = char.age / max(character_lifespan_years(char, world), 1)
+    stages = life_stages(char, world)
+    age_ratio = char.age / stages.lifespan
     con_factor = (100 - char.constitution) / 100 * 0.5 + 0.5
-    annual_death_chance = max(0.0, (age_ratio - 0.6) / 0.4) ** 2 * con_factor
-    return annual_probability_to_fraction(annual_death_chance, year_fraction)
+    decline = max(0.0, (age_ratio - stages.middle) / (1.0 - stages.middle))
+    return annual_probability_to_fraction(decline ** 2 * con_factor, year_fraction * stages.rate)
 
 
 def should_record_aging_event(char: "Character", world: "World") -> bool:
     """Return whether the latest annual aging tick is notable enough for the event ledger."""
-    max_age = max(character_lifespan_years(char, world), 1)
-    previous_age_ratio = max(char.age - 1, 0) / max_age
-    current_age_ratio = char.age / max_age
-    return char.age % 10 == 0 or _age_band_for_ratio(previous_age_ratio) != _age_band_for_ratio(current_age_ratio)
+    stages = life_stages(char, world)
+    return char.age % 10 == 0 or stages.stage(max(0, char.age - 1)) != stages.stage(char.age)
 
 
 def resolve_aging_event(char: "Character", world: "World", rng: Any = random) -> EventResult:
     """Resolve one annual aging tick for a character."""
     char.age += 1
-    max_age = character_lifespan_years(char, world)
-    age_ratio = char.age / max(max_age, 1)
-    age_band = _age_band_for_ratio(age_ratio)
+    stages = life_stages(char, world)
+    age_band = stages.band(char.age)
     if age_band == "young":
         stat_changes = {
             "strength": rng.randint(0, 2),
@@ -94,10 +103,20 @@ def resolve_aging_event(char: "Character", world: "World", rng: Any = random) ->
         summary_key = "events.aging_old.summary"
         desc = tr("aging_old", name=char.name, age=char.age)
 
+    _scale_changes(stat_changes, stages.rate, rng)
     if char.wisdom >= 85 and stat_changes.get("wisdom", 0) > 0:
         stat_changes["wisdom"] = 0
     char.apply_stat_delta(stat_changes)
     char.add_history(tr("history_turned_age", year=world.year, age=char.age))
+    lesson = advance_childhood(char, world, stages)
+    if lesson:
+        summary_key = "events.aging_lesson.summary"
+        desc = tr(summary_key, name=char.name, age=char.age, teacher=lesson["teacher"], skill=tr_term(lesson["skill"]))
+        char.add_history(desc)
+    elif stages.enabled and stages.mature(char.age) and not stages.mature(char.age - 1):
+        summary_key = "events.aging_maturity.summary"
+        desc = tr(summary_key, name=char.name, age=char.age)
+        char.add_history(desc)
     return EventResult(
         description=desc,
         affected_characters=[char.char_id],
@@ -106,7 +125,7 @@ def resolve_aging_event(char: "Character", world: "World", rng: Any = random) ->
         year=world.year,
         metadata={
             "summary_key": summary_key,
-            "render_params": {"name": char.name, "age": char.age},
+            "render_params": {"name": char.name, "age": char.age, **lesson},
         },
     )
 
@@ -209,7 +228,7 @@ def check_dying_resolution(
     con_bonus = char.constitution / 100.0 * 0.3
     allies_at_loc = [
         c for c in world.get_characters_at_location(char.location_id)
-        if c.char_id != char.char_id and c.alive and c.injury_status != "dying"
+        if c.char_id != char.char_id and c.alive and c.injury_status != "dying" and can_participate(c, world, "rescue")
     ]
     ally_bonus = min(len(allies_at_loc) * 0.1, 0.3)
     annual_rescue_chance = max(0.0, min(0.95, 0.1 + safety_bonus + con_bonus + ally_bonus))

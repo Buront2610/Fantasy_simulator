@@ -1,0 +1,118 @@
+"""Stamp a record only when its cache is born. Reading never edits a ledger."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, replace
+from hashlib import sha256
+from typing import TYPE_CHECKING, Mapping
+
+from ..assets.ledger import AssetLedger
+from ..assets.models import Artifact
+from ..language.chronology import GENERATOR_VERSION
+from ..language.grammar import LanguageGrammar
+from ..language.utterance import GlossedUtterance
+
+if TYPE_CHECKING:
+    from ..world import World
+
+
+@dataclass(frozen=True)
+class InscriptionReading:
+    text: GlossedUtterance
+    proficiency: int
+
+    def partial_gloss(self, locale: str) -> str:
+        words = []
+        for token in self.text.tokens:
+            labels = token.glosses_ja if locale == "ja" else token.glosses
+            words.append("-".join(label if key.islower() else "…" for key, label in zip(token.root_keys, labels)))
+        return " ".join(words)
+
+
+def grammar_for(world: World) -> LanguageGrammar:
+    return world.language_engine.grammar_at(world.language_evolution_history)
+
+
+def _frame_key(site_id: str, region_type: str) -> str:
+    if site_id == "loc_the_grey_pass":
+        return "gate_closed"
+    if "market" in site_id or region_type in ("town", "city", "village", "port"):
+        return "market_record"
+    if region_type in ("ruins", "dungeon", "cave"):
+        return "epitaph_rest"
+    if region_type in ("water", "river", "swamp", "coast"):
+        return "river_record"
+    return "keepers_oath"
+
+
+def _reference(text: GlossedUtterance) -> str:
+    evidence = json.dumps(text.to_dict(), sort_keys=True, ensure_ascii=False).encode("utf-8")
+    fingerprint = sha256(evidence).hexdigest()[:16]
+    return f"{text.stage_id}:{fingerprint}:{text.frame_key}"
+
+
+def inscribe_new_caches(world: World, draft: AssetLedger) -> None:
+    """Only write into an isolated draft, never an existing or loaded artifact."""
+    sites = draft.seeded_sites - world.assets.seeded_sites
+    if not sites:
+        return
+    definition = world.language_engine.world_definition
+    if not definition.utterance_frames:
+        return
+    grammar = grammar_for(world)
+    for site_id in sorted(sites):
+        seed = definition.site_seed_by_id(site_id)
+        if not seed or not seed.language_key:
+            continue
+        item = draft.artifacts[f"artifact:{site_id}:lore"]
+        frame = _frame_key(site_id, seed.region_type)
+        if item.inscription or frame not in grammar.frames:
+            continue
+        text = grammar.utterance(seed.language_key, frame, year=world.year)
+        draft.artifacts[item.artifact_id] = replace(
+            item, creation_year=text.year, inscription=text.surface,
+            inscription_language=text.language_key, inscription_stage=_reference(text),
+        )
+
+
+def _recover(grammar: LanguageGrammar, item: Artifact) -> GlossedUtterance | None:
+    if item.inscription_stage is None or not item.inscription_language or item.creation_year is None:
+        return None
+    parts = item.inscription_stage.split(":", 4)
+    if len(parts) != 5 or parts[0] != f"g{GENERATOR_VERSION}" or not parts[1].isdigit():
+        return None
+    try:
+        original = grammar.utterance(item.inscription_language, parts[4],
+                                     year=item.creation_year, cursor=int(parts[1]))
+    except ValueError:
+        return None
+    if original.surface != item.inscription or _reference(original) != item.inscription_stage:
+        return None
+    return original
+
+
+def _score(grammar: LanguageGrammar, text: GlossedUtterance, known: Mapping[str, int]) -> int:
+    direct = known.get(text.language_key, 0)
+    if direct >= 75:
+        return direct
+    # Similar speech may suggest a noun, not a definitive translation.
+    roots = [root for root in ("water", "name", "guard", "road", "open", "stone", "write", "word")
+             if root in grammar.lexicon.roots]
+    for key, score in known.items():
+        if score < 50 or key not in grammar.lexicon.languages or not roots:
+            continue
+        try:
+            distance = grammar.distance(text.language_key, key, roots, year=text.year)
+        except ValueError:
+            continue
+        direct = max(direct, min(60, round(score * (1 - distance))))
+    return direct
+
+
+def read_inscription(world: World, item: Artifact, known: Mapping[str, int]) -> InscriptionReading | None:
+    grammar = grammar_for(world)
+    original = _recover(grammar, item)
+    if original is None:
+        return None
+    return InscriptionReading(original, _score(grammar, original, known))

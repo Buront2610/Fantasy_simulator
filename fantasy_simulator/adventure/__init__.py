@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from ..character_model.life_stages import require_departure
 from .domain import (
     ADVENTURE_DISCOVERIES,
     ALL_POLICIES,
@@ -195,6 +196,7 @@ class AdventureRun:
             self.itinerary.active_leg = None
             self.itinerary.remaining_legs = []
             self.itinerary.waiting_for_route = False
+            self.itinerary.waiting_since_tick = None
             self.itinerary.departure_tick = self.itinerary.arrival_tick = None
         for member_id in self.member_ids:
             member = world.get_character_by_id(member_id)
@@ -245,6 +247,7 @@ def create_adventure_run(
     id_rng: Any = random,
 ) -> AdventureRun:
     """Create a new base adventure run for the leader character."""
+    require_departure(character, world, leader=True)
     neighbors = world.get_neighboring_locations(character.location_id)
     risky = [loc for loc in neighbors if loc.region_type in ("forest", "mountain", "dungeon")]
     reachable = list(neighbors)

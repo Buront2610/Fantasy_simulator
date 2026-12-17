@@ -222,25 +222,9 @@ class LanguageNameGenerator:
         region_type: str,
         lexicon: List[str],
     ) -> str:
-        language = self._language_index[language_key]
-        stems = self.toponym_stems(language, lexicon)
-        vowels = self._resolved_list(language, "vowels", _DEFAULT_VOWELS)
-        suffixes = self._resolved_list(
-            language,
-            "toponym_suffixes",
-            self._resolved_list(language, "surname_suffixes", _DEFAULT_TOPONYM_SUFFIXES),
-        )
-        suffixes = dedupe_preserve_order(suffixes + self._runtime_state(language_key).derived_toponym_suffixes)
-        patterns = self._resolved_list(language, "toponym_patterns", _DEFAULT_TOPONYM_PATTERNS)
-        rng = random.Random(stable_seed(language_key, "toponym", seed_key, region_type))
-        return self._generate_patterned_word(
-            stems=stems,
-            suffixes=suffixes,
-            vowels=vowels,
-            patterns=patterns,
-            rng=rng,
-            max_length=_MAX_TOPONYM_LENGTH,
-        )
+        return self.trace_toponym(
+            language_key, seed_key=seed_key, region_type=region_type, lexicon=lexicon,
+        ).surface
 
     def trace_toponym(
         self,
@@ -252,14 +236,16 @@ class LanguageNameGenerator:
     ) -> ToponymGenerationTrace:
         """Return the same generated toponym plus its selected pattern parts."""
         language = self._language_index[language_key]
-        stems = self.toponym_stems(language, lexicon)
+        # Seed a place only from founding material. Runtime innovations
+        # may enrich new personal names, never redraw an existing place.
+        stems = self.toponym_stems(language, lexicon, include_runtime=False)
         vowels = self._resolved_list(language, "vowels", _DEFAULT_VOWELS)
         suffixes = self._resolved_list(
             language,
             "toponym_suffixes",
             self._resolved_list(language, "surname_suffixes", _DEFAULT_TOPONYM_SUFFIXES),
         )
-        suffixes = dedupe_preserve_order(suffixes + self._runtime_state(language_key).derived_toponym_suffixes)
+        suffixes = dedupe_preserve_order(suffixes)
         patterns = self._resolved_list(language, "toponym_patterns", _DEFAULT_TOPONYM_PATTERNS)
         rng = random.Random(stable_seed(language_key, "toponym", seed_key, region_type))
         trace = _generate_patterned_word_trace(
@@ -316,9 +302,11 @@ class LanguageNameGenerator:
             ),
         )
 
-    def name_stems(self, language: LanguageDefinition, lexicon: List[str]) -> List[str]:
-        runtime_state = self._runtime_state(language.language_key)
-        explicit = dedupe_preserve_order(language.name_stems + runtime_state.derived_name_stems)
+    def name_stems(
+        self, language: LanguageDefinition, lexicon: List[str], *, include_runtime: bool = True,
+    ) -> List[str]:
+        derived_stems = self._runtime_state(language.language_key).derived_name_stems if include_runtime else []
+        explicit = dedupe_preserve_order(language.name_stems + derived_stems)
         if explicit:
             return explicit
         seeds = dedupe_preserve_order(language.seed_syllables)
@@ -331,11 +319,13 @@ class LanguageNameGenerator:
             return stems
         return ["ar", "el", "tor"]
 
-    def toponym_stems(self, language: LanguageDefinition, lexicon: List[str]) -> List[str]:
+    def toponym_stems(
+        self, language: LanguageDefinition, lexicon: List[str], *, include_runtime: bool = True,
+    ) -> List[str]:
         explicit = dedupe_preserve_order(language.toponym_stems)
         if explicit:
             return explicit
-        return self.name_stems(language, lexicon)
+        return self.name_stems(language, lexicon, include_runtime=include_runtime)
 
     def _resolved_list(self, language: LanguageDefinition, attribute: str, default: List[str]) -> List[str]:
         values = list(getattr(language, attribute))

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, MutableMapping, Optional
 
+from ..world_event.api import WorldChangeRecording
 from ..world_event.models import WorldEventRecord
 from ..world_core.ids import EraKey, EventRecordId
 from ..world_change import (
@@ -36,8 +37,31 @@ class _TransientEraRuntime:
     )
 
 
-def _default_world_scores(score_keys: Iterable[str]) -> Dict[str, int]:
-    return {str(score_key): 50 for score_key in score_keys}
+def _restore_world_scores(score_keys: Iterable[str], records: Iterable[WorldEventRecord]) -> Dict[str, int]:
+    """Replay the last *absolute* value for each authored score, in append order.
+
+    A drift may change only some scores. Its new values already include clamping,
+    so neither an era change nor an absent older delta should reset a score.
+    """
+    scores = {str(key): 50 for key in score_keys}
+    for record in records:
+        if record.kind != "civilization_phase_drifted":
+            continue
+        changes = record.render_params.get("score_changes")
+        if not isinstance(changes, list):
+            # Older impact-only records use the attribute as the score key.
+            changes = [
+                {"score_key": impact.get("attribute"), "new_value": impact.get("new_value")}
+                for impact in record.impacts
+                if impact.get("target_type") == "world" and impact.get("target_id") == "world_scores"
+            ]
+        for change in changes:
+            if not isinstance(change, dict):
+                continue
+            key, value = change.get("score_key"), change.get("new_value")
+            if isinstance(key, str) and key in scores and isinstance(value, int) and not isinstance(value, bool):
+                scores[key] = max(0, min(100, value))
+    return scores
 
 
 def _setting_entry_key(name: str) -> str:
@@ -62,7 +86,7 @@ class WorldEraMixin:
             fallback_description: str,
         ) -> str: ...
 
-        def world_change_event_recorder(self) -> Any: ...
+        def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
 
     def _current_era_key_from_setting_bundle(self) -> str:
         bundle = getattr(self, "_setting_bundle", None)
@@ -101,7 +125,7 @@ class WorldEraMixin:
         runtime = _TransientEraRuntime(
             era_key=projection.current_era_id or self._current_era_key_from_setting_bundle(),
             civilization_phase=projection.current_civilization_phase or era_rules.civilization_phases[0],
-            world_scores=_default_world_scores(era_rules.world_score_keys),
+            world_scores=_restore_world_scores(era_rules.world_score_keys, self.event_records),
         )
         self._era_runtime = runtime
         return runtime
@@ -116,6 +140,7 @@ class WorldEraMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         cause_key: str = "",
         cause_event_id: Optional[str] = None,
     ) -> WorldEventRecord | None:
@@ -158,7 +183,7 @@ class WorldEraMixin:
             change_set,
             routes=self.routes,
             era_runtime=runtime,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
         )
         if not stored_records:
             return None
@@ -187,6 +212,7 @@ class WorldEraMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         reason_key: str = "",
         cause_event_id: Optional[str] = None,
     ) -> WorldEventRecord | None:
@@ -223,7 +249,7 @@ class WorldEraMixin:
             change_set,
             routes=self.routes,
             era_runtime=runtime,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
         )
         if not stored_records:
             return None

@@ -5,6 +5,7 @@ from typing import Any
 from ..adventure.objective import AdventureObjective, default_objective
 from ..i18n import tr
 from ..adventure.roles import choose_companions
+from ..character_model.life_stages import can_depart
 
 
 def _report_reaches(world: Any, origin: str, source: str, spread: int) -> bool:
@@ -109,7 +110,10 @@ def try_start_rescue(simulator: Any, candidates: list[Any]) -> bool:
 
     if not any(_stranded_casualty(simulator.world, c) for c in simulator.world.characters):
         return False
+    candidates = [actor for actor in candidates if can_depart(actor, simulator.world, purpose="rescue")]
     for leader in sorted(candidates, key=lambda actor: (-actor.wisdom, actor.char_id)):
+        if not can_depart(leader, simulator.world, leader=True, purpose="rescue"):
+            continue
         targets = known_rescue_targets(simulator.world, leader)
         if not targets:
             continue

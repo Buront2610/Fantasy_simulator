@@ -4,6 +4,7 @@ from typing import Any
 
 from ..assets.models import AssetRef
 from ..i18n import tr
+from .inscription_presenter import inscription_lines
 
 
 def _holder_name(world: Any, ref: AssetRef | None) -> str:
@@ -41,4 +42,5 @@ def asset_lines(world: Any, subject: AssetRef) -> list[str]:
                             location=_position(world, item.custodian), charges=item.charges))
             if item.inscription:
                 lines.append(tr("assets.inscription", text=item.inscription))
+                lines.extend(inscription_lines(world, item, subject))
     return lines

@@ -168,7 +168,10 @@ def _assert_seeded_map_visible_bundle(bundle: dict[str, list[str]]) -> None:
     assert "  | Generated local map" in detail
     assert "  | Exterior view" in detail
     assert "  | Local route sketch" in detail
-    assert "  | Sketch cues: !=High danger / S=Shrine / w=Mill / f=Farmstead" in detail
+    # With gradient-limited propagation the seeded village is no longer high risk.
+    assert "  | Danger:  52 (medium)" in detail
+    assert "  | Sketch cues: S=Shrine / w=Mill / f=Farmstead" in detail
+    assert "!=High danger" not in detail
     assert "  | Map legend: @ center, h homes, M market, S shrine, b barn, w mill" in detail
     assert "  | Scene: Profile: field village / barns / lane" in detail
     assert "  | Local cues: Site: Shrine, +2" in detail
@@ -447,3 +450,13 @@ def test_save_load_preserves_memory_heavy_bundle_through_world_map_flow(tmp_path
 
     assert restored is not None
     assert _memory_heavy_bundle_for_sim(restored) == _memory_heavy_bundle_for_sim(sim)
+
+
+@pytest.mark.parametrize("danger,high", [(66, False), (67, True)])
+def test_high_danger_marker_follows_the_display_band(danger, high):
+    set_locale("en")
+    world = World()
+    world.get_location_by_id(TARGET_LOCATION_ID).danger = danger
+    detail = render_world_map_views_for_location(world, TARGET_LOCATION_ID)["detail"]
+    assert ("!=High danger" in detail) is high
+    assert "S=Shrine / w=Mill / f=Farmstead" in detail

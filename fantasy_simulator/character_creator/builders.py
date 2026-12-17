@@ -5,11 +5,12 @@ from __future__ import annotations
 import random
 from typing import Any, Callable, Dict, Sequence
 
+from ..character_model.life_stages import for_race
 from ..character import Character, random_stats
 from ..character_model.founder_background import attach_founder_background
 from ..character_model.personality import generate_personality_feats_for_character, generate_personality_for_character
 from .naming import GENDERS, random_name
-from ..content.setting_bundle import NamingRulesDefinition
+from ..content.setting_bundle import NamingRulesDefinition, WorldDefinition
 from ..i18n import tr, tr_term
 from .templates import TEMPLATES
 
@@ -29,6 +30,7 @@ def create_random_character(
     race_entries: Sequence[tuple[str, str, Dict[str, int]]],
     job_entries: Sequence[tuple[str, str, list[str]]],
     naming_rules_for_identity: NamingRulesResolver,
+    definition: WorldDefinition,
     extra_skill_pool: Sequence[str],
     name: str | None = None,
     rng: Any = random,
@@ -46,7 +48,7 @@ def create_random_character(
     job = job_entry[0]
     job_skills = job_entry[2]
 
-    age = rng.randint(16, 55)
+    age = rng.randint(*for_race(definition, race).age_range(16, 55))
     char_name = name or random_name(
         gender,
         naming_rules_for_identity(race=race, tribe=tribe, region=region),
@@ -88,6 +90,7 @@ def create_template_character(
     *,
     template_name: str,
     naming_rules_for_identity: NamingRulesResolver,
+    definition: WorldDefinition,
     name: str | None = None,
     rng: Any = random,
     tribe: str | None = None,
@@ -109,7 +112,7 @@ def create_template_character(
         naming_rules_for_identity(race=race, tribe=tribe, region=region),
         rng=rng,
     )
-    age = rng.randint(20, 40)
+    age = rng.randint(*for_race(definition, race).age_range(20, 40))
     stats = {stat: max(1, min(100, value + rng.randint(-5, 5))) for stat, value in template["base_stats"].items()}
     skills = dict(template["skills"])
 
@@ -133,3 +136,23 @@ def create_template_character(
     char.personality_feats = generate_personality_feats_for_character(char)
     add_origin_history(char, founder_background=founder_background)
     return char
+
+
+def create_newborn_character(
+    *, race: str, job: str, region: str | None, definition: WorldDefinition,
+    naming_rules_for_identity: NamingRulesResolver, rng: Any,
+) -> Character:
+    """Roll aptitude and name for the inherited identity, not for an unrelated adult."""
+    gender = rng.choice(GENDERS)
+    name = random_name(gender, naming_rules_for_identity(race=race, region=region), rng=rng)
+    bonuses = next((item.stat_bonuses for item in definition.races if item.name == race), {})
+    stats = random_stats(base=25, spread=45, race_bonuses=bonuses, rng=rng)
+    child = Character(
+        name=name, age=0, gender=gender, race=race, job=job, location_id=region or "",
+        rng=rng if hasattr(rng, "getrandbits") else None,
+        strength=stats["strength"], intelligence=stats["intelligence"], dexterity=stats["dexterity"],
+        wisdom=stats["wisdom"], charisma=stats["charisma"], constitution=stats["constitution"],
+    )
+    child.personality = generate_personality_for_character(child)
+    child.personality_feats = generate_personality_feats_for_character(child)
+    return child

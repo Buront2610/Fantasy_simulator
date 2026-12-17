@@ -5,10 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from ..combat_system.resolution import resolve_combat
+from ..world_event.api import WorldChangeRecording
 from ..world_event.models import LOCATION_TAG_PREFIX, WorldEventRecord, generate_record_id
 from ..world_event.rendering import render_event_record
 from ..observation import build_war_map_projection
 from ..rumor import generate_tracked_rumor_from_world_change
+from ..world_topology.connectivity import route_change_candidates
 from ..terrain import BIOME_TYPES
 from ..world_language import facade as world_language_facade
 from ..world_arc.management import active_world_arcs, attach_record_to_arc, last_arc_event_id
@@ -227,11 +229,14 @@ def _faction_pairs(faction_ids: list[str]) -> list[tuple[str, str]]:
     return pairs
 
 
-def generate_war_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_war_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one natural war declaration or war ending from canonical war history."""
     active_arcs = active_world_arcs(world, kind="war")
     if active_arcs and rng.random() < 0.70:
-        return generate_war_arc_pulse(world, month=month, day=day, rng=rng)
+        return generate_war_arc_pulse(world, month=month, day=day, rng=rng, recording=recording)
 
     projection = build_war_map_projection(
         event_records=getattr(world, "event_records", []),
@@ -248,6 +253,7 @@ def generate_war_world_change(world: Any, *, month: int, day: int, rng: Any) -> 
                 location_ids=arc.location_ids,
                 month=month,
                 day=day,
+                recording=recording,
                 cause_key="natural_war_resolution",
                 cause_event_id=last_arc_event_id(arc),
             ),
@@ -270,6 +276,7 @@ def generate_war_world_change(world: Any, *, month: int, day: int, rng: Any) -> 
                 location_ids=war.location_ids,
                 month=month,
                 day=day,
+                recording=recording,
                 cause_key="natural_war_resolution",
             ),
         )
@@ -282,12 +289,16 @@ def generate_war_world_change(world: Any, *, month: int, day: int, rng: Any) -> 
             location_ids=_affected_location_ids(world, rng),
             month=month,
             day=day,
+            recording=recording,
             cause_key="natural_faction_conflict",
         ),
     )
 
 
-def generate_occupation_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_occupation_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one natural location-control shift from active faction-war history."""
     projection = build_war_map_projection(
         event_records=getattr(world, "event_records", []),
@@ -317,11 +328,15 @@ def generate_occupation_world_change(world: Any, *, month: int, day: int, rng: A
             faction_id,
             month=month,
             day=day,
+            recording=recording,
         ),
     )
 
 
-def generate_war_arc_pulse(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_war_arc_pulse(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Advance one active persistent war arc with a concrete world-change event."""
     active_arcs = active_world_arcs(world, kind="war")
     if not active_arcs:
@@ -329,10 +344,10 @@ def generate_war_arc_pulse(world: Any, *, month: int, day: int, rng: Any) -> Any
     arc = rng.choice(active_arcs)
     roll = rng.random()
     if roll < 0.20:
-        return _end_war_arc(world, arc, month=month, day=day)
+        return _end_war_arc(world, arc, month=month, day=day, recording=recording)
     if roll < 0.60:
-        return _occupy_war_arc_location(world, arc, month=month, day=day, rng=rng)
-    return _record_war_battle(world, arc, month=month, day=day, rng=rng)
+        return _occupy_war_arc_location(world, arc, month=month, day=day, rng=rng, recording=recording)
+    return _record_war_battle(world, arc, month=month, day=day, rng=rng, recording=recording)
 
 
 def _valid_arc_location_ids(world: Any, arc: Any) -> list[str]:
@@ -345,7 +360,10 @@ def _valid_arc_location_ids(world: Any, arc: Any) -> list[str]:
     return sorted(getattr(world, "location_ids", []))
 
 
-def _end_war_arc(world: Any, arc: Any, *, month: int, day: int) -> Any | None:
+def _end_war_arc(
+    world: Any, arc: Any, *, month: int, day: int,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     aggressor, target = arc.participant_faction_ids[:2]
     return _record_and_track_world_change(
         world,
@@ -355,13 +373,17 @@ def _end_war_arc(world: Any, arc: Any, *, month: int, day: int) -> Any | None:
             location_ids=arc.location_ids,
             month=month,
             day=day,
+            recording=recording,
             cause_key="war_arc_resolution",
             cause_event_id=last_arc_event_id(arc),
         ),
     )
 
 
-def _occupy_war_arc_location(world: Any, arc: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def _occupy_war_arc_location(
+    world: Any, arc: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     location_ids = _valid_arc_location_ids(world, arc)
     if not location_ids:
         return None
@@ -380,6 +402,7 @@ def _occupy_war_arc_location(world: Any, arc: Any, *, month: int, day: int, rng:
         faction_id,
         month=month,
         day=day,
+        recording=recording,
         allow_unknown_faction=True,
         cause_event_id=last_arc_event_id(arc),
     )
@@ -388,7 +411,10 @@ def _occupy_war_arc_location(world: Any, arc: Any, *, month: int, day: int, rng:
     return _record_and_track_world_change(world, record)
 
 
-def _record_war_battle(world: Any, arc: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def _record_war_battle(
+    world: Any, arc: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     location_ids = _valid_arc_location_ids(world, arc)
     faction_ids = list(arc.participant_faction_ids[:2])
     if not location_ids or len(faction_ids) < 2:
@@ -403,6 +429,8 @@ def _record_war_battle(world: Any, arc: Any, *, month: int, day: int, rng: Any) 
         rng,
     )
     record = WorldEventRecord(
+        # Preserve the v9 gameplay draw and the stand-alone driver's ID.
+        # Timeline recording replaces this provisional ID using id_rng.
         record_id=generate_record_id(rng),
         kind="war_battle",
         year=world.year,
@@ -434,7 +462,7 @@ def _record_war_battle(world: Any, arc: Any, *, month: int, day: int, rng: Any) 
         ],
     )
     record.description = render_event_record(record, world=world)
-    stored_record = world.record_event(record)
+    stored_record = world.world_change_event_recorder(recording).record(record)
     _apply_war_battle_pressure(world, stored_record)
     world_language_facade.apply_language_evolution_from_event(
         world,
@@ -483,7 +511,10 @@ def _apply_war_battle_pressure(world: Any, record: WorldEventRecord) -> None:
         setattr(location, attr, clamp_state(int(getattr(location, attr)) + delta))
 
 
-def generate_rename_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_rename_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one natural official location rename, if a non-conflicting name is available."""
     locations = [
         location
@@ -512,6 +543,7 @@ def generate_rename_world_change(world: Any, *, month: int, day: int, rng: Any) 
             rename_payload["new_name"],
             month=month,
             day=day,
+            recording=recording,
         )
         if record is not None:
             record.render_params.update({
@@ -523,7 +555,10 @@ def generate_rename_world_change(world: Any, *, month: int, day: int, rng: Any) 
     return None
 
 
-def generate_terrain_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_terrain_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one location-linked terrain mutation, if terrain is available."""
     terrain_map = getattr(world, "terrain_map", None)
     if terrain_map is None:
@@ -552,12 +587,16 @@ def generate_terrain_world_change(world: Any, *, month: int, day: int, rng: Any)
             location_id=location.id,
             month=month,
             day=day,
+            recording=recording,
             reason_key="natural_environment_shift",
         ),
     )
 
 
-def generate_civilization_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_civilization_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one civilization-phase drift, if it would change the current phase."""
     runtime = world._world_era_runtime()
     era_rules = world._era_runtime_rules()
@@ -582,12 +621,16 @@ def generate_civilization_world_change(world: Any, *, month: int, day: int, rng:
             score_deltas=score_deltas,
             month=month,
             day=day,
+            recording=recording,
             reason_key="natural_civilization_drift",
         ),
     )
 
 
-def generate_era_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_era_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one natural era shift, if a different era key is available."""
     last_era_shift_year = max(
         (record.year for record in getattr(world, "event_records", []) if record.kind == "era_shifted"),
@@ -613,35 +656,45 @@ def generate_era_world_change(world: Any, *, month: int, day: int, rng: Any) -> 
             authored_era_keys={runtime.era_key, new_era_key},
             month=month,
             day=day,
+            recording=recording,
             cause_key="natural_era_turning",
         ),
     )
 
 
-def generate_route_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_route_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one route disruption/reopening world change, if routes are available."""
     routes = sorted(world.routes, key=lambda route: route.route_id)
     if not routes:
         return None
 
-    blocked_routes = [route for route in routes if route.blocked]
-    open_routes = [route for route in routes if not route.blocked]
-    if blocked_routes and (not open_routes or rng.random() < 0.35):
+    blocked_routes, open_routes = route_change_candidates(routes)
+    # Preserve disruption at low pressure. Once one route in four is
+    # unavailable reopening is mandatory, even on redundant networks.
+    pressure = max(0.0, len(blocked_routes) / len(routes) - 0.05)
+    reopen_chance = min(1.0, 0.35 + 0.65 * pressure / 0.20)
+    if blocked_routes and (not open_routes or rng.random() < reopen_chance):
         route = rng.choice(blocked_routes)
         return _record_and_track_world_change(
             world,
-            world.apply_route_blocked_change(route.route_id, False, month=month, day=day),
+            world.apply_route_blocked_change(route.route_id, False, month=month, day=day, recording=recording),
         )
     if not open_routes:
         return None
     route = rng.choice(open_routes)
     return _record_and_track_world_change(
         world,
-        world.apply_route_blocked_change(route.route_id, True, month=month, day=day),
+        world.apply_route_blocked_change(route.route_id, True, month=month, day=day, recording=recording),
     )
 
 
-def generate_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any | None:
+def generate_world_change(
+    world: Any, *, month: int, day: int, rng: Any,
+    recording: WorldChangeRecording | None = None,
+) -> Any | None:
     """Generate one natural world change across the currently wired PR-K slices."""
     generators = [
         generate_route_world_change,
@@ -655,7 +708,7 @@ def generate_world_change(world: Any, *, month: int, day: int, rng: Any) -> Any 
     while generators:
         generator = rng.choice(generators)
         generators.remove(generator)
-        record = generator(world, month=month, day=day, rng=rng)
+        record = generator(world, month=month, day=day, rng=rng, recording=recording)
         if record is not None:
             return record
     return None

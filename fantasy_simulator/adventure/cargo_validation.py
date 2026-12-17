@@ -7,26 +7,31 @@ from ..assets.models import AssetRef
 
 def validate_cargo_shipments(world: Any) -> None:
     for run in (*world.active_adventures, *world.completed_adventures):
-        goal = run.objective
-        if goal is None or goal.cargo is None:
-            continue
-        goal.validate()
-        cargo = goal.cargo
-        if run.member_ids != [run.character_id] or cargo.state == "planned":
-            raise ValueError("Saved transport must be a dispatched single-carrier shipment")
-        expected_resolved = cargo.state in ("returned", "stranded")
-        if cargo.state != "delivered" and run.is_resolved != expected_resolved:
-            raise ValueError("Cargo state conflicts with adventure resolution")
-        owner = AssetRef("character", run.character_id)
-        source = owner if cargo.source_kind == "character" else AssetRef("site", run.origin)
-        _require_transfer(world, run, "load", owner, source, owner)
-        delivery = world.assets.operations.get(f"cargo:{run.adventure_id}:deliver")
-        if cargo.state == "delivered":
-            _require_transfer(world, run, "deliver", owner, owner, AssetRef("site", run.destination))
-        elif delivery is not None:
-            raise ValueError("Delivery receipt conflicts with shipment state")
-        if cargo.state == "returned":
-            _require_transfer(world, run, "return", owner, owner, AssetRef("site", run.origin))
+        validate_cargo_shipment(world, run)
+
+
+def validate_cargo_shipment(world: Any, run: Any) -> None:
+    """Check a changed manifest while its receipt can still be rolled back."""
+    goal = run.objective
+    if goal is None or goal.cargo is None:
+        return
+    goal.validate()
+    cargo = goal.cargo
+    if run.member_ids != [run.character_id] or cargo.state == "planned":
+        raise ValueError("Saved transport must be a dispatched single-carrier shipment")
+    expected_resolved = cargo.state in ("returned", "stranded")
+    if cargo.state != "delivered" and run.is_resolved != expected_resolved:
+        raise ValueError("Cargo state conflicts with adventure resolution")
+    owner = AssetRef("character", run.character_id)
+    source = owner if cargo.source_kind == "character" else AssetRef("site", run.origin)
+    _require_transfer(world, run, "load", owner, source, owner)
+    delivery = world.assets.operations.get(f"cargo:{run.adventure_id}:deliver")
+    if cargo.state == "delivered":
+        _require_transfer(world, run, "deliver", owner, owner, AssetRef("site", run.destination))
+    elif delivery is not None:
+        raise ValueError("Delivery receipt conflicts with shipment state")
+    if cargo.state == "returned":
+        _require_transfer(world, run, "return", owner, owner, AssetRef("site", run.origin))
 
 
 def _require_transfer(world: Any, run: Any, action: str, owner: AssetRef,

@@ -13,6 +13,9 @@ from .schema import SoundChangeRuleDefinition
 from .state import LanguageEvolutionRecord, LanguageRuntimeState
 
 
+MAX_EVOLUTION_SAMPLES = 32
+
+
 class LanguageEvolutionPlanner:
     """Derive deterministic historical sound-change records."""
 
@@ -21,8 +24,7 @@ class LanguageEvolutionPlanner:
         language_index: Mapping[str, LanguageDefinition],
         *,
         fallback_targets: Mapping[str, Sequence[str]],
-        evolve_surface_form: Callable[[str, str], str],
-        evolve_surface_form_with_extra_rules: Callable[[str, str, Sequence[SoundChangeRuleDefinition]], str],
+        evolve_stage: Callable[[str, str, Sequence[SoundChangeRuleDefinition]], str],
         effective_sound_shift_map: Callable[[str], Dict[str, str]],
         resolved_list: Callable[[LanguageDefinition, str, List[str]], List[str]],
         default_consonants: List[str],
@@ -32,8 +34,7 @@ class LanguageEvolutionPlanner:
         self._fallback_targets = {
             source: list(targets) for source, targets in fallback_targets.items()
         }
-        self._evolve_surface_form = evolve_surface_form
-        self._evolve_surface_form_with_extra_rules = evolve_surface_form_with_extra_rules
+        self._evolve_stage = evolve_stage
         self._effective_sound_shift_map = effective_sound_shift_map
         self._resolved_list = resolved_list
         self._default_consonants = list(default_consonants)
@@ -57,7 +58,6 @@ class LanguageEvolutionPlanner:
         year: int,
         evolution_history: Sequence[LanguageEvolutionRecord],
         lexicon: Sequence[str],
-        naming_last_names: Sequence[str],
         runtime_state: LanguageRuntimeState,
         cause_key: str = "",
     ) -> LanguageEvolutionRecord | None:
@@ -65,7 +65,7 @@ class LanguageEvolutionPlanner:
         if language is None:
             return None
         rng = random.Random(stable_seed(language_key, str(year), str(len(evolution_history))))
-        sample_forms = (language.seed_syllables or []) + list(lexicon)
+        sample_forms = lexicon[:MAX_EVOLUTION_SAMPLES]
         selected_rule = _select_evolution_rule(
             self,
             language,
@@ -74,20 +74,11 @@ class LanguageEvolutionPlanner:
             evolution_history=evolution_history,
             rng=rng,
             sample_forms=sample_forms,
+            applied_rules=runtime_state.applied_rules,
         )
         if selected_rule is None:
             return None
 
-        applied_rule = SoundChangeRuleDefinition(
-            rule_key=selected_rule.rule_key,
-            source=selected_rule.source,
-            target=selected_rule.target,
-            before=selected_rule.before,
-            after=selected_rule.after,
-            position=selected_rule.position,
-            description=selected_rule.description,
-            weight=selected_rule.weight,
-        )
         added_name_stem = self._derive_name_stem(
             language,
             lexicon=lexicon,
@@ -97,7 +88,6 @@ class LanguageEvolutionPlanner:
         added_toponym_suffix = self._derive_toponym_suffix(
             language,
             lexicon=lexicon,
-            naming_last_names=naming_last_names,
             runtime_state=runtime_state,
             cause_key=cause_key,
         )
@@ -105,15 +95,15 @@ class LanguageEvolutionPlanner:
         return LanguageEvolutionRecord(
             year=year,
             language_key=language_key,
-            source_token=applied_rule.source,
-            target_token=applied_rule.target,
+            source_token=selected_rule.source,
+            target_token=selected_rule.target,
             added_name_stem=added_name_stem,
             added_toponym_suffix=added_toponym_suffix,
-            rule_key=applied_rule.rule_key,
-            rule_before=applied_rule.before,
-            rule_after=applied_rule.after,
-            rule_position=applied_rule.position,
-            rule_description=applied_rule.description,
+            rule_key=selected_rule.rule_key,
+            rule_before=selected_rule.before,
+            rule_after=selected_rule.after,
+            rule_position=selected_rule.position,
+            rule_description=selected_rule.description,
         )
 
     def _derive_name_stem(
@@ -125,19 +115,11 @@ class LanguageEvolutionPlanner:
         cause_key: str = "",
     ) -> str:
         biased_stem, _ = lexical_bias_for_cause(cause_key)
-        stem_candidates = list(
-            dict.fromkeys(
-                ([biased_stem] if biased_stem else [])
-                + (language.name_stems or [])
-                + runtime_state.derived_name_stems
-                + list(lexicon)
-            )
-        )
-        for base_name_stem in stem_candidates:
-            candidate = shorten_stem(
-                self._evolve_surface_form(language.language_key, base_name_stem),
-                max_length=4,
-            )
+        material = [biased_stem, *language.name_stems]
+        candidates = [self._evolve_stage(language.language_key, value, runtime_state.applied_rules)
+                      for value in material if value]
+        for surface in [*candidates, *lexicon]:
+            candidate = shorten_stem(surface, max_length=4)
             if candidate and candidate not in runtime_state.derived_name_stems and candidate not in language.name_stems:
                 return candidate
         return ""
@@ -147,24 +129,15 @@ class LanguageEvolutionPlanner:
         language: LanguageDefinition,
         *,
         lexicon: Sequence[str],
-        naming_last_names: Sequence[str],
         runtime_state: LanguageRuntimeState,
         cause_key: str = "",
     ) -> str:
         _, biased_suffix = lexical_bias_for_cause(cause_key)
-        suffix_candidates = list(
-            dict.fromkeys(
-                ([biased_suffix] if biased_suffix else [])
-                + list(language.toponym_suffixes or language.surname_suffixes or naming_last_names)
-                + runtime_state.derived_toponym_suffixes
-                + list(lexicon)
-            )
-        )
-        for base_suffix in suffix_candidates:
-            candidate = shorten_stem(
-                self._evolve_surface_form(language.language_key, base_suffix),
-                max_length=4,
-            )
+        material = [biased_suffix, *(language.toponym_suffixes or language.surname_suffixes)]
+        candidates = [self._evolve_stage(language.language_key, value, runtime_state.applied_rules)
+                      for value in material if value]
+        for surface in [*candidates, *lexicon]:
+            candidate = shorten_stem(surface, max_length=4)
             if (
                 candidate
                 and len(candidate) >= 2
@@ -182,12 +155,16 @@ class LanguageEvolutionPlanner:
         rng: random.Random,
         sample_forms: Sequence[str],
     ) -> SoundChangeRuleDefinition | None:
-        weighted: List[SoundChangeRuleDefinition] = []
-        for rule in rules:
-            weighted.extend([rule] * max(1, int(rule.weight)))
-        while weighted:
-            candidate = rng.choice(weighted)
-            weighted = [rule for rule in weighted if rule.rule_key != candidate.rule_key]
+        candidates = list(rules)
+        while candidates:
+            # Draw from the same discrete distribution without materializing
+            # a list of length sum(weights) supplied by external bundles.
+            draw = rng.randrange(sum(max(1, rule.weight) for rule in candidates))
+            for candidate in candidates:
+                draw -= max(1, candidate.weight)
+                if draw < 0:
+                    break
+            candidates = [rule for rule in candidates if rule.rule_key != candidate.rule_key]
             if self._rule_changes_any_form(language_key, candidate, sample_forms):
                 return candidate
         return None
@@ -198,34 +175,23 @@ class LanguageEvolutionPlanner:
         sample_forms: Sequence[str],
         rng: random.Random,
     ) -> SoundChangeRuleDefinition | None:
-        tokens = list(
-            dict.fromkeys(
-                self._resolved_list(language, "consonants", self._default_consonants)
-                + self._resolved_list(language, "vowels", self._default_vowels)
-            )
-        )
+        # A generic fallback may merge two phones already present in
+        # this language. Only authored, preset and event laws can innovate
+        # new phones; otherwise e->ei / i->ie can grow without bound.
+        inventory = list(dict.fromkeys(
+            self._resolved_list(language, "consonants", self._default_consonants)
+            + self._resolved_list(language, "vowels", self._default_vowels)
+        ))
         effective_map = self._effective_sound_shift_map(language.language_key)
-        candidates = [token for token in tokens if token in self._fallback_targets]
-        if not candidates:
-            return None
-        source = rng.choice(candidates)
-        targets = [
-            target
-            for target in self._fallback_targets[source]
-            if effective_map.get(source) != target
+        candidates = [
+            SoundChangeRuleDefinition(
+                rule_key=f"fallback:{language.language_key}:{source}>{target}",
+                source=source, target=target, description="Fallback phonological drift.",
+            )
+            for source in inventory for target in self._fallback_targets.get(source, ())
+            if target in inventory and source not in effective_map
         ]
-        if not targets:
-            return None
-        target = rng.choice(targets)
-        candidate = SoundChangeRuleDefinition(
-            rule_key=f"fallback:{language.language_key}:{source}>{target}:{len(effective_map)}",
-            source=source,
-            target=target,
-            description="Fallback phonological drift.",
-        )
-        if self._rule_changes_any_form(language.language_key, candidate, sample_forms):
-            return candidate
-        return None
+        return self._select_productive_rule(language.language_key, candidates, rng=rng, sample_forms=sample_forms)
 
     def _rule_changes_any_form(
         self,
@@ -233,14 +199,13 @@ class LanguageEvolutionPlanner:
         rule: SoundChangeRuleDefinition,
         sample_forms: Sequence[str],
     ) -> bool:
-        for form in sample_forms:
-            if self._evolve_surface_form_with_extra_rules(
-                language_key,
-                form,
-                [rule],
-            ) != self._evolve_surface_form(language_key, form):
-                return True
-        return False
+        # The sample already represents the present language. Only the
+        # proposed innovation can operate on it, never the entire history.
+        return any(
+            self._evolve_stage(language_key, form, (rule,)) != form
+            for form in sample_forms[:MAX_EVOLUTION_SAMPLES]
+            if rule.source.lower() in form
+        )
 
 
 def _select_evolution_rule(
@@ -252,6 +217,7 @@ def _select_evolution_rule(
     evolution_history: Sequence[LanguageEvolutionRecord],
     rng: random.Random,
     sample_forms: Sequence[str],
+    applied_rules: Sequence[SoundChangeRuleDefinition],
 ) -> SoundChangeRuleDefinition | None:
     applied_rule_keys = {
         record.rule_key
@@ -263,9 +229,17 @@ def _select_evolution_rule(
         cause_key=cause_key,
         sequence_index=len(evolution_history),
     )
+    # Event law IDs include a sequence number. Compare their actual
+    # environments so a new blockade cannot turn t into tssss indefinitely.
+    prior_changes = {
+        (rule.source, rule.target, rule.position, rule.before, rule.after) for rule in applied_rules
+    }
     selected_rule = planner._select_productive_rule(
         language_key,
-        [rule for rule in law_candidates if rule.source and rule.rule_key not in applied_rule_keys],
+        [
+            rule for rule in law_candidates if rule.source and rule.rule_key not in applied_rule_keys
+            and (rule.source, rule.target, rule.position, rule.before, rule.after) not in prior_changes
+        ],
         rng=rng,
         sample_forms=sample_forms,
     )

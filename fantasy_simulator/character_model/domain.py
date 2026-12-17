@@ -245,7 +245,8 @@ def build_relationship_details(
     relation_tags: Mapping[str, List[str]],
     relation_tag_sources: Mapping[str, List[str]],
 ) -> Dict[str, Relationship]:
-    target_ids = set(relationships) | set(relation_tags)
+    # Preserve deterministic first appearance, including targets with only tags.
+    target_ids = dict.fromkeys((*relationships, *relation_tags))
     details: Dict[str, Relationship] = {}
     for target_id in target_ids:
         details[target_id] = Relationship.from_legacy(

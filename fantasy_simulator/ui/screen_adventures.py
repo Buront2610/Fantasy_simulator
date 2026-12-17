@@ -136,7 +136,7 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
     ctx.inp.pause()
 
 
-def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) -> None:
+def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) -> bool:
     ctx = _default_ctx(ctx)
     out = ctx.out
 
@@ -145,7 +145,7 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
     if not pending:
         out.print_dim(f"  {tr('no_pending_choices')}")
         ctx.inp.pause()
-        return
+        return False
 
     for i, item in enumerate(pending, 1):
         options = ", ".join(tr(f"choice_{option}") for option in item["options"])
@@ -156,21 +156,31 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
         )
     out.print_line()
 
-    idx = _get_numeric_choice(f"  {tr('enter_pending_choice_number')}", len(pending), ctx=ctx)
+    idx = _get_numeric_choice(f"  {tr('enter_pending_choice_number')}", len(pending), ctx=ctx, retry=True)
     if idx is None:
-        return
+        return False
 
     item = pending[idx]
     options = item["options"]
     out.print_line()
+    out.print_heading(f"  {item['prompt']}")
+    if "location_id" in item:
+        out.print_line(tr("choice.party", location=sim.world.location_name(item["location_id"]),
+                          count=item["party_size"], purpose=tr(f"adventure.purpose_{item['purpose']}")))
+    if "provisions" in item:
+        out.print_line(tr("choice.reserves", provisions=item["provisions"], deadline=item["days_until_deadline"]))
     for i, option in enumerate(options, 1):
         default_marker = f" {tr('default_marker')}" if option == item["default_option"] else ""
         out.print_line(f"  {i:>2}. {tr(f'choice_{option}')}{default_marker}")
         effect = item.get("option_effects", {}).get(option)
         if effect:
             out.print_line(f"      {effect}")
-    option_idx = _get_numeric_choice(f"  {tr('enter_option_number')}", len(options), ctx=ctx)
-    chosen_option = options[option_idx] if option_idx is not None else None
+    delegate = tr("choice.delegate", option=tr(f"choice_{item['default_option']}"))
+    out.print_line(f"  {len(options) + 1:>2}. {delegate}")
+    option_idx = _get_numeric_choice(f"  {tr('enter_option_number')}", len(options) + 1, ctx=ctx, retry=True)
+    if option_idx is None:
+        return False
+    chosen_option = options[option_idx] if option_idx < len(options) else item["default_option"]
 
     resolved = sim.resolve_adventure_choice(item["adventure_id"], option=chosen_option)
     out.print_line()
@@ -179,3 +189,4 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
     else:
         out.print_error(f"  {tr('choice_resolve_failed')}")
     ctx.inp.pause()
+    return resolved

@@ -13,6 +13,7 @@ from .adventure_memory import AdventureMemoryMixin
 from .adventure_partying import AdventureStartMixin
 from .adventure_queries import AdventureQueryMixin
 from .adventure_transition import apply_adventure_transition
+from .adventure_travel import defer_disconnected_return
 
 __all__ = ["AdventureMixin", "select_party_policy"]
 
@@ -64,6 +65,8 @@ class AdventureMixin(
         tick = self.elapsed_days + 1
         for run in list(self.world.active_adventures):
             if run.schedule is not None and not run.is_resolved and run.schedule.next_step_tick <= tick:
+                if defer_disconnected_return(self.world, run, tick):
+                    continue
                 apply_adventure_transition(self, run)
 
     def _record_adventure_step_result(self, run: AdventureRun, result: AdventureStepResult) -> None:

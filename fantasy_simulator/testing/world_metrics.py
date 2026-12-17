@@ -68,6 +68,7 @@ def collect_world_health_metrics(world: Any) -> dict[str, Any]:
         "marriage_count": sum(1 for record in event_records if getattr(record, "kind", "") == "marriage"),
         "birth_count": sum(1 for record in event_records if getattr(record, "kind", "") == "birth"),
         "immigration_count": sum(1 for record in event_records if getattr(record, "kind", "") == "immigration"),
+        **_location_metrics(world),
         **footprint_metrics,
         **combat_metrics,
         **cause_metrics,
@@ -88,6 +89,20 @@ def collect_world_health_metrics(world: Any) -> dict[str, Any]:
             for adventure_id, member_id in dangling_members
         ],
     }
+
+
+def _location_metrics(world: Any) -> dict[str, Any]:
+    locations = list(world.grid.values())
+    if not locations:
+        return {}
+    metrics = {}
+    for key in ("danger", "traffic", "road_condition"):
+        values = [getattr(loc, key) for loc in locations]
+        baseline = [world.location_state_defaults(loc.id, loc.region_type)[key] for loc in locations]
+        metrics[f"{key}_mean"] = sum(values) / len(locations)
+        metrics[f"{key}_span"] = max(values) - min(values)
+        metrics[f"{key}_mean_abs_drift"] = sum(abs(v - b) for v, b in zip(values, baseline)) / len(locations)
+    return metrics
 
 
 def _json_size_bytes(payload: Any) -> int:

@@ -32,23 +32,36 @@ class LanguageLexiconGenerator:
         *,
         parent_lexicon: Sequence[str] = (),
     ) -> List[str]:
-        seeds = dedupe_preserve_order(language.seed_syllables)
-        words: List[str] = []
-        if language.parent_key:
-            words.extend(
-                self._evolve_surface_form(language.language_key, root)
-                for root in parent_lexicon
-            )
-        words.extend(self._evolve_surface_form(language.language_key, seed) for seed in seeds)
-        rng = random.Random(stable_seed(language.language_key, "lexicon"))
+        # Keep the historical parent-first order but reserve enough room for
+        # each distinct, authored local form. A shared form occupies one slot.
+        key = language.language_key
+        limit = language.lexicon_size
+        seeds = dedupe_preserve_order(
+            self._evolve_surface_form(key, seed) for seed in dedupe_preserve_order(language.seed_syllables)
+        )
+        if len(seeds) >= limit:
+            return seeds[:limit]
+        seed_set = set(seeds)
+        inherited_budget = limit - len(seed_set)
+        words: dict[str, None] = {}
+        for root in parent_lexicon:
+            form = self._evolve_surface_form(key, root)
+            if not form or form in words:
+                continue
+            if form not in seed_set:
+                if not inherited_budget:
+                    continue
+                inherited_budget -= 1
+            words[form] = None
+        words.update(dict.fromkeys(seeds))
+        rng = random.Random(stable_seed(key, "lexicon"))
         attempts = 0
-        while len(dedupe_preserve_order(words)) < language.lexicon_size and attempts < language.lexicon_size * 20:
-            words.append(self._invent_word(language, rng))
+        while len(words) < limit and attempts < limit * 20:
+            form = self._invent_word(language, rng)
+            if form:
+                words[form] = None
             attempts += 1
-        unique_words = dedupe_preserve_order(words)
-        if not unique_words:
-            unique_words = list(FALLBACK_LEXICON)
-        return unique_words[:language.lexicon_size]
+        return list(words) or FALLBACK_LEXICON[:limit]
 
     def _make_syllable(
         self,

@@ -32,9 +32,9 @@ class AdventureChoiceResolver:
         if self.run.pending_choice is None:
             return AdventureStepResult(self.run.adventure_id, self.run.state)
 
-        chosen = option or self.run.pending_choice.default_option
+        chosen = self.run.pending_choice.default_option if option is None else option
         if chosen not in self.run.pending_choice.options:
-            chosen = self.run.pending_choice.default_option
+            raise ValueError("Unknown adventure choice")
         self.run.pending_choice.selected_option = chosen
         if self.run.schedule is not None:
             self.run.schedule.segment_mode = {

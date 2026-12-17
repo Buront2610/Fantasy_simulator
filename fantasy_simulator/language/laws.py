@@ -9,6 +9,8 @@ from .schema import SoundChangeRuleDefinition
 
 
 _CONTACT_CAUSE_MARKERS = (
+    "location_control_changed",
+    "route_reopened",
     "occupation",
     "war",
     "battle",
@@ -19,6 +21,7 @@ _CONTACT_CAUSE_MARKERS = (
     "market",
 )
 _ISOLATION_CAUSE_MARKERS = (
+    "natural_environment_shift",
     "route_blocked",
     "route_closed",
     "blockade",
@@ -42,18 +45,18 @@ def law_candidates_for_cause(
     sequence_index: int = 0,
 ) -> List[SoundChangeRuleDefinition]:
     """Return deterministic sound laws motivated by a historical cause."""
-    cause_group = _cause_group(cause_key)
-    if not cause_group:
+    group = cause_group(cause_key)
+    if not group:
         return []
     rule_specs = {
         "contact": _contact_laws,
         "isolation": _isolation_laws,
         "prestige": _prestige_laws,
-    }[cause_group]()
+    }[group]()
     return [
         _rule(
             language.language_key,
-            cause_group,
+            group,
             index,
             source=source,
             target=target,
@@ -70,17 +73,17 @@ def law_candidates_for_cause(
 
 def lexical_bias_for_cause(cause_key: str) -> tuple[str, str]:
     """Return name-stem and toponym-suffix hints for cause-shaped vocabulary."""
-    cause_group = _cause_group(cause_key)
-    if cause_group == "contact":
+    group = cause_group(cause_key)
+    if group == "contact":
         return "ven", "var"
-    if cause_group == "isolation":
+    if group == "isolation":
         return "tor", "hold"
-    if cause_group == "prestige":
+    if group == "prestige":
         return "ael", "ion"
     return "", ""
 
 
-def _cause_group(cause_key: str) -> str:
+def cause_group(cause_key: str) -> str:
     lowered = cause_key.lower()
     if _contains_any(lowered, _ISOLATION_CAUSE_MARKERS):
         return "isolation"

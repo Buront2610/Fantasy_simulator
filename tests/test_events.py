@@ -1181,7 +1181,7 @@ class TestEventBirth:
         char_b.spouse_id = char_a.char_id
         calls = 0
 
-        def fake_birth_pairs(_alive):
+        def fake_birth_pairs(_alive, _world):
             nonlocal calls
             calls += 1
             return [(char_a, char_b)]

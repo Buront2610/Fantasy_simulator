@@ -30,6 +30,7 @@ class AdventureItinerary:
     arrival_tick: int | None = None
     waiting_for_route: bool = False
     visited_destination: bool = False
+    waiting_since_tick: int | None = None
 
     @property
     def presence_location_id(self) -> str | None:
@@ -40,6 +41,7 @@ class AdventureItinerary:
             raise ValueError("Itinerary requires a current site")
         if type(self.waiting_for_route) is not bool or type(self.visited_destination) is not bool:
             raise ValueError("Invalid route waiting flag")
+        self._validate_wait()
         if self.active_leg is None:
             if self.departure_tick is not None or self.arrival_tick is not None:
                 raise ValueError("Stationary itinerary cannot have travel ticks")
@@ -55,8 +57,16 @@ class AdventureItinerary:
                 raise ValueError("Disconnected itinerary")
             previous = leg.destination
 
+    def _validate_wait(self) -> None:
+        if self.waiting_since_tick is not None:
+            if type(self.waiting_since_tick) is not int or self.waiting_since_tick < 0 or not self.waiting_for_route:
+                raise ValueError("A route wait must have a nonnegative start tick and no active leg")
+
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        if self.waiting_since_tick is None:
+            data.pop("waiting_since_tick")
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> "AdventureItinerary":
@@ -66,6 +76,7 @@ class AdventureItinerary:
             active_leg=TravelLeg(**data["active_leg"]) if data.get("active_leg") else None,
             departure_tick=data.get("departure_tick"), arrival_tick=data.get("arrival_tick"),
             waiting_for_route=data.get("waiting_for_route", False),
+            waiting_since_tick=data.get("waiting_since_tick"),
             visited_destination=data.get("visited_destination", False),
         )
         result.validate()

@@ -6,6 +6,7 @@ from typing import Any
 
 from ..character import MAX_RELATION_TAG_SOURCE_EVENTS
 from ..world_event.models import WorldEventRecord
+from ..world_event.record_updates import archive_pruned_causes
 
 
 EVENT_HISTORY_TARGET_RECORDS = 2500
@@ -65,8 +66,8 @@ def compact_world_history(
         max_records=max_completed_adventures,
         recent_years=completed_adventure_recent_years,
     )
-    _compact_event_records(world, max_records=max_event_records, recent_years=recent_years)
     _compact_rumor_archive(world, max_records=max_rumor_archive)
+    _compact_event_records(world, max_records=max_event_records, recent_years=recent_years)
 
 
 def _compact_event_records(world: Any, *, max_records: int, recent_years: int) -> None:
@@ -75,33 +76,32 @@ def _compact_event_records(world: Any, *, max_records: int, recent_years: int) -
         return
     current_year = int(getattr(world, "year", 0))
     by_id = {record.record_id: record for record in records}
-    retained_ids = _cause_closure(_referenced_event_ids(world), by_id)
-    retained = [record for record in records if record.record_id in retained_ids]
-    remaining_slots = max(0, max_records - len(retained))
+    retained_ids = protected_event_ids(world)
+    for location in getattr(world, "grid", {}).values():
+        retained_ids.update(getattr(location, "recent_event_ids", []))
+    retained_ids.update(record.record_id for record in records if current_year - record.year <= recent_years)
+    retained_ids.intersection_update(by_id)
+    # Reserve the mandatory and directly referenced records *before* ranking
+    # optional history. The target is soft when preserving provenance requires it.
+    remaining_slots = max(0, max_records - len(retained_ids))
     if remaining_slots:
-        retained_ids.update(
-            record.record_id
-            for record in sorted(
-                (record for record in records if record.record_id not in retained_ids),
-                key=lambda record: _retention_score(
-                    record,
-                    current_year=current_year,
-                    recent_years=recent_years,
-                ),
-                reverse=True,
-            )[:remaining_slots]
-        )
-    retained_ids = _cause_closure(retained_ids, by_id)
-    world.event_records = [record for record in records if record.record_id in retained_ids]
+        candidates = sorted((record for record in records if record.record_id not in retained_ids),
+                            key=_retention_score, reverse=True)
+        retained_ids.update(record.record_id for record in candidates[:remaining_slots])
+    # Include only one hop from these roots. Pair and adventure causes can form
+    # chains reaching all the way back to the first year of the simulation.
+    direct_causes = {cause for key in retained_ids for cause in by_id[key].cause_event_ids if cause in by_id}
+    retained_ids.update(direct_causes)
+    evicted = by_id.keys() - retained_ids
+    world.event_records = [archive_pruned_causes(record, evicted)
+                           for record in records if record.record_id in retained_ids]
     _repair_recent_event_ids(world, retained_ids)
     event_index = getattr(world, "_event_index", None)
     if event_index is not None:
         event_index.ensure_record_ids_current(world.event_records)
 
 
-def _is_required_record(record: WorldEventRecord, *, current_year: int, recent_years: int) -> bool:
-    if current_year - record.year <= recent_years:
-        return True
+def _is_required_record(record: WorldEventRecord) -> bool:
     if record.kind in _ESSENTIAL_EVENT_KINDS or record.kind.startswith(_ESSENTIAL_KIND_PREFIXES):
         return True
     if _ESSENTIAL_TAGS.intersection(record.tags):
@@ -109,11 +109,26 @@ def _is_required_record(record: WorldEventRecord, *, current_year: int, recent_y
     return False
 
 
+def protected_event_ids(world: Any) -> set[str]:
+    """Irreplaceable history for both emergency overflow and annual compaction.
+
+    Per-site recent indexes are replaceable caches, not hard references.
+    """
+    ids = {record.record_id for record in world.event_records if _is_required_record(record)}
+    ids.update(_referenced_event_ids(world))
+    return ids
+
+
 def _referenced_event_ids(world: Any) -> set[str]:
     assets = getattr(world, "assets", None)
     ids = {op["event_id"] for op in assets.operations.values() if op.get("event_id")} if assets else set()
-    for location in getattr(world, "grid", {}).values():
-        ids.update(getattr(location, "recent_event_ids", []))
+    ids.update(item.cause_event_id for item in getattr(world, "language_evolution_history", [])
+               if item.cause_event_id)
+    ids.update(item.source_event_id for item in getattr(world, "location_name_history", [])
+               if item.source_event_id)
+    for actor in getattr(world, "characters", []):
+        for sources in getattr(actor, "relation_tag_sources", {}).values():
+            ids.update(sources[-MAX_RELATION_TAG_SOURCE_EVENTS:])
     for arc in getattr(world, "world_arcs", []):
         cause_event_id = getattr(arc, "cause_event_id", None)
         if cause_event_id:
@@ -129,42 +144,14 @@ def _referenced_event_ids(world: Any) -> set[str]:
         )
     for run in list(getattr(world, "active_adventures", [])) + list(getattr(world, "completed_adventures", [])):
         ids.update(getattr(run, "related_event_ids", []))
+        evidence = getattr(getattr(run, "objective", None), "evidence_event_id", None)
+        if evidence:
+            ids.add(evidence)
     return ids
 
 
-def _cause_closure(required_ids: set[str], by_id: dict[str, WorldEventRecord]) -> set[str]:
-    retained = set(required_ids)
-    pending = list(required_ids)
-    while pending:
-        record = by_id.get(pending.pop())
-        if record is None:
-            continue
-        for cause_id in _record_cause_ids(record):
-            if cause_id in by_id and cause_id not in retained:
-                retained.add(cause_id)
-                pending.append(cause_id)
-    return retained
-
-
-def _record_cause_ids(record: WorldEventRecord) -> list[str]:
-    ids = [
-        cause_id for cause_id in getattr(record, "cause_event_ids", [])
-        if isinstance(cause_id, str) and cause_id
-    ]
-    cause_id = record.render_params.get("cause_event_id")
-    if isinstance(cause_id, str) and cause_id:
-        ids.append(cause_id)
-    return list(dict.fromkeys(ids))
-
-
-def _retention_score(
-    record: WorldEventRecord,
-    *,
-    current_year: int,
-    recent_years: int,
-) -> tuple[int, int, int, int, int]:
+def _retention_score(record: WorldEventRecord) -> tuple[int, int, int, int]:
     return (
-        1 if _is_required_record(record, current_year=current_year, recent_years=recent_years) else 0,
         int(record.severity),
         1 if record.primary_actor_id else 0,
         int(record.year),

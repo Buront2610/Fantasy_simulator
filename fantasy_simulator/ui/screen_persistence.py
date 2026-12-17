@@ -55,10 +55,10 @@ def _load_simulation_snapshot(ctx: UIContext | None = None) -> Optional[Any]:
     out.print_separator("=")
     default_name = "simulation_snapshot.json"
     path = ctx.inp.read_line(f"  {tr('load_path_prompt', default_name=default_name)}").strip() or default_name
-    load_simulation = import_module("fantasy_simulator.persistence.save_load").load_simulation
-    sim = load_simulation(path)
+    load = import_module("fantasy_simulator.persistence.save_load").load_simulation_with_reason
+    sim, reason = load(path)
     if sim is None:
-        out.print_error(f"  {tr('load_failed', error=tr('load_error_corrupted'))}")
+        out.print_error(f"  {tr('load_failed', error=tr(f'load_error_{reason}'))}")
         ctx.inp.pause()
         return None
 

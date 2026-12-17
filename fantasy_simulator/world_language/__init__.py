@@ -6,11 +6,15 @@ core world aggregate so ``world.py`` can stay focused on world state wiring.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Sequence
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Sequence
 
 from ..content.setting_bundle import WorldDefinition
 from ..language.engine import LanguageEngine
+from ..language.utterance import GlossedToken
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
+
+if TYPE_CHECKING:
+    from ..world import World
 
 
 def language_signature(world_definition: WorldDefinition) -> List[Dict[str, Any]]:
@@ -80,12 +84,23 @@ def location_endonym(
             language_key = language.language_key if language is not None else ""
         if not language_key:
             return None
+        if seed.toponym_roots:
+            form, _ = _semantic_name(language_engine, language_key, seed.toponym_roots)
+            name = form.surface[:1].upper() + form.surface[1:]
+            for rule in language_engine.runtime_state(language_key).applied_rules:
+                name = language_engine.evolve_toponym(language_key, name, rule)
+            return name
         return language_engine.generate_toponym(
             language_key,
             seed_key=location_id,
             region_type=seed.region_type,
         )
     return None
+
+
+def _semantic_name(engine: LanguageEngine, key: str, roots: Sequence[str]) -> tuple[GlossedToken, str]:
+    grammar = engine.grammar_at(())
+    return grammar.compound(key, roots[0], roots[1]), grammar.history.stage(key).stage_id
 
 
 def language_status(
@@ -214,13 +229,21 @@ def record_location_name_history(
     previous_surface: str = "",
     reason_key: str = "",
     source_event_id: str = "",
+    year: int | None = None,
 ) -> None:
     """Append a durable location-name history record unless it is already present."""
     if not location_id or not surface:
         return
+    origin, stage = None, ""
+    if reason_key in ("initial_world_language", "generated_endonym_refreshed"):
+        seed = world.language_engine.world_definition.site_seed_by_id(location_id)
+        if seed and seed.toponym_roots:
+            form, stage_id = _semantic_name(world.language_engine, language_key, seed.toponym_roots)
+            if form.surface.casefold() == surface.casefold():
+                origin, stage = form, stage_id
     record = LocationNameHistoryRecord(
-        location_id=location_id,
-        year=int(getattr(world, "year", 0)),
+        origin=origin, origin_stage=stage, location_id=location_id,
+        year=int(getattr(world, "year", 0)) if year is None else year,
         surface=surface,
         name_kind=name_kind,
         language_key=language_key,
@@ -228,7 +251,7 @@ def record_location_name_history(
         reason_key=reason_key,
         source_event_id=source_event_id,
     )
-    if any(existing.to_dict() == record.to_dict() for existing in world.location_name_history):
+    if record in world.location_name_history:
         return
     world.location_name_history.append(record)
 
@@ -240,31 +263,69 @@ def refresh_world_generated_endonyms(
     reason_key: str = "generated_endonym_refreshed",
     source_event_id: str = "",
 ) -> None:
-    """Apply generated-endonym refresh to a world aggregate."""
-    before = {
-        location.id: getattr(location, "generated_endonym", "")
-        for location in world.grid.values()
-    }
+    """Rebuild structural endonyms; only deliberate bundle changes create history."""
+    locations = [
+        site for site in world.grid.values()
+        if stale_endonyms_by_location_id is None or site.id in stale_endonyms_by_location_id
+    ]
+    definition = world._setting_bundle.world_definition
     refresh_generated_endonyms(
-        locations=world.grid.values(),
-        endonym_resolver=world.location_endonym,
+        locations=locations,
+        endonym_resolver=lambda key: location_endonym(definition, world.language_engine, key),
         stale_endonyms_by_location_id=stale_endonyms_by_location_id,
     )
-    for location in world.grid.values():
-        previous = stale_endonyms_by_location_id.get(location.id, "") if stale_endonyms_by_location_id else ""
-        previous = previous or before.get(location.id, "")
-        current = getattr(location, "generated_endonym", "")
-        if not current or current == previous:
+    if stale_endonyms_by_location_id is None:
+        return
+    for site in locations:
+        previous = stale_endonyms_by_location_id.get(site.id, "")
+        if not site.generated_endonym or site.generated_endonym == previous:
             continue
         record_location_name_history(
             world,
-            location_id=location.id,
-            surface=current,
+            location_id=site.id,
+            surface=site.generated_endonym,
             name_kind="generated_endonym",
-            language_key=_language_key_for_location(world, location.id),
+            language_key=_language_key_for_location(world, site.id),
             previous_surface=previous,
             reason_key=reason_key,
             source_event_id=source_event_id,
+        )
+
+
+def evolve_existing_endonyms(world: "World", record: LanguageEvolutionRecord) -> None:
+    """Apply one new rule to the attested place names, not to a fresh random draw.
+
+    In particular, a migrated save may have a perfectly valid older surface
+    for which the current generation algorithm cannot reconstruct a stem.
+    """
+    rule = record.to_rule_definition()
+    if rule is None:
+        return
+    for seed in world._setting_bundle.world_definition.site_seeds:
+        if seed.native_name.strip():
+            continue
+        language_key = seed.language_key or _language_key_for_location(world, seed.location_id)
+        if language_key != record.language_key:
+            continue
+        site = world.get_location_by_id(seed.location_id)
+        if site is None:
+            continue
+        previous = site.generated_endonym or site.canonical_name
+        current = world.language_engine.evolve_toponym(language_key, previous, rule)
+        if previous == current:
+            continue
+        site.generated_endonym = current if current != site.canonical_name else ""
+        site.aliases = [alias for alias in site.aliases if alias not in (previous, current)]
+        record_location_name_history(
+            world,
+            location_id=site.id,
+            surface=current,
+            name_kind="generated_endonym",
+            language_key=language_key,
+            previous_surface=previous,
+            reason_key=record.cause_key or "yearly_language_evolution",
+            source_event_id=record.cause_event_id,
+            year=record.year,
         )
 
 
@@ -294,7 +355,13 @@ def apply_evolution_record(
     changed = language_engine.apply_evolution_record(record)
     if not changed:
         return None
-    return language_engine.runtime_states_snapshot()
+    snapshot = language_engine.runtime_states_snapshot()
+    # Keep empty entries from historical saves, not incidental reads of a
+    # previously unused profile or status screen in this session.
+    for key, state in runtime_states.items():
+        if key not in snapshot and state == LanguageRuntimeState(language_key=key):
+            snapshot[key] = state
+    return snapshot
 
 
 def evolution_record_with_cause(
@@ -321,8 +388,6 @@ def apply_language_evolution_from_event(
     resolved_language_key = language_key or _language_key_for_world_event(world, record)
     if not resolved_language_key:
         return None
-    event_location_id = _location_id_for_world_event(world, record)
-    previous_endonym = world.location_endonym(event_location_id) if event_location_id else ""
     already_applied = any(
         item.cause_event_id == record.record_id and item.language_key == resolved_language_key
         for item in world.language_evolution_history
@@ -347,25 +412,7 @@ def apply_language_evolution_from_event(
     if not world._apply_language_evolution_record(caused_record):
         return None
     world.language_evolution_history.append(caused_record)
-    world._language_engine = None
-    refresh_world_generated_endonyms(
-        world,
-        reason_key=resolved_cause_key,
-        source_event_id=record.record_id,
-    )
-    if event_location_id:
-        current_endonym = world.location_endonym(event_location_id) or ""
-        if current_endonym:
-            record_location_name_history(
-                world,
-                location_id=event_location_id,
-                surface=current_endonym,
-                name_kind="generated_endonym",
-                language_key=resolved_language_key,
-                previous_surface=previous_endonym or "",
-                reason_key=resolved_cause_key,
-                source_event_id=record.record_id,
-            )
+    evolve_existing_endonyms(world, caused_record)
     return caused_record
 
 
@@ -481,11 +528,12 @@ def advance_world_languages_for_year(world: Any, year: int) -> None:
         runtime_states=world._language_runtime_states,
         year=year,
     )
+    previous_count = len(world.language_evolution_history)
     world.language_evolution_history = next_history
     world._language_runtime_states = next_runtime_states
     if changed:
-        world._language_engine = None
-        refresh_world_generated_endonyms(world, reason_key="yearly_language_evolution")
+        for record in next_history[previous_count:]:
+            evolve_existing_endonyms(world, record)
 
 
 def _language_key_for_location(world: Any, location_id: str) -> str:

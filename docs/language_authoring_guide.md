@@ -55,7 +55,10 @@ UI policy:
 
 ## Rule Order And Inheritance
 
-Child languages inherit parent lexicon roots by evolving already-inherited forms forward into the child language.
+A child starts from the parent's **founding** lexicon. Its own rules apply
+to these inherited forms only once. Later changes in the parent do not
+propagate across an existing split. The daughter reserves room for its
+distinct authored seed forms when its naming pool is full.
 
 Effective sound-change order is:
 
@@ -63,7 +66,11 @@ Effective sound-change order is:
 2. Structured bundle `sound_change_rules`
 3. Runtime `applied_rules`
 
-Parent changes affect inherited vocabulary because the child derives from the parent's evolved lexicon, but child runtime rules are still applied in the child layer only.
+Do not add a second copy of a parent's rules to the child. History is
+chronological, not a request to iterate until all spellings stabilize.
+For example, `dor → ndor` in Proto Quenic followed by `nd → n` in Quenic
+gives `nor`. An existing place receives only the new local change, never a
+new draw from the stem and suffix lists.
 
 ## Inspiration Tags
 
@@ -81,8 +88,10 @@ Authoring policy:
   `vowels` or `consonants` inventory.
 - Do not add base `vowels` or `consonants` just to support feature metadata on
   a child language; inherited inventories can remain implicit.
-- Treat feature lists as descriptive authoring metadata unless a future rule
-  explicitly consumes them.
+- Nonempty lists replace the corresponding inferred sets for context
+  matching. An inherited inventory also inherits its authored subsets.
+- Declare a digraph such as `th` when it should count as one phoneme. A
+  spelling in a sound rule alone never declares a new phoneme.
 
 ## Cultures And Factions
 

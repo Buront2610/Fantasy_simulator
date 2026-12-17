@@ -205,3 +205,45 @@ class TestRelationTagSources:
         char2.add_relation_tag(char1.char_id, "friend", source_event_id="evt_kept")
 
         assert pair_cause_event_ids(world, char1, char2, relation_tags=("friend",)) == ["evt_kept"]
+
+
+def test_tag_only_tie_stays_distinct_from_explicit_zero_score() -> None:
+    char = _make_char()
+    char.add_relation_tag("child", "family", source_event_id="birth")
+    char.update_relationship("friend", 0)
+    char.add_relation_tag("friend", "friend", source_event_id="meeting")
+    payload = char.to_dict()
+
+    loaded = Character.from_dict(payload)
+    assert loaded.relationships == {"friend": 0}
+    assert loaded.get_relationship("child") == 0
+    assert loaded.to_dict() == payload
+
+
+def test_retired_tag_sources_do_not_reappear_when_a_rivalry_restarts(world) -> None:
+    from fantasy_simulator.events.relationships import _remove_opposed_relation_tag
+
+    first, second = _make_char("First"), _make_char("Second")
+    for record_id in ("old_feud", "reconciliation", "fresh_feud"):
+        world.record_event(WorldEventRecord(record_id=record_id, kind="meeting"))
+    first.add_relation_tag(second.char_id, "rival", "old_feud")
+    _remove_opposed_relation_tag(first, second.char_id, "friend")
+    first.add_relation_tag(second.char_id, "friend", "reconciliation")
+    assert f"{second.char_id}:rival" not in first.relation_tag_sources
+
+    for actor in (first, Character.from_dict(first.to_dict())):
+        _remove_opposed_relation_tag(actor, second.char_id, "rival")
+        actor.add_relation_tag(second.char_id, "rival", "fresh_feud")
+        assert pair_cause_event_ids(world, actor, second, relation_tags=("rival",)) == ["fresh_feud"]
+
+
+def test_pair_evidence_keeps_order_and_limit_on_reload_even_for_one_shot_tags(world) -> None:
+    first, second = _make_char("First"), _make_char("Second")
+    for index in range(5):
+        record = world.record_event(WorldEventRecord(record_id=f"e{index}", kind="meeting"))
+        second.add_relation_tag(first.char_id, "friend", record.record_id)
+    first.add_relation_tag(second.char_id, "friend", "e0")
+    for actor in (second, Character.from_dict(second.to_dict())):
+        tags = (tag for tag in ("friend", "mentor"))
+        assert pair_cause_event_ids(world, first, actor, relation_tags=tags) == ["e0", "e2", "e3"]
+        assert pair_cause_event_ids(world, first, actor, relation_tags=("friend",), limit=0) == []

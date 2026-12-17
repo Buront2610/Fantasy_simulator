@@ -59,10 +59,26 @@ Effective surface-form evaluation uses:
 2. authored `sound_change_rules`
 3. runtime-applied rules from `LanguageRuntimeState`
 
-Within a pass, rules are applied in list order. Multiple passes are allowed
-until the token stream stabilizes or the pass cap is reached. This means rule
-order is part of the authored contract: if two rules can both match, the earlier
-rule gets first access to the current token stream.
+Each historical rule runs **once**, in order, across all non-overlapping
+matches in its input. For example, with `k → t` then `p → k`, `pa` becomes
+`ka`, never `ta`. Rules never feed themselves or an earlier rule.
+
+- `evolve_surface_form(key, word)` takes an ancestral input. It runs each
+  ancestor's static stages with that ancestor's inventory, then the selected
+  language's static and runtime rules. A parent's **later** innovations do
+  not retroactively alter existing daughter languages.
+- `evolve_stage(key, word, rules)` runs only the supplied rules, with the
+  selected language's inventory. No naming-specific smoothing is applied.
+- `evolve_segments(key, parts, rules)` processes the joined word and retains
+  the original number of gloss slots. An unmodified digraph can straddle a
+  boundary. A changed span belongs to its first input morpheme, and a deleted
+  morpheme retains an empty slot.
+
+The founding lexicon takes the parent's static forms through only the
+daughter's rules. When the pool is full, space is reserved for the daughter's
+own distinct seed forms while retaining parent-first order. A shared form
+takes one slot in this legacy naming pool, not two. This is separate from
+identifying words by meaning.
 
 Evolution rule selection is separate from surface evaluation:
 
@@ -72,12 +88,15 @@ Evolution rule selection is separate from surface evaluation:
 4. preset rules from `inspiration_tags`
 5. fallback drift if no productive authored/preset rule changes any sampled form
 
-Only productive candidate rules are selected for runtime evolution. A rule that
-cannot change any sampled surface form in the current language state is skipped.
-Cause-aware laws are grouped by historical pressure: contact/war/occupation
-favor borrowing and intervocalic lenition, route isolation favors fortition and
-local backing, and era or official rename pressure favors prestige shifts such
-as palatalization and vowel raising. The selected law is stored as a normal
+Productivity is tested on at most 32 existing forms; no new full profile
+is built just to evaluate a candidate. The generic fallback only merges
+phonemes already in that language's inventory. Generated event laws do
+not repeat the same source, target, position and contexts just because the
+event ID changed. Explicitly ordered authored rules still run as specified.
+
+Control changes and reopened routes count as contact. Blockades and natural
+environment shifts count as isolation. Era changes and official renamings
+can trigger prestige shifts. The selected law is stored as a normal
 `LanguageEvolutionRecord`, so `rule_key`, `rule_description`, `cause_key`, and
 `cause_event_id` remain visible through history replay and `world.language_status()`.
 
@@ -87,19 +106,30 @@ Context descriptors such as `front_vowel`, `back_vowel`, `liquid`, and
 `fricative` are matched against feature classes, not raw string heuristics at
 call sites.
 
-Feature classes are built from:
+Only declared or inherited phonemes define the tokenizer. Unknown symbols
+are read one character at a time. The source and target of a rule are
+sequences in the same inventory: adding a rule on `dor` does not make it
+one vowel or hide the `nd` in `ndor`. Individual new segments in a rule can
+supply context features without altering how earlier text is segmented.
+Hints test whole phones (`th` is not a stop because it starts with `t`).
+A nonempty authored class replaces the inferred class. When the base
+inventory is inherited, its parent's authored subsets are also inherited
+unless overridden.
 
-- the base `vowels` / `consonants` inventory
-- explicit feature subsets such as `front_vowels`
-- promoted extra segments discovered from:
-  - legacy `sound_shifts`
-  - active authored/runtime rules
-  - authored `evolution_rule_pool` segments when feature classes are prepared
+## Cache and replay checks
 
-This promotion step matters when a rule target is outside the original base
-inventory. Later contextual rules must still recognize the derived segment as a
-vowel/consonant/front-vowel/etc., otherwise chained historical changes will
-under-apply.
+Default classes are immutable and shared by inventory. Stage caches are
+keyed by language and the exact ordered rule tuple, not just its length:
+alternative histories with the same number of rules cannot collide. Each
+language retains at most 32 stage pipelines, each with up to 512 evaluated
+forms. Runtime changes invalidate profile and toponym caches in the affected
+branch only. Founding forms and unchanged rule signatures can be reused.
+
+Run `python -m playtest_scripts._playtest_language --seed 17 --years 300`
+to compare language-evolution CPU time against total simulation CPU time.
+The event fingerprint covers year, month, day, kind and location in order,
+before old years are pruned. It intentionally excludes UUIDs, rendered
+text and names whose spellings are expected to change.
 
 ## `inspiration_tags`
 
@@ -121,14 +151,17 @@ flavor, not to mirror a real language one-to-one.
 There are two related but different concepts:
 
 - `location_endonym(location_id)`
-  - The current site-native name resolved from static `native_name` or from the
-    active language engine.
+  - The current site-native name, including the attested form in an older save.
+    A fixed authored `native_name` is exempt from sound changes.
 - `LocationState.aliases`
   - The visible alias list persisted on the location.
 
 Contract:
 
 - Generated endonyms are stored separately on `LocationState.generated_endonym`.
+- A new sound change operates on that stored form. Adding a candidate
+  stem or suffix does not redraw existing names. Only an actual surface
+  change adds history, using that innovation's year and cause.
 - World-memory aliases remain in `LocationState.aliases`.
 - Save/load must be able to regenerate missing generated endonyms from runtime
   state or history replay without consuming alias capacity.
@@ -165,7 +198,7 @@ Higher-level callers such as `CharacterCreator` may still apply a legacy
 - Surface form changed unexpectedly:
   - Inspect `LanguageEngine.effective_sound_shift_map()`
   - Inspect authored rule order and runtime-applied rules
-  - Verify feature subsets and promoted segments
+  - Verify declared inventory, feature subsets and the tokenized rule sequence
 - Evolution did not happen:
   - Check `evolution_interval_years`
   - Check `language_origin_year`
@@ -173,6 +206,6 @@ Higher-level callers such as `CharacterCreator` may still apply a legacy
 - Save/load mismatch:
   - Compare a runtime-state save with a history-replay-only save
   - If both are present, treat `language_evolution_history` as the source of truth
-  - Confirm generated endonyms regenerate after hydration
+  - Confirm saved endonyms survive hydration without additional rename records
   - Confirm `language_evolution_history` and `language_runtime_states` tell the
     same story

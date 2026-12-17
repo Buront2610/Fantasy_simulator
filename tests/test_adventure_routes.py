@@ -221,3 +221,61 @@ def test_loading_rejects_inconsistent_physical_position(expedition):
     payload["characters"][0]["location_id"] = "detour"
     with pytest.raises(ValueError, match="position conflicts"):
         Simulator.from_dict(payload)
+
+
+def test_return_wait_is_bounded_survives_reload_and_only_replans_on_change(expedition, monkeypatch):
+    from fantasy_simulator.simulation.adventure_travel import MAX_RETURN_WAIT_DAYS
+    from fantasy_simulator.simulation import adventure_coordinator
+
+    sim, run, hero = expedition
+    advance_due(sim, run)
+    for route in sim.world.routes:
+        route.blocked = True
+    advance_due(sim, run)
+    start = run.itinerary.waiting_since_tick
+    assert start is not None
+    original = adventure_coordinator.apply_adventure_transition
+    calls = []
+
+    def count(*args):
+        calls.append(args[1].adventure_id)
+        return original(*args)
+
+    monkeypatch.setattr(adventure_coordinator, "apply_adventure_transition", count)
+    for _ in range(12):
+        advance_due(sim, run)
+    loaded = Simulator.from_dict(sim.to_dict())
+    restored = loaded.world.get_adventure_by_id(run.adventure_id)
+    assert restored.itinerary.waiting_since_tick == start
+    for _ in range(MAX_RETURN_WAIT_DAYS - 13):
+        advance_due(loaded, restored)
+    assert not restored.is_resolved and not calls
+    advance_due(loaded, restored)
+    assert calls == [run.adventure_id]
+    assert restored.is_resolved and restored.outcome == "stranded"
+    assert restored.schedule.last_tick == start + MAX_RETURN_WAIT_DAYS
+    member = loaded.world.get_character_by_id(hero.char_id)
+    assert member.active_adventure_id is None and member.injury_status == "serious"
+    assert member.location_id == "waypoint" and member.residence_location_id == "home"
+    assert loaded.world.event_records[-1].kind == "adventure_injured"
+    assert loaded.world.event_records[-1].location_id == "waypoint"
+    assert loaded.world.get_location_by_id("waypoint").live_traces
+    assert not loaded.world.get_location_by_id("dungeon").visited
+    Simulator.from_dict(loaded.to_dict())
+
+
+def test_stranded_party_with_provisions_takes_shelter_without_a_fictitious_injury(expedition):
+    from fantasy_simulator.simulation.adventure_travel import MAX_RETURN_WAIT_DAYS
+
+    sim, run, hero = expedition
+    advance_due(sim, run)
+    run.schedule.initial_provisions = run.schedule.provisions = 500
+    for route in sim.world.routes:
+        route.blocked = True
+    advance_due(sim, run)
+    for _ in range(MAX_RETURN_WAIT_DAYS):
+        advance_due(sim, run)
+    assert run.is_resolved and run.outcome == "stranded"
+    assert hero.location_id == "waypoint" and hero.injury_status == "none"
+    assert run.objective.status == "failed" and hero.active_adventure_id is None
+    Simulator.from_dict(sim.to_dict())

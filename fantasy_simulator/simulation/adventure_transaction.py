@@ -11,7 +11,9 @@ from typing import Any, Literal
 from ..adventure.itinerary import affected_location_ids
 from .adventure_objectives import objective_participants, rescue_source_run
 
+from ..assets.ledger import AssetLedger
 from ..world_event.api import WorldEventRecorderPort
+from ..world_language.inscriptions import inscribe_new_caches
 
 
 def clone_rng(rng: Any) -> Any:
@@ -127,6 +129,10 @@ class AdventureTransaction:
         if exc_type is not None:
             self.restore()
         return False
+
+    def commit_assets(self, draft: AssetLedger) -> None:
+        inscribe_new_caches(self.world, draft)
+        self.world.assets = draft
 
     def restore(self) -> None:
         self.world.assets = self.assets

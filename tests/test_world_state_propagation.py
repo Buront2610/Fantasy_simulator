@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pytest
 
@@ -22,6 +22,7 @@ class _FakeLoc:
     safety: int = 50
     rumor_heat: int = 0
     road_condition: int = 80
+    state_remainders: dict[str, float] = field(default_factory=dict)
 
 
 def _clamp(value: int) -> int:
@@ -199,3 +200,46 @@ def test_propagation_rules_fail_fast_on_invalid_delta_type() -> None:
             )
     finally:
         custom_rules["danger"]["cap"] = 15
+
+
+def test_pressure_is_limited_by_snapshot_not_number_or_order_of_sources() -> None:
+    def run(order: list[str]) -> tuple[int, int]:
+        target = _FakeLoc("target", danger=78, traffic=78)
+        sources = [_FakeLoc(key, danger=80, traffic=80) for key in order]
+        index = {loc.id: loc for loc in [target, *sources]}
+        propagate_state_changes(
+            locations=sources, location_index=index, get_neighbors=lambda _: [target],
+            months=1, months_per_year=12, clamp_state=_clamp,
+        )
+        return target.danger, target.traffic
+
+    single = run(["x"])
+    assert single == run(["x", "y", "z"]) == run(["z", "y", "x"])
+    assert all(78 < value <= 80 for value in single)
+
+
+@pytest.mark.parametrize("months", [1, 3, 12])
+def test_road_damage_is_annual_and_small_pressure_does_not_round_up_every_tick(months) -> None:
+    src = _FakeLoc("source", danger=80, road_condition=80)
+    target = _FakeLoc("target", danger=76)
+    for _ in range(12 // months):
+        propagate_state_changes(
+            locations=[src], location_index={src.id: src, target.id: target},
+            get_neighbors=lambda _: [target], months=months, months_per_year=12, clamp_state=_clamp,
+        )
+    assert src.road_condition == 72
+    assert 76 < target.danger <= 78
+
+
+def test_road_recovers_and_subpoint_pressure_survives_rebuilding_the_map() -> None:
+    world = World()
+    capital = world.get_location_by_id("loc_aethoria_capital")
+    capital.road_condition = 0
+    world.propagate_state(months=1)
+    assert capital.road_condition > 0 and capital.state_remainders
+    restored = World.from_dict(world.to_dict())
+    for instance in (world, restored):
+        for _ in range(17):
+            instance.propagate_state(months=1)
+    assert [loc.to_dict() for loc in world.grid.values()] == [loc.to_dict() for loc in restored.grid.values()]
+    assert capital.road_condition > 20

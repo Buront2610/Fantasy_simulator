@@ -19,6 +19,10 @@ class AdventureMemoryMixin:
     def _apply_world_memory(self, run: AdventureRun) -> None:
         """Record live traces, memorials, and aliases from a resolved adventure."""
         itinerary = run.itinerary
+        if itinerary is not None and run.outcome == "stranded":
+            self.world.add_live_trace(itinerary.current_site_id, self.world.year, run.character_name,
+                                      run.detail_log[-1])
+            return
         if itinerary is not None and not itinerary.visited_destination and run.outcome != "death":
             return
         dest = itinerary.current_site_id if itinerary is not None and run.outcome == "death" else run.destination

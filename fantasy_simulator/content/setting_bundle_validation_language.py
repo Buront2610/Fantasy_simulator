@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Dict, List
 
+from ..language.grammar_schema import PARTS, ROLE_TYPES
 from ..language.schema import VALID_SOUND_CHANGE_CONTEXTS, VALID_SOUND_CHANGE_POSITIONS
 from .setting_bundle_schema import LanguageDefinition, WorldDefinition
 from .setting_bundle_source import default_aethoria_bundle_data
@@ -141,6 +142,8 @@ def validate_semantic_roots(
             raise ValueError(f"Setting bundle {source} has semantic root without root_key")
         if root.root_key in root_keys:
             raise ValueError(f"Setting bundle {source} has duplicate semantic root: {root.root_key}")
+        if root.part_of_speech not in PARTS:
+            raise ValueError(f"Invalid part of speech for {root.root_key}")
         if not root.meaning_key:
             raise ValueError(f"Setting bundle {source} semantic root {root.root_key} has empty meaning_key")
         root_keys.add(root.root_key)
@@ -168,6 +171,20 @@ def validate_semantic_roots(
                 f"Setting bundle {source} has empty root realization surface: "
                 f"{realization.language_key}/{realization.root_key}"
             )
+
+
+def validate_utterance_frames(world: WorldDefinition) -> None:
+    roots = {root.root_key: root.part_of_speech for root in world.semantic_roots}
+    seen: set[str] = set()
+    for frame in world.utterance_frames:
+        if frame.frame_key in seen or roots.get(frame.predicate) != "verb":
+            raise ValueError(f"Duplicate frame or invalid predicate: {frame.frame_key}")
+        seen.add(frame.frame_key)
+        for role, root in frame.roles.items():
+            if root.startswith("$") and len(root) > 1:
+                continue
+            if roots.get(root) not in ROLE_TYPES[role]:
+                raise ValueError(f"Unknown root or invalid role {role}: {root}")
 
 
 def validate_language_inheritance(language_index: Dict[str, LanguageDefinition], *, source: str) -> None:
@@ -211,6 +228,7 @@ def validate_languages(world: WorldDefinition, *, source: str) -> Dict[str, Lang
 
     validate_language_inheritance(language_index, source=source)
     validate_semantic_roots(world, language_index, source=source)
+    validate_utterance_frames(world)
     return language_index
 
 
@@ -248,7 +266,15 @@ def validate_site_language_references(
     *,
     source: str,
 ) -> None:
+    roots = {entry.root_key: entry for entry in world.semantic_roots}
     for seed in world.site_seeds:
+        if seed.toponym_roots:
+            if seed.native_name.strip() or len(seed.toponym_roots) != 2 or not seed.language_key:
+                raise ValueError(f"Expected a language and two roots instead of a native name: {seed.location_id}")
+            for role, key in zip(("modifier", "head"), seed.toponym_roots):
+                entry = roots.get(key)
+                if entry is None or (entry.allowed_roles and role not in entry.allowed_roles):
+                    raise ValueError(f"Unknown or unsuitable name {role}: {key}")
         if seed.native_name.strip() and not seed.language_key:
             raise ValueError(
                 f"Setting bundle {source} site {seed.location_id} defines native_name without language_key"

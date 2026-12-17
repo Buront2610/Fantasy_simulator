@@ -4,6 +4,8 @@ i18n/en.py - English localization data.
 
 from typing import Dict
 
+from .grey_pass import GREY_PASS_EN
+
 
 TEXT_EN: Dict[str, str] = {
     "event_type_adventure_cargo_delivered": "Cargo delivered",
@@ -19,14 +21,17 @@ TEXT_EN: Dict[str, str] = {
     'cargo.source_site': 'stored here',
     'cargo.choose_load': 'Choose cargo (blank to return): ',
     'cargo.choose_destination': 'Choose destination (blank to return): ',
-    'cargo.quantity': 'Quantity (1–{maximum}): ',
+    'cargo.quantity': 'Quantity (1–{maximum}, blank to cancel): ',
+    'cargo.no_route': 'No round trip is available right now.',
+    'cargo.estimate': ('Estimated round trip: {total} days ({outbound} out, {handling} on site, {returning} back). '
+                       'Supplies: {budget} days. Decisions, injuries and closures may change the trip.'),
     'cargo.unavailable': 'The stock or travel conditions changed; departure is unavailable.',
     'cargo.manifest': 'Cargo: {resource} ×{quantity} / {state} (ownership retained)',
     'cargo.state_planned': 'Planned',
     'cargo.state_in_transit': 'In transit',
     'cargo.state_delivered': 'Delivered',
     'cargo.state_returned': 'Returned to origin',
-    'cargo.state_stranded': 'Unrecovered cargo',
+    'cargo.state_stranded': 'Shipment interrupted (see ledger for custody)',
     'events.adventure_cargo_delivered.summary': '{name} stored {quantity} units of {resource} at {destination}.',
     'events.adventure_cargo_missing.summary': '{name} abandoned delivery because cargo was missing.',
     'events.adventure_cargo_returned.summary': '{name} returned after completing delivery.',
@@ -39,6 +44,22 @@ TEXT_EN: Dict[str, str] = {
     "assets.kind_monster_trophy": 'Monster materials',
     "assets.kind_ancient_relic": 'Ancient ward relic',
     "assets.kind_lore_fragment": 'Historical fragment',
+    "utterance.gate_closed": "The guards closed the old gate.",
+    "utterance.toll_paid": "The merchant paid the toll at the checkpoint.",
+    "utterance.epitaph_rest": "The dark king slept here.",
+    "utterance.epitaph_name": "{person} slept here.",
+    "utterance.keepers_oath": "The pupil will keep the teacher’s oath.",
+    "utterance.road_sign": "The traveller did not cross the old bridge.",
+    "utterance.market_record": "The merchant gave salt at the market.",
+    "utterance.river_record": "The healer crossed the river again.",
+    "location_etymology_root": "{surface} ({meaning})",
+    "location_etymology_roots": "{prefix} · At naming: {parts}",
+    "location_etymology_unattributed": "{prefix} · Origin unknown",
+    "assets.inscription_origin": "{language} · Year {year} · {stage}",
+    "assets.inscription_gloss": "Reading: {text}",
+    "assets.inscription_uncertain": "Reading unavailable for the recorded stage.",
+    "assets.inscription_partial": "Partial reading: {text}",
+    "assets.inscription_unread": "No one here can yet read this inscription.",
     "assets.inscription": 'Inscription: {text}',
     "assets.ward_used": "{holder}'s relic spent one charge and absorbed one stage of {name}'s injury.",
     "assets.stock_line": '{resource} ×{quantity} | Owner: {owner} | Held by: {holder} | {location}',
@@ -86,6 +107,13 @@ TEXT_EN: Dict[str, str] = {
     'adventure.goal_failed': 'Failed',
     'adventure.goal_invalidated': 'Invalidated',
     'adventure.no_target': 'None',
+    'outcome_stranded': 'Sheltered away from home',
+    'events.adventure_stranded.summary': (
+        '{name} found shelter in {location} after {wait_days} days without a route home.'
+    ),
+    'events.adventure_stranded_injured.summary': (
+        '{name} ran out of supplies during a {wait_days}-day blockade and needs help at {location}.'
+    ),
     'outcome_rescued': 'Transferred to rescuers',
     'event_type_adventure_rescued': 'Rescue',
     'event_type_adventure_objective_invalidated': 'Rescue plan ended',
@@ -218,7 +246,13 @@ TEXT_EN: Dict[str, str] = {
     'combat_outcome_unknown': 'unknown result',
     'no_pending_choices': 'No pending adventure choices.',
     'enter_pending_choice_number': 'Enter pending choice number (or ENTER to cancel): ',
-    'enter_option_number': 'Enter option number (or ENTER for default): ',
+    'simulation.seed': 'World seed (up to 10 digits; blank for random)',
+    'simulation.seed_pair': 'Replay seeds: people {people} / timeline {timeline}',
+    'choice.party': '  {location} | {purpose} | {count} members',
+    'choice.reserves': '  {provisions} person-days of food, {deadline} days left until the deadline',
+    'choice.delegate': 'Let the party decide ({option})',
+    'choice.prompt_now': '{year}/{month}/{day}    {count} pending. Time is paused. Choose [{number}] to answer.',
+    'enter_option_number': 'Option number (Enter to leave pending): ',
     'default_marker': '(default)',
     'choice_resolved': 'Choice resolved.',
     'choice_resolve_failed': 'Could not resolve that choice.',
@@ -237,7 +271,12 @@ TEXT_EN: Dict[str, str] = {
     'load_path_prompt': 'Load path (default {default_name}): ',
     'load_not_found': 'Snapshot not found: {path}',
     'load_failed': 'Could not load snapshot: {error}',
-    'load_error_corrupted': 'file not found or corrupted',
+    'load_error_missing': 'File not found. Check the path and file name.',
+    'load_error_permission': 'You do not have permission to read this file.',
+    'load_error_directory': 'Choose a save file, not a folder.',
+    'load_error_io': 'Could not read the file. Check that the storage location is available.',
+    'load_error_newer': 'This save was created by a newer version. Update the application and try again.',
+    'load_error_corrupted': 'Invalid save data or format. Try another snapshot.',
     'load_succeeded': 'Loaded snapshot from {path}.',
     'title_screen_name': 'FANTASY SIMULATOR',
     'title_screen_edition': 'AETHORIA OBSERVATORY',
@@ -252,7 +291,9 @@ TEXT_EN: Dict[str, str] = {
     'new_simulation': 'NEW SIMULATION',
     'default_world': 'Default World',
     'number_of_characters': 'Number of characters (default 12)',
-    'simulation_length': 'Simulation length in years (default 20)',
+    'simulation_length': (
+        'Enter: pause at the first decision (up to 20 years); 0: start now; 1–200: delegate for that many years'
+    ),
     'world_created': "World '{world}' created with {count} adventurers.",
     'custom_character_simulation': 'CUSTOM CHARACTER SIMULATION',
     'add_character_or_start': 'Add a character or start simulation',
@@ -659,6 +700,7 @@ TEXT_EN: Dict[str, str] = {
     'choose_race': 'Choose race',
     'available_jobs': 'Available jobs',
     'choose_job': 'Choose job',
+    'enter_scaled_starting_age': 'Enter starting age ({minimum}-{maximum})',
     'enter_starting_age': 'Enter starting age (15-80)',
     'stat_distribution_info': 'You have 60 points to distribute among 6 stats (each 10-40).',
     'accept_default_stats': 'Press ENTER to accept the default (10 each).',
@@ -895,6 +937,8 @@ TEXT_EN: Dict[str, str] = {
         '{road_event}.{dungeon_bonus}'
     ),
     'events.journey_no_destination.summary': '{name} wanted to travel but could find no destination.',
+    'events.aging_lesson.summary': 'At {age}, {name} learned the basics of {skill} from {teacher}.',
+    'events.aging_maturity.summary': 'At {age}, {name} came of age.',
     'events.aging_young.summary': '{name} turned {age}. Youth still drives them forward.',
     'events.aging_prime.summary': '{name} turned {age}, entering the prime of life.',
     'events.aging_middle.summary': '{name} turned {age}. Silver threads appear in their hair.',
@@ -1524,3 +1568,5 @@ TERMS_EN: Dict[str, str] = {
     'mountain_pass': 'Mountain Pass',
     'river_crossing': 'River Crossing',
 }
+
+TEXT_EN.update(GREY_PASS_EN)

@@ -167,3 +167,23 @@ def event_record_with_semantic_render_params(record: WorldEventRecord) -> WorldE
     if record.location_id and "location_id" not in render_params and not has_semantic_location_params:
         render_params["location_id"] = record.location_id
     return replace(record, render_params=render_params)
+
+
+def archive_pruned_causes(record: WorldEventRecord, evicted_ids: set[str]) -> WorldEventRecord:
+    """Keep a receipt for pruned ancestors without advertising a resolvable edge.
+
+    Copy on change: an adventure rollback can still own the untrimmed records.
+    """
+    removed = [key for key in record.cause_event_ids if key in evicted_ids]
+    if not removed:
+        return record
+    params = dict(record.render_params)
+    params["archived_cause_event_ids"] = list(dict.fromkeys([
+        *params.get("archived_cause_event_ids", []), *removed,
+    ]))
+    if params.get("cause_event_id") in evicted_ids:
+        del params["cause_event_id"]
+    if isinstance(params.get("cause_event_ids"), list):
+        params["cause_event_ids"] = [key for key in params["cause_event_ids"] if key not in evicted_ids]
+    return replace(record, render_params=params,
+                   cause_event_ids=[key for key in record.cause_event_ids if key not in evicted_ids])

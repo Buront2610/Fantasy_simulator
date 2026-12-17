@@ -46,11 +46,15 @@ MIGRATIONS: Dict[int, Callable[[Dict[str, Any]], Dict[str, Any]]] = {
 }
 
 
+class UnsupportedSaveVersion(ValueError):
+    """The snapshot was produced by a newer, incompatible application."""
+
+
 def migrate(data: Dict[str, Any]) -> Dict[str, Any]:
     """Apply all necessary migrations to bring data to CURRENT_VERSION."""
     version = data.get("schema_version", 0)
     if version > CURRENT_VERSION:
-        raise ValueError(
+        raise UnsupportedSaveVersion(
             f"Save data has schema_version {version}, but this build only supports up to {CURRENT_VERSION}. "
             "Please upgrade the application."
         )

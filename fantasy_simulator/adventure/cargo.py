@@ -5,6 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..assets.models import AssetRef
+from ..character_model.life_stages import require_departure
 from ..i18n import tr
 from .results import AdventureStepResult, step_fact_result
 
@@ -15,6 +16,7 @@ def load_cargo(world: Any, run: Any, tick: int) -> list[str]:
         return []
     cargo.validate()
     carrier = world.get_character_by_id(run.character_id)
+    require_departure(carrier, world, leader=True, purpose="transport")
     if (cargo.state != "planned" or not carrier.alive or carrier.active_adventure_id is not None
             or carrier.injury_status != "none" or carrier.location_id != run.origin
             or run.origin == run.destination or run.member_ids != [run.character_id]):

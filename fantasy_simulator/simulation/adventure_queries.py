@@ -99,6 +99,7 @@ class AdventureQueryMixin:
             if run.pending_choice is not None:
                 pending.append(
                     {
+                        **self._choice_context(run),
                         "adventure_id": run.adventure_id,
                         "character_id": run.character_id,
                         "character_name": run.character_name,
@@ -112,14 +113,33 @@ class AdventureQueryMixin:
                 )
         return pending
 
+    def _choice_context(self, run: AdventureRun) -> Dict[str, Any]:
+        """Read-only facts for deciding now, without previewing any RNG rolls."""
+        location_id = run.itinerary.current_site_id if run.itinerary is not None else run.destination
+        item: Dict[str, Any] = {
+            "location_id": location_id,
+            "party_size": len(run.member_ids),
+            "purpose": run.objective.purpose if run.objective else "explore",
+        }
+        if run.schedule is not None:
+            tick = self.elapsed_days + 1
+            item.update(
+                days_until_default=max(0, run.schedule.next_step_tick - tick),
+                days_until_deadline=max(0, run.schedule.deadline_tick - tick),
+                provisions=run.schedule.remaining_provisions(tick, len(run.member_ids)),
+            )
+        return item
+
     def resolve_adventure_choice(
         self,
         adventure_id: str,
         option: Optional[str] = None,
     ) -> bool:
-        """Resolve a pending choice on a specific adventure."""
+        """Resolve an offered option. None explicitly delegates to the party."""
         run = self.world.get_adventure_by_id(adventure_id)
         if run is None or run.pending_choice is None:
+            return False
+        if option is not None and option not in run.pending_choice.options:
             return False
         char = self.world.get_character_by_id(run.character_id)
         if char is None or not char.alive:

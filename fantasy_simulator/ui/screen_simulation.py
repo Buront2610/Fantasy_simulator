@@ -31,14 +31,21 @@ def _build_default_world(num_characters: int = 12, seed: int | None = None) -> W
     return world
 
 
-def _run_simulation(world: World, years: int, ctx: UIContext | None = None) -> Simulator:
+def _run_simulation(
+    world: World, years: int, ctx: UIContext | None = None, *, interactive: bool = False, seed: int | None = None,
+) -> Simulator:
     ctx = _default_ctx(ctx)
     out = ctx.out
     out.print_line()
     out.print_heading(f"  {tr('running_simulation_details', years=years, events=8)}")
-    sim = Simulator(world, events_per_year=8, world_changes_per_year=1)
+    sim = Simulator(world, events_per_year=8, world_changes_per_year=1, seed=seed)
     for _ in range(years):
-        sim.advance_years(1)
+        if interactive:
+            sim.advance_until_decision(world.days_per_year)
+            if sim.get_pending_adventure_choices():
+                return sim
+        else:
+            sim.advance_years(1)
         alive = sum(1 for c in world.characters if c.alive)
         out.print_line(
             f"  {tr('year_label')} {world.year}  |  {out.format_status(str(alive), True)} {tr('alive')}"
@@ -56,8 +63,11 @@ def _advance_simulation(sim: Simulator, years: int, ctx: UIContext | None = None
     out.print_line()
     out.print_heading(f"  {tr('advancing_simulation_years', years=years)}")
     for _ in range(years):
-        sim.advance_years(1)
+        sim.advance_until_decision(sim.world.days_per_year)
         pending = len(sim.get_pending_adventure_choices())
+        if pending:
+            out.print_warning(tr("auto_pause_pending_decision"))
+            return
         alive = sum(1 for c in sim.world.characters if c.alive)
         out.print_line(
             f"  {tr('year_label')} {sim.world.year}  |  "
@@ -83,6 +93,9 @@ def _advance_days(
     out.print_line()
     out.print_heading(f"  {tr('advancing_simulation_days', days=days)}")
     for _ in range(days):
+        if sim.get_pending_adventure_choices():
+            out.print_warning(tr("auto_pause_pending_decision"))
+            return
         year = sim.world.year
         month = sim.current_month
         day = sim.current_day

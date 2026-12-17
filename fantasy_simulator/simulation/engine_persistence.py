@@ -6,9 +6,10 @@ import ast
 import random
 from typing import Any, Dict, Optional
 
-from ..i18n import get_locale, set_locale
+from ..i18n import get_locale
 from ..narrative.template_history import TemplateHistory
 from ..world_core.schema import CURRENT_SCHEMA_VERSION
+from .timeline_seasons import SEASONAL_ATTRIBUTES
 
 
 class EnginePersistenceMixin:
@@ -76,10 +77,12 @@ class EnginePersistenceMixin:
             location_id = entry.get("location_id")
             attr = entry.get("attribute")
             applied_delta = entry.get("applied_delta")
-            if not isinstance(location_id, str) or not isinstance(attr, str):
+            if not isinstance(attr, str) or attr not in SEASONAL_ATTRIBUTES:
+                raise ValueError("Unknown seasonal modifier attribute")
+            if not isinstance(location_id, str):
                 continue
             loc = world.get_location_by_id(location_id)
-            if loc is None or not hasattr(loc, attr):
+            if loc is None:
                 continue
             try:
                 delta_value = int(applied_delta)
@@ -124,7 +127,7 @@ class EnginePersistenceMixin:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]):
-        """Rebuild a simulator from a serialised snapshot."""
+        """Rebuild simulation state without changing the caller's UI locale."""
         from ..character import Character
         from ..world import World
 
@@ -159,7 +162,6 @@ class EnginePersistenceMixin:
             world_changes_per_year=data.get("world_changes_per_year", 0),
             population_maintenance_enabled=data.get("population_maintenance_enabled", True),
         )
-        set_locale(data.get("locale", get_locale()))
         sim._restore_rng_state(sim.rng, data.get("rng_state"))
         if not sim._restore_rng_state(sim.id_rng, data.get("id_rng_state")):
             sim.id_rng.seed(sim._legacy_id_seed(data))

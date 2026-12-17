@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Container, Dict, Iterable, List, Optional, Tuple
 
+from ..world_event.api import WorldChangeRecording
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
 from ..world_core.ids import EventRecordId, FactionId, LocationId, RouteId
@@ -95,7 +96,7 @@ class WorldConflictMixin:
         @property
         def location_ids(self) -> List[str]: ...
 
-        def world_change_event_recorder(self) -> Any: ...
+        def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
 
     def apply_war_declaration(
         self,
@@ -107,6 +108,7 @@ class WorldConflictMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         cause_key: str = "",
         cause_event_id: Optional[str] = None,
         known_faction_ids: Optional[Container[str]] = None,
@@ -143,7 +145,7 @@ class WorldConflictMixin:
         stored_records = apply_world_change_set(
             change_set,
             routes=self.routes,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
         )
         record = stored_records[0]
         world_conflict_pressure.apply_war_pressure_to_locations(
@@ -166,6 +168,7 @@ class WorldConflictMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         cause_key: str = "",
         cause_event_id: Optional[str] = None,
         known_faction_ids: Optional[Container[str]] = None,
@@ -202,7 +205,7 @@ class WorldConflictMixin:
         stored_records = apply_world_change_set(
             change_set,
             routes=self.routes,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
         )
         record = stored_records[0]
         world_conflict_pressure.apply_war_pressure_to_locations(
@@ -233,7 +236,7 @@ class WorldMemoryMixin:
 
         def get_travel_neighboring_locations(self, location_id: str) -> List[LocationState]: ...
         def record_event(self, record: WorldEventRecord) -> WorldEventRecord: ...
-        def world_change_event_recorder(self) -> Any: ...
+        def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
 
     def _route_location_name(self, location_id: str) -> str:
         location = self._location_id_index.get(location_id)
@@ -368,6 +371,7 @@ class WorldMemoryMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         cause_event_id: Optional[str] = None,
     ) -> WorldEventRecord | None:
         """Rename a location and record the canonical world-change event."""
@@ -400,7 +404,7 @@ class WorldMemoryMixin:
         stored_records = apply_world_change_set(
             change_set,
             routes=self.routes,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
             location_index=self._location_id_index,
             location_name_index=self._location_name_index,
         )
@@ -433,6 +437,7 @@ class WorldMemoryMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         known_faction_ids: Optional[Container[str]] = None,
         allow_unknown_faction: bool = False,
         cause_event_id: Optional[str] = None,
@@ -472,7 +477,7 @@ class WorldMemoryMixin:
         stored_records = apply_world_change_set(
             change_set,
             routes=self.routes,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
             location_index=self._location_id_index,
         )
         if not stored_records:
@@ -500,6 +505,7 @@ class WorldMemoryMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         cause_event_id: Optional[str] = None,
     ) -> WorldEventRecord | None:
         """Set route passability and record the canonical world-change event."""
@@ -532,7 +538,7 @@ class WorldMemoryMixin:
         stored_records = apply_world_change_set(
             change_set,
             routes=self.routes,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
         )
         if not stored_records:
             return None
@@ -560,6 +566,7 @@ class WorldMemoryMixin:
         month: int = 1,
         day: int = 1,
         calendar_key: str = "",
+        recording: WorldChangeRecording | None = None,
         reason_key: str = "",
         cause_event_id: Optional[str] = None,
     ) -> WorldEventRecord | None:
@@ -610,7 +617,7 @@ class WorldMemoryMixin:
             change_set,
             routes=self.routes,
             terrain_map=self.terrain_map,
-            record_event=self.world_change_event_recorder(),
+            record_event=self.world_change_event_recorder(recording),
         )
         if not stored_records:
             return None

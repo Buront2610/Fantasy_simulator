@@ -10,6 +10,7 @@ from .world_change_driver import generate_world_change
 
 if TYPE_CHECKING:
     from ..world import World
+    from ..world_event.api import WorldChangeRecording
 
 
 class TimelineWorldChangeMixin:
@@ -18,6 +19,8 @@ class TimelineWorldChangeMixin:
         world_changes_per_year: int
         pending_notifications: list[Any]
         rng: Any
+
+        def _world_change_recording(self) -> WorldChangeRecording: ...
 
         def should_notify(self, record: Any) -> bool: ...
 
@@ -38,6 +41,7 @@ class TimelineWorldChangeMixin:
                 month=day_context.month,
                 day=day_context.day,
                 rng=self.rng,
+                recording=self._world_change_recording(),
             )
             if record is not None and self.should_notify(record):
                 self.pending_notifications.append(record)

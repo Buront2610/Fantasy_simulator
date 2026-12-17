@@ -13,6 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Iterable, Sequence
 
+from .grammar_cli import COMMANDS, add_arguments
 from .language_families import language_atlas_lines
 from .semantic_roots import build_semantic_root_preview, semantic_root_coverage_lines
 from .setting_bundle import build_setting_bundle_authoring_summary, load_setting_bundle
@@ -141,6 +142,9 @@ def _cmd_diff(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m fantasy_simulator.content")
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    for command in COMMANDS:
+        add_arguments(subparsers.add_parser(command), command)
 
     validate = subparsers.add_parser("validate")
     validate.add_argument("bundle")

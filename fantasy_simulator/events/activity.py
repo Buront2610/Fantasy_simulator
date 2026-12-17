@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING, Any, Dict, Sequence
 
+from ..character_model.life_stages import require_participants
 from ..world_event.models import EventResult
 from ..world_event.story import prefix_description_with_story_hook
 from ..i18n import tr, tr_for_locale, tr_term
@@ -70,6 +71,7 @@ def resolve_discovery_event(
     rng: Any = random,
 ) -> EventResult:
     """Resolve a discovery event for one character."""
+    require_participants(world, "discovery", char)
     item = rng.choice(list(discovery_items))
     stat_gains: Dict[str, int]
     roll = rng.random()
@@ -123,6 +125,7 @@ def resolve_skill_training_event(
     rng: Any = random,
 ) -> EventResult:
     """Resolve skill practice for one character."""
+    require_participants(world, "skill_training", char)
     if not char.skills:
         starter = rng.choice(list(all_skills))
         char.skills[starter] = 0
@@ -188,6 +191,7 @@ def resolve_journey_event(
     rng: Any = random,
 ) -> EventResult:
     """Resolve one character traveling through the world graph."""
+    require_participants(world, "journey", char)
     neighbours = world.get_neighboring_locations(char.location_id)
     if not neighbours and not world.routes:
         neighbours = list(world.grid.values())

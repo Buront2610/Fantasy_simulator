@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Mapping, Sequence
+from collections import OrderedDict
+from typing import Dict, List, Sequence
 
 from ..content.setting_bundle import LanguageDefinition
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_VOWELS
-from .naming import tidy_word
-from .phonology import default_feature_sets
+from .phonology import FeatureSets, build_segment_inventory, default_feature_sets, tokenize_sequence
 from .schema import SoundChangeRuleDefinition
+from .state import LanguageRuntimeState
 from .surface import SurfaceFormEvolver
 
 
@@ -49,25 +50,85 @@ def fallback_evolution_targets() -> Dict[str, List[str]]:
     return {source: list(targets) for source, targets in _FALLBACK_EVOLUTION_TARGETS.items()}
 
 
+StagePipelines = OrderedDict[tuple[SoundChangeRuleDefinition, ...], SurfaceFormEvolver]
+_FEATURE_LISTS = {
+    "front_vowel": "front_vowels",
+    "back_vowel": "back_vowels",
+    "liquid": "liquid_consonants",
+    "nasal": "nasal_consonants",
+    "stop": "stop_consonants",
+    "fricative": "fricative_consonants",
+}
+
+
 class LanguageEngineSoundMixin:
     """Resolve inherited phonology and apply sound-change rules."""
 
     _language_index: Dict[str, LanguageDefinition]
+    _runtime_states: Dict[str, LanguageRuntimeState]
+    _stage_cache: Dict[str, StagePipelines]
 
     def evolve_surface_form(self, language_key: str, text: str) -> str:
-        return self._evolve_surface_form(language_key, text, include_lineage=True)
+        """Replay an ancestral input through each stage's own inventory once."""
+        for stage in self._lineage(language_key):
+            rules = self._static_rules(stage)
+            if stage.language_key == language_key:
+                rules.extend(self._runtime_rules(language_key))
+            text = self.evolve_stage(stage.language_key, text, rules)
+        return text
+
+    def evolve_stage(
+        self,
+        language_key: str,
+        text: str,
+        rules: Sequence[SoundChangeRuleDefinition],
+    ) -> str:
+        """Apply exactly the requested rules; never normalize away length or whitespace."""
+        if not rules:
+            return text.lower()
+        return self._stage_pipeline(language_key, rules).evolve(text)
+
+    def evolve_segments(
+        self,
+        language_key: str,
+        segments: Sequence[str],
+        rules: Sequence[SoundChangeRuleDefinition],
+    ) -> tuple[str, ...]:
+        """Evolve a joined word, preserving slots for deleted and zero morphemes."""
+        if not rules:
+            return tuple(part.lower() for part in segments)
+        return self._stage_pipeline(language_key, rules).evolve_segments(segments)
+
+    def _stage_pipeline(
+        self, language_key: str, rules: Sequence[SoundChangeRuleDefinition],
+    ) -> SurfaceFormEvolver:
+        # The exact rule tuple (not only its length) separates alternative
+        # histories and the candidate rules examined during a single year.
+        stages = self._stage_cache.setdefault(language_key, OrderedDict())
+        signature = tuple(rules)
+        if signature in stages:
+            stages.move_to_end(signature)
+            return stages[signature]
+        language = self._language_index[language_key]
+        consonants = self._resolved_list(language, "consonants", DEFAULT_CONSONANTS)
+        vowels = self._resolved_list(language, "vowels", DEFAULT_VOWELS)
+        evolver = SurfaceFormEvolver(
+            consonants=consonants,
+            vowels=vowels,
+            rules=signature,
+            feature_sets=self._feature_sets(language, vowels=vowels, consonants=consonants, rules=signature),
+        )
+        if len(stages) >= 32:
+            stages.popitem(last=False)
+        stages[signature] = evolver
+        return evolver
 
     def effective_sound_shift_map(self, language_key: str) -> Dict[str, str]:
-        language = self._language_index[language_key]
-        mapping: Dict[str, str] = {}
-        if language.parent_key:
-            mapping.update(self.effective_sound_shift_map(language.parent_key))
-        mapping.update(language.sound_shifts)
-        for rule in list(language.sound_change_rules) + list(self.runtime_state(language_key).applied_rules):
-            if rule.before or rule.after or rule.position != "any" or not rule.source:
-                continue
-            mapping[rule.source] = rule.target
-        return mapping
+        return {
+            rule.source: rule.target
+            for rule in self.effective_sound_change_rules(language_key, include_lineage=True)
+            if rule.source and not rule.before and not rule.after and rule.position == "any"
+        }
 
     def effective_sound_change_rules(
         self,
@@ -75,50 +136,27 @@ class LanguageEngineSoundMixin:
         *,
         include_lineage: bool = False,
     ) -> List[SoundChangeRuleDefinition]:
-        language = self._language_index[language_key]
-        rules: List[SoundChangeRuleDefinition] = []
-        if include_lineage and language.parent_key:
-            rules.extend(self.effective_sound_change_rules(language.parent_key, include_lineage=True))
-        rules.extend(self._effective_sound_change_rules(language))
+        """Ancestors contribute static stages, never their subsequent innovations."""
+        lineage = self._lineage(language_key) if include_lineage else [self._language_index[language_key]]
+        rules = [rule for stage in lineage for rule in self._static_rules(stage)]
+        rules.extend(self._runtime_rules(language_key))
         return rules
 
-    def _evolve_surface_form_with_extra_rules(
-        self,
-        language_key: str,
-        text: str,
-        extra_rules: Sequence[SoundChangeRuleDefinition],
-    ) -> str:
-        return self._evolve_surface_form(
-            language_key,
-            text,
-            include_lineage=True,
-            extra_rules=extra_rules,
-        )
+    def _lineage(self, language_key: str) -> List[LanguageDefinition]:
+        stages = [self._language_index[language_key]]
+        while stages[-1].parent_key:
+            stages.append(self._language_index[stages[-1].parent_key])
+        return stages[::-1]
 
-    def _evolve_surface_form(
-        self,
-        language_key: str,
-        text: str,
-        *,
-        include_lineage: bool,
-        extra_rules: Sequence[SoundChangeRuleDefinition] = (),
-    ) -> str:
-        language = self._language_index[language_key]
-        consonants = self._resolved_list(language, "consonants", DEFAULT_CONSONANTS)
-        vowels = self._resolved_list(language, "vowels", DEFAULT_VOWELS)
-        rules = self.effective_sound_change_rules(
-            language_key,
-            include_lineage=include_lineage,
-        ) + list(extra_rules)
-        evolver = SurfaceFormEvolver(
-            consonants=consonants,
-            vowels=vowels,
-            rules=rules,
-            feature_sets=self._feature_sets(language, vowels=vowels, consonants=consonants, rules=rules),
-        )
-        return tidy_word(evolver.evolve(text))
+    def _evolve_static_form(self, language_key: str, text: str) -> str:
+        return self.evolve_stage(language_key, text, self._static_rules(self._language_index[language_key]))
 
-    def _legacy_rules(self, language: LanguageDefinition) -> List[SoundChangeRuleDefinition]:
+    def _runtime_rules(self, language_key: str) -> List[SoundChangeRuleDefinition]:
+        state = self._runtime_states.get(language_key)
+        return list(state.applied_rules) if state is not None else []
+
+    @staticmethod
+    def _static_rules(language: LanguageDefinition) -> List[SoundChangeRuleDefinition]:
         return [
             SoundChangeRuleDefinition(
                 rule_key=f"legacy:{language.language_key}:{source}>{target}",
@@ -127,11 +165,7 @@ class LanguageEngineSoundMixin:
             )
             for source, target in language.sound_shifts.items()
             if source
-        ]
-
-    def _effective_sound_change_rules(self, language: LanguageDefinition) -> List[SoundChangeRuleDefinition]:
-        runtime_state = self.runtime_state(language.language_key)
-        return self._legacy_rules(language) + list(language.sound_change_rules) + list(runtime_state.applied_rules)
+        ] + list(language.sound_change_rules)
 
     def _feature_sets(
         self,
@@ -140,33 +174,29 @@ class LanguageEngineSoundMixin:
         vowels: Sequence[str],
         consonants: Sequence[str],
         rules: Sequence[SoundChangeRuleDefinition] | None = None,
-    ) -> Mapping[str, set[str]]:
-        extra_segments = list(language.sound_shifts) + list(language.sound_shifts.values())
-        effective_rules = rules if rules is not None else self._effective_sound_change_rules(language)
-        for rule in effective_rules:
-            extra_segments.extend([rule.source, rule.target])
-        for rule in language.evolution_rule_pool:
-            extra_segments.extend([rule.source, rule.target])
-        feature_sets = dict(
-            default_feature_sets(
-                vowels=vowels,
-                consonants=consonants,
-                additional_segments=extra_segments,
-            )
-        )
-        if language.front_vowels:
-            feature_sets["front_vowel"] |= {value.lower() for value in language.front_vowels}
-        if language.back_vowels:
-            feature_sets["back_vowel"] |= {value.lower() for value in language.back_vowels}
-        if language.liquid_consonants:
-            feature_sets["liquid"] |= {value.lower() for value in language.liquid_consonants}
-        if language.nasal_consonants:
-            feature_sets["nasal"] |= {value.lower() for value in language.nasal_consonants}
-        if language.stop_consonants:
-            feature_sets["stop"] |= {value.lower() for value in language.stop_consonants}
-        if language.fricative_consonants:
-            feature_sets["fricative"] |= {value.lower() for value in language.fricative_consonants}
-        return feature_sets
+    ) -> FeatureSets:
+        inventory = build_segment_inventory(vowels, consonants)
+        if rules is None:
+            rules = self.effective_sound_change_rules(language.language_key)
+        # Recognize novel individual phones without promoting a rule's
+        # arbitrary source/target string into the segment inventory.
+        extra = {
+            segment
+            for rule in [*rules, *language.evolution_rule_pool]
+            for spelling in (rule.source, rule.target)
+            for segment in tokenize_sequence(spelling, inventory)
+        }
+        defaults = default_feature_sets(vowels=vowels, consonants=consonants, additional_segments=extra)
+        features = dict(defaults)
+        for category, attribute in _FEATURE_LISTS.items():
+            owner = language
+            group = "vowels" if category.endswith("vowel") else "consonants"
+            while not getattr(owner, attribute) and not getattr(owner, group) and owner.parent_key:
+                owner = self._language_index[owner.parent_key]
+            authored = getattr(owner, attribute)
+            if authored:
+                features[category] = frozenset(value.lower() for value in authored)
+        return features
 
     def _resolved_list(self, language: LanguageDefinition, attribute: str, default: List[str]) -> List[str]:
         values = list(getattr(language, attribute))

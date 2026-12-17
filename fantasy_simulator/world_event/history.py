@@ -51,6 +51,7 @@ def record_world_event(
     location_index: Mapping[str, SupportsEventIndex],
     grid: Mapping[Any, SupportsEventIndex],
     max_event_records: int,
+    protected_record_ids: set[str] | None = None,
     get_character_by_id: Callable[[str], Any],
     watched_actor_tag_prefix: str,
 ) -> WorldEventRecord:
@@ -72,6 +73,7 @@ def record_world_event(
         grid=grid,
         max_event_records=max_event_records,
         existing_record_ids=event_index.record_ids,
+        protected_record_ids=protected_record_ids,
     )
     event_index.invalidate()
     return stored_record

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, List
 from math import ceil
 
+from ..character_model.life_stages import can_depart, require_departure
 from ..adventure.schedule import AdventureSchedule
 from ..adventure.cargo import load_cargo
 from ..adventure.roles import choose_companions
@@ -17,7 +18,7 @@ from ..adventure import (
     generate_adventure_id,
 )
 from ..i18n import tr
-from .adventure_travel import initialize_itinerary
+from .adventure_travel import TransportEstimate, estimate_transport, initialize_itinerary
 from .adventure_objectives import prepare_objective, try_start_rescue
 from .adventure_transaction import AdventureTransaction, restore_start_rng_on_failure
 from .calendar import annual_probability_to_fraction
@@ -36,6 +37,15 @@ _PARTY_FORMATION_CHANCE = 0.30
 class AdventureStartMixin:
     """Mixin for creating solo and party adventures."""
 
+    def _adventure_interval(self) -> int:
+        return max(1, ceil(self.world.days_per_year / max(1, self.adventure_steps_per_year)))
+
+    def estimate_cargo_transport(self, carrier_id: str, destination: str) -> TransportEstimate:
+        carrier = self.world.get_character_by_id(carrier_id)
+        if carrier is None:
+            raise ValueError("Unknown carrier")
+        return estimate_transport(self.world, carrier, destination, self._adventure_interval())
+
     def start_cargo_transport(self, carrier_id: str, destination: str, resource: str, quantity: int,
                               *, source_kind: str = "character") -> AdventureRun:
         from .cargo_dispatch import start_transport
@@ -47,7 +57,7 @@ class AdventureStartMixin:
         candidates = [
             c for c in self.world.characters
             if c.alive and c.active_adventure_id is None
-            and c.injury_status not in ("injured", "serious", "dying")
+            and c.injury_status not in ("injured", "serious", "dying") and can_depart(c, self.world)
         ]
         if not candidates:
             return
@@ -70,7 +80,10 @@ class AdventureStartMixin:
     @restore_start_rng_on_failure
     def _start_solo_adventure(self, candidates: List["Character"]) -> None:
         """Pick one candidate and start a solo adventure."""
-        char = self.rng.choice(candidates)
+        leaders = [c for c in candidates if can_depart(c, self.world, leader=True)]
+        if not leaders:
+            return
+        char = self.rng.choice(leaders)
         try:
             run = create_adventure_run(char, self.world, rng=self.rng, id_rng=self.id_rng)
         except ValueError:
@@ -80,7 +93,11 @@ class AdventureStartMixin:
     @restore_start_rng_on_failure
     def _start_party_adventure(self, candidates: List["Character"]) -> None:
         """Form a small party from candidates and start a shared adventure."""
-        leader = self.rng.choice(candidates)
+        candidates = [c for c in candidates if can_depart(c, self.world)]
+        leaders = [c for c in candidates if can_depart(c, self.world, leader=True)]
+        if not leaders:
+            return
+        leader = self.rng.choice(leaders)
         size = self.rng.choice(range(2, _MAX_PARTY_SIZE + 1))
         size = min(size, len(candidates))
         needed_companions = max(0, size - 1)
@@ -118,8 +135,11 @@ class AdventureStartMixin:
     def _commit_adventure_start(self, run: AdventureRun, members: List["Character"]) -> None:
         if any(self.world.get_character_by_id(member.char_id) is not member for member in members):
             raise ValueError("Adventure must start with live world character instances")
+        purpose = run.objective.purpose if run.objective else "explore"
+        for member in members:
+            require_departure(member, self.world, leader=member.char_id == run.character_id, purpose=purpose)
         with AdventureTransaction(self, run):
-            interval = max(1, ceil(self.world.days_per_year / max(1, self.adventure_steps_per_year)))
+            interval = self._adventure_interval()
             prepare_objective(self.world, run, members)
             if run.objective.purpose == "rescue":
                 interval = min(interval, 7)

@@ -1,0 +1,101 @@
+# 種族ごとの成長と、家族からの学び
+
+既定の Aethoria はそのままです。出生した人物が幼いうちから戦闘や遠征に参加する旧挙動も、
+未指定のバンドルでは再現できます。新しい設定は通常の v9 セーブに含まれます。
+
+## 日本語で試す
+
+リポジトリ直下で実行します。新しいファイル名を指定してください。既存ファイルは上書きしません。
+
+```bash
+python -m scripts.lifecycle_audit --seeds 7 --years 30 --locale ja --save life.json
+python -m fantasy_simulator
+```
+
+メインメニューの「保存済みシミュレーションを読み込む」から `life.json` を開きます。
+家系図とキャラクターストーリーで誕生・親の手ほどき・成人を追えます。最初から進めたい場合は
+`--years 0` にします。これは20人の住人がいる、基準寿命80年の Aethoria です。
+世界設定のファイルと進行済みのセーブファイルは別物です。
+
+## 設定
+
+既存の設定バンドルを複製し、`world_definition` に次の項目を足します。
+基準寿命だけでも全種族に発達段階と行動制限が有効になります。下の条件表は上書き例です。
+
+```json
+{
+  "lifecycle_reference_lifespan_years": 80,
+  "lifecycle_minimum_stages": {
+    "meeting": "apprentice",
+    "skill_training": "apprentice",
+    "adventure_leader": "prime",
+    "transport": "prime",
+    "rescue": "prime"
+  }
+}
+```
+
+個別の `races` 項目も任意で上書きできます。既存の種族名や能力補正は維持してください。
+
+```json
+{
+  "name": "Elf",
+  "lifespan_years": 600,
+  "maturity_ratio": 0.20,
+  "prime_ratio": 0.40,
+  "middle_ratio": 0.70,
+  "old_ratio": 0.90
+}
+```
+
+全項目を含むバンドルの検査は `python -m fantasy_simulator.content validate bundle.json` です。
+プログラムからは `World.apply_setting_bundle(bundle)` で適用し、初期人物も
+`CharacterCreator(setting_bundle=bundle)` で作ります。参照例は
+[`scripts/lifecycle_audit.py`](../scripts/lifecycle_audit.py) です。
+
+- **成年の境界**は `maturity_ratio`、なければ `18 / 基準寿命`。基準寿命もなければ暦年18歳です。
+  寿命に対する現在年齢の比率で比較するため、13.5歳相当は満14歳からです。見習いは成年の半分から。
+- 身体の変化は `young → prime → middle → old`。後ろ3段階の既定の開始比率は
+  `0.35 < 0.60 < 0.85` です。各比率は0より大きく1未満。成年より先に身体の段階が
+  進んでも、独立行動の資格は早まりません。最低段階の指定はその段階以降を許します。
+- 指定できる種別は `meeting`、`skill_training`、`journey`、`discovery`、`battle`、
+  `relationship_turning_point`、`marriage`（交際含む）、`birth`（両親）、
+  `adventure`（全員）、`adventure_leader`（単独も含む）、`rescue`、`transport`。
+  未指定は `young`（成年以上）。`apprentice` を許せるのは出会いと訓練だけです。
+  遠征時は全員の条件に隊長・救助・輸送の条件を重ねます。救助される人には適用しません。
+- 種族の比率または条件表だけでも、全種族で年齢制限が働きます。種族の混ざった家族で、
+  設定していない種族を継いだ子だけが出生直後に出発するのを防ぐためです。
+  **時間の換算**が働くのは基準寿命を明示した場合だけです。
+- 基準寿命は18より大きい整数です。初期年齢は16～55歳、テンプレートは20～40歳、
+  対話作成は15～80歳を各寿命に比例して換算します。師弟の年齢差と上下も同じ時計で判定します。
+- 1年の能力変化は「基準寿命 ÷ 種族寿命」倍し、端数をその確率で整数に繰り上げます。
+  自然衰弱は中年期から始まり、基準年の確率 `p` を、暦年の長さ `t` に対して
+  `1 - (1 - p) ** (t * 基準寿命 / 種族寿命)` に変換します。衰弱は死亡そのものではありません。
+  出産は夫婦ごとに「基準寿命 ÷ 両親の平均寿命」で抽選の重みを補正します。
+  候補数に比例して出産枠を増やさず、夫婦間の選択にも同じ重みを使います。
+
+## 誕生からの進行
+
+生まれた子の名前と素質には実際に継いだ種族を使います。親由来の職業名は残しますが、
+職能と語学はまだ空です。年末にその場にいる生存中の親の言葉を少しずつ覚えます。
+離れていた年の学習分を後から補うことはありません。見習い期から成人の年までの間に、
+同席する親の得意技能を一つだけレベル1で習得できます。履歴には教えた親と技能が残ります。
+親と子の自動同行、文化別の資格・婚姻規則はこの設定には含みません。
+
+## 検証する
+
+```bash
+python -m pytest -q tests/test_life_stages.py tests/test_lifecycle_audit.py
+python -m scripts.lifecycle_audit --years 40 --legacy
+python -m scripts.lifecycle_audit --years 40
+python -m scripts.lifecycle_audit --years 150
+python scripts/quality_gate.py playtest
+```
+
+既定シードは7・14・42です。監査は戦闘、交際、婚姻、出産した両親、遠征の隊長と同行者を、
+履歴が圧縮される前の**実行時の満年齢**で数えます。`participants` は件数ではなく延べ人数です。
+`below_maturity` は未成年、`under_twelve` は一律12歳未満です。基準寿命ありで未成年参加が
+あれば終了コード1です。保存して読み直し、設定・ID・種族・職業・年齢・技能・語学・能力・生死・
+配偶者を照合します。総合的なセーブ互換性の検査は別途フルテストを実行してください。
+`survey` は敏捷50から中年期だけを40回再生した平均と、体力50固定で最初の自然衰弱が
+累積50%に届く寿命比を示します。ゲーム内の平均死亡年齢ではありません。

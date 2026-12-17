@@ -8,7 +8,8 @@ across the full year instead of pinning them to a few scripted months.
 
 from __future__ import annotations
 
-from ..events.lifecycle import character_lifespan_years, natural_death_chance, should_record_aging_event
+from ..character_model.life_stages import life_stages
+from ..events.lifecycle import natural_death_chance, should_record_aging_event
 from ..i18n import tr
 from ..adventure.roles import party_care_factor, party_recovery_factor
 from ..world_history.retention import compact_world_history
@@ -30,7 +31,7 @@ from .timeline_seasons import (
 
 
 def record_aging_event_if_notable(simulator, char, result) -> None:
-    if should_record_aging_event(char, simulator.world):
+    if should_record_aging_event(char, simulator.world) or "teacher_id" in result.metadata.get("render_params", {}):
         simulator._record_event(result, location_id=char.location_id)
 
 
@@ -52,17 +53,18 @@ def natural_decline_can_trigger(simulator, char) -> bool:
     """Return whether the natural-health roll can change this character today."""
     if not char.alive:
         return False
-    max_age = max(character_lifespan_years(char, simulator.world), 1)
-    return char.age / max_age > 0.6
+    stages = life_stages(char, simulator.world)
+    return char.age / stages.lifespan > stages.middle
 
 
 def natural_health_candidates(simulator) -> list:
     """Return cached characters whose natural decline can currently trigger."""
-    cache_key = (simulator.world.year, len(simulator.world.characters))
+    cache_key = (simulator.world.year, len(simulator.world.characters), simulator.world._life_stages)
     cached_key = getattr(simulator, "_natural_health_candidates_key", None)
     cached = getattr(simulator, "_natural_health_candidates", None)
     if cached_key == cache_key and cached is not None:
         return cached
+    simulator._natural_death_chance_cache.clear()
     candidates = [
         char for char in simulator.world.characters
         if natural_decline_can_trigger(simulator, char)

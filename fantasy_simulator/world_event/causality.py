@@ -59,10 +59,18 @@ def pair_cause_event_ids(
     event_kinds: Iterable[str] = (),
     limit: int = 3,
 ) -> list[str]:
-    """Return direct cause event IDs for a new event involving two characters."""
+    """Choose first actor then second, each in requested tag priority order.
+
+    Character retains the last three distinct sources per tag, oldest to newest.
+    The newest matching pair events fill any free slots. Deduplicate and drop
+    pruned IDs before applying the overall limit, never ordering by UUID.
+    """
+    if limit <= 0:
+        return []
+    tags = tuple(sorted(relation_tags)) if isinstance(relation_tags, (set, frozenset)) else tuple(relation_tags)
     event_ids: list[str] = []
-    event_ids.extend(relation_source_event_ids(char1, char2.char_id, relation_tags))
-    event_ids.extend(relation_source_event_ids(char2, char1.char_id, relation_tags))
+    event_ids.extend(relation_source_event_ids(char1, char2.char_id, tags))
+    event_ids.extend(relation_source_event_ids(char2, char1.char_id, tags))
     event_ids.extend(
         latest_pair_event_ids(
             getattr(world, "event_records", []),

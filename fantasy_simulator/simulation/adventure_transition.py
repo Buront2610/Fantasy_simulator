@@ -9,6 +9,7 @@ from typing import Any
 from ..adventure.itinerary import affected_location_ids
 from ..adventure.roles import role_holders
 from ..adventure.cargo import settle_cargo
+from ..adventure.cargo_validation import validate_cargo_shipment
 
 from ..adventure.results import AdventureStepResult, step_fact_result
 from ..adventure.validation import validate_adventure_run_payload
@@ -120,7 +121,7 @@ def apply_adventure_transition(simulator: Any, run: Any, *, choice: bool = False
             raise ValueError("Adventure fact refers to an unaffected location")
         if any(actor not in draft.characters for actor in (fact.primary_actor_id, *fact.secondary_actor_ids)):
             raise ValueError("Adventure fact refers to an unknown participant")
-    with AdventureTransaction(simulator, run, replacing_party=True):
+    with AdventureTransaction(simulator, run, replacing_party=True) as transaction:
         if draft.source_run is not None:
             draft.original_source.__dict__.clear()
             draft.original_source.__dict__.update(vars(draft.source_run))
@@ -133,9 +134,12 @@ def apply_adventure_transition(simulator: Any, run: Any, *, choice: bool = False
             original.__dict__.update(vars(draft.characters[actor_id]))
         if run.itinerary is not None:
             simulator.world.mark_location_visited(run.itinerary.current_site_id)
-        simulator.world.assets = draft.assets
+        transaction.commit_assets(draft.assets)
         copy_rng_state(simulator.rng, rng)
         simulator._record_adventure_step_result(run, result)
+        validate_cargo_shipment(simulator.world, run)
+        if draft.source_changed:
+            validate_cargo_shipment(simulator.world, draft.original_source)
         if run.is_resolved:
             simulator._complete_resolved_adventure(run)
 
@@ -166,6 +170,10 @@ def _plan_step(
         result = _dead_leader_result(draft, character)
     else:
         result = draft.run.step_result(character, draft, rng=rng)
+    # A rescue can also close the casualty's own trip. Settle that manifest
+    # against the same ledger, and bind any actual unload to the rescue fact.
+    if draft.source_changed and draft.source_run is not None:
+        result = settle_cargo(draft, draft.source_run, result)
     result = settle_cargo(draft, draft.run, result)
     finalize_objective(draft, draft.run)
     _plan_following_steps(draft, tick)

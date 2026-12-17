@@ -5,6 +5,7 @@ TD-3 split: isolate state propagation mechanics from world orchestration.
 
 from __future__ import annotations
 
+from math import ceil
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Tuple
 
 from ..world_dynamics.rule_overrides import (
@@ -25,6 +26,24 @@ class SupportsPropagationLocation(Protocol):
     safety: int
     rumor_heat: int
     road_condition: int
+    state_remainders: Dict[str, float]
+
+
+def _quantize(loc: SupportsPropagationLocation, key: str, amount: float, *, front_load: bool = False) -> int:
+    """Carry the signed sub-point remainder, independently per process.
+
+    The first incoming positive signal is visible immediately. It borrows
+    against the *next* ticks, unlike a mandatory +/-1 on every update.
+    """
+    offsets = loc.state_remainders
+    total = round(amount + offsets.get(key, 0.0), 10)
+    points = ceil(total) if front_load else round(total)
+    remainder = round(total - points, 10)
+    if remainder:
+        offsets[key] = remainder
+    else:
+        offsets.pop(key, None)
+    return points
 
 
 def decay_toward_baseline(
@@ -42,15 +61,18 @@ def decay_toward_baseline(
 
     for loc in locations:
         defaults = location_defaults(loc.id, loc.region_type)
-        for attr in ("danger", "traffic", "mood", "safety", "rumor_heat"):
+        for attr in ("danger", "traffic", "mood", "safety", "rumor_heat", "road_condition"):
             current = getattr(loc, attr)
             baseline = defaults[attr]
             diff = baseline - current
-            if diff == 0:
+            key = f"decay:{attr}"
+            if diff == 0 or not decay_rate:
+                loc.state_remainders.pop(key, None)
                 continue
-            adjustment = int(diff * decay_rate)
-            if adjustment == 0:
-                adjustment = 1 if diff > 0 else -1
+            adjustment = _quantize(loc, key, diff * decay_rate)
+            if abs(adjustment) >= abs(diff):
+                adjustment = diff
+                loc.state_remainders.pop(key, None)
             setattr(loc, attr, clamp_state(current + adjustment))
 
 
@@ -70,49 +92,45 @@ def propagate_state_changes(
     period_months = max(1, months)
     period_fraction = period_months / months_per_year
 
-    def _scaled(value: int) -> int:
-        scaled = int(round(value * period_fraction))
-        if value != 0 and scaled == 0:
-            scaled = 1 if value > 0 else -1
-        return scaled
-
-    pending_changes: List[Tuple[str, str, int]] = []
-
+    # One snapshot, one pressure per destination. A dense road network must
+    # not multiply the configured annual cap, nor push past the strongest
+    # source. A small gradient should exert less pressure than a large one.
+    pressures: Dict[Tuple[str, str], int] = {}
+    penalties: Dict[Tuple[str, str], int] = {}
     for loc in locations:
         neighbors = get_neighbors(loc.id)
-        if not neighbors:
-            continue
-
-        rule = rules["danger"]
-        if loc.danger >= rule["min_source"]:
-            spread = _scaled(min(int(loc.danger * rule["decay"]), rule["cap"]))
+        for attr in ("danger", "traffic"):
+            source = getattr(loc, attr)
+            if source < rules[attr]["min_source"]:
+                continue
             for neighbor in neighbors:
-                if neighbor.danger < loc.danger:
-                    pending_changes.append((neighbor.id, "danger", min(spread, loc.danger - neighbor.danger)))
-
-        rule = rules["traffic"]
-        if loc.traffic >= rule["min_source"]:
-            spread = _scaled(min(int(loc.traffic * rule["decay"]), rule["cap"]))
-            for neighbor in neighbors:
-                if neighbor.traffic < loc.traffic:
-                    pending_changes.append((neighbor.id, "traffic", min(spread, loc.traffic - neighbor.traffic)))
+                gap = source - getattr(neighbor, attr)
+                key = (neighbor.id, attr)
+                if gap > pressures.get(key, 0):
+                    pressures[key] = gap
 
         rule = rules["mood_from_ruin"]
         if loc.prosperity < rule["source_threshold"]:
-            penalty = _scaled(-rule["neighbor_penalty"])
             for neighbor in sorted(neighbors, key=lambda item: item.id)[:rule["max_neighbors"]]:
-                pending_changes.append((neighbor.id, "mood", penalty))
+                key = (neighbor.id, "mood")
+                penalties[key] = penalties.get(key, 0) + rule["neighbor_penalty"]
 
         rule = rules["road_damage_from_danger"]
         if not is_disabled_threshold(rule["danger_threshold"]) and loc.danger >= rule["danger_threshold"]:
-            pending_changes.append((loc.id, "road_condition", _scaled(-rule["road_penalty"])))
+            penalties[(loc.id, "road_condition")] = rule["road_penalty"]
 
-    for loc_id, attr, delta in pending_changes:
-        location = location_index.get(loc_id)
-        if location is None:
-            continue
-        old = getattr(location, attr)
-        setattr(location, attr, clamp_state(old + delta))
+    for (loc_id, attr), gap in pressures.items():
+        target = location_index.get(loc_id)
+        if target is not None:
+            rule = rules[attr]
+            rate = min(gap * rule["decay"], rule["cap"])
+            delta = _quantize(target, f"spread:{attr}", rate * period_fraction, front_load=True)
+            setattr(target, attr, clamp_state(getattr(target, attr) + min(gap, delta)))
+    for (loc_id, attr), penalty in penalties.items():
+        target = location_index.get(loc_id)
+        if target is not None:
+            delta = _quantize(target, f"penalty:{attr}", -penalty * period_fraction)
+            setattr(target, attr, clamp_state(getattr(target, attr) + delta))
 
 
 def clone_default_propagation_rules() -> Dict[str, Dict[str, Any]]:

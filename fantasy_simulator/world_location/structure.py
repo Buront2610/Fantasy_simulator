@@ -64,6 +64,7 @@ def copy_location_runtime_state(source: Any, target: Any) -> None:
     target.traffic = source.traffic
     target.rumor_heat = source.rumor_heat
     target.road_condition = source.road_condition
+    target.state_remainders = dict(getattr(source, "state_remainders", {}))
     target.visited = source.visited
     target.controlling_faction_id = source.controlling_faction_id
     target.recent_event_ids = list(source.recent_event_ids)

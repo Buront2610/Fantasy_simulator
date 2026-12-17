@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
+from ..adventure.roles import validate_departure_stages
 from ..adventure.routing import validate_itinerary_references
 from .index import (
     add_adventure as add_adventure_to_index,
@@ -188,6 +189,7 @@ class WorldActorMixin:
         )
 
     def add_adventure(self, run: AdventureRun) -> None:
+        validate_departure_stages(self, run)
         add_adventure_to_index(
             active_adventures=self.active_adventures,
             adventure_index=self._adventure_index,

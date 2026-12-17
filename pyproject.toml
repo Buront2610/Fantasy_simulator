@@ -88,3 +88,9 @@ no_implicit_optional = true
 show_error_codes = true
 warn_redundant_casts = true
 warn_unused_ignores = true
+
+# Check the new packages through imports from the existing world/content targets;
+# the explicit CI target list stays unchanged.
+[[tool.mypy.overrides]]
+module = ["fantasy_simulator.language.*", "fantasy_simulator.ui.inscription_presenter"]
+follow_imports = "normal"

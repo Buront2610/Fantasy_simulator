@@ -1,0 +1,126 @@
+"""Frozen ancestry and dated innovations for the semantic grammar.
+
+A bare parent reference points at its authored stage, not its living form.
+An explicit split record points immediately *before* that record, even when
+other parental innovations carry the same year. History order breaks ties.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from hashlib import sha256
+from typing import Mapping, Protocol, Sequence
+
+from ..content.setting_bundle_schema import LanguageDefinition
+from .schema import SoundChangeRuleDefinition
+from .state import LanguageEvolutionRecord
+
+GENERATOR_VERSION = 1
+
+
+class SoundEngine(Protocol):
+    def evolve_stage(self, language_key: str, text: str, rules: Sequence[SoundChangeRuleDefinition]) -> str: ...
+
+    def evolve_segments(self, language_key: str, segments: Sequence[str],
+                        rules: Sequence[SoundChangeRuleDefinition]) -> tuple[str, ...]: ...
+
+
+@dataclass(frozen=True)
+class Step:
+    language: LanguageDefinition
+    rules: tuple[SoundChangeRuleDefinition, ...]
+    change: LanguageEvolutionRecord | None = None
+    cursor: int = 0
+    authored_only: bool = False
+
+    @property
+    def key(self) -> str:
+        return self.language.language_key
+
+
+@dataclass(frozen=True)
+class Stage:
+    steps: tuple[Step, ...]
+    stage_id: str
+
+    @property
+    def key(self) -> str:
+        return self.steps[-1].key
+
+
+def _static(language: LanguageDefinition, cursor: int) -> Step:
+    shifts = tuple(SoundChangeRuleDefinition(
+        rule_key=f"legacy:{language.language_key}:{old}>{new}", source=old, target=new,
+    ) for old, new in language.sound_shifts.items() if old)
+    return Step(language, shifts + tuple(language.sound_change_rules), cursor=cursor)
+
+
+def _identity(steps: tuple[Step, ...]) -> str:
+    # JSON key sorting does not erase the order of the legacy shift map.
+    trace = [
+        (step.key, step.change.to_dict() if step.change else step.language.to_dict(),
+         [rule.to_dict() for rule in step.rules])
+        for step in steps
+    ]
+    digest = sha256(json.dumps(trace, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    return f"g{GENERATOR_VERSION}:{max(step.cursor for step in steps)}:{digest}"
+
+
+class Chronology:
+    """Build local steps only. A later parent recording cannot enter a closed branch."""
+
+    def __init__(self, languages: Mapping[str, LanguageDefinition],
+                 history: Sequence[LanguageEvolutionRecord]) -> None:
+        self.languages = languages
+        self.history = tuple(LanguageEvolutionRecord.from_dict(r.to_dict()) for r in history)
+        self.splits: dict[str, int] = {}
+        self._cache: dict[tuple[str, int], Stage] = {}
+        for index, event in enumerate(self.history):
+            if event.kind == "split":
+                key = event.language_key
+                if key in self.splits or key not in languages or not languages[key].parent_key:
+                    raise ValueError(f"Invalid or duplicate split: {key}")
+                if event.payload != {"parent_key": languages[key].parent_key}:
+                    raise ValueError(f"Split does not match ancestry: {key}")
+                if any(previous.language_key == key for previous in self.history[:index]):
+                    raise ValueError(f"Change predates split: {key}")
+                self.splits[key] = index
+
+    def stage(self, language_key: str, *, year: int | None = None, cursor: int | None = None) -> Stage:
+        index = len(self.history) if cursor is None else cursor
+        if type(index) is not int or not 0 <= index <= len(self.history):
+            raise ValueError("History cursor out of range")
+        if year is not None:
+            if type(year) is not int:
+                raise ValueError("Year must be an integer")
+            index = next((n for n, r in enumerate(self.history[:index]) if r.year > year), index)
+        cache_key = (language_key, index)
+        if cache_key not in self._cache:
+            steps = self._steps(language_key, index, set())
+            self._cache[cache_key] = Stage(steps, _identity(steps))
+        return self._cache[cache_key]
+
+    def _steps(self, key: str, limit: int, visiting: set[str]) -> tuple[Step, ...]:
+        if key not in self.languages or key in visiting:
+            raise ValueError(f"Unknown language or circular ancestry: {key}")
+        parent_limit = self.splits.get(key, 0)
+        if key in self.splits and limit <= parent_limit:
+            raise ValueError(f"Language {key} did not exist at the requested stage")
+        language = self.languages[key]
+        line: tuple[Step, ...] = ()
+        if language.parent_key:
+            line = self._steps(language.parent_key, parent_limit, visiting | {key})
+        initial_cursor = parent_limit + 1 if key in self.splits else 0
+        local = [_static(language, initial_cursor)]
+        # An explicit .surface belongs to the output of its own static stage.
+        # Older affixes cross those rules first and only then meet a new stem.
+        if local[0].rules:
+            local.append(Step(language, (), cursor=initial_cursor, authored_only=True))
+        for index in range(initial_cursor, limit):
+            event = self.history[index]
+            if event.language_key != key:
+                continue
+            rule = event.to_rule_definition()
+            local.append(Step(language, (rule,) if rule else (), event, index + 1))
+        return line + tuple(local)

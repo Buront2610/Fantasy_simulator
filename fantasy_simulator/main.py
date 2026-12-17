@@ -24,6 +24,10 @@ from .ui.ui_context import UIContext, _default_ctx
 
 
 def main(ctx: UIContext | None = None) -> None:
+    if sys.argv[1:2] == ["--grey-pass"]:
+        from .grey_pass.cli import main as play_grey_pass
+        play_grey_pass(sys.argv[2:], ctx)
+        return
     ctx = _default_ctx(ctx)
     out = ctx.out
 

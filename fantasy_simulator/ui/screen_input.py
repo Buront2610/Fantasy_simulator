@@ -8,20 +8,22 @@ from ..i18n import tr
 from .ui_context import UIContext, _default_ctx
 
 
-def _get_numeric_choice(prompt: str, count: int, ctx: UIContext | None = None) -> Optional[int]:
-    """Prompt for a 1-based index and return a 0-based index, or None."""
+def _get_numeric_choice(
+    prompt: str, count: int, ctx: UIContext | None = None, *, retry: bool = False,
+) -> Optional[int]:
+    """Return a zero-based index. In retry mode only a blank line cancels."""
     ctx = _default_ctx(ctx)
-    raw = ctx.inp.read_line(prompt).strip()
-    if not raw:
-        return None
-    if not raw.isdigit():
+    while True:
+        raw = ctx.inp.read_line(prompt).strip()
+        if not raw:
+            return None
+        if raw.isdecimal() and len(raw) <= 10:
+            value = int(raw)
+            if 1 <= value <= count:
+                return value - 1
         ctx.out.print_warning(f"  {tr('invalid_input')}")
-        return None
-    idx = int(raw) - 1
-    if not (0 <= idx < count):
-        ctx.out.print_warning(f"  {tr('invalid_input')}")
-        return None
-    return idx
+        if not retry:
+            return None
 
 
 def _read_bounded_int(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..character_model.life_stages import validate_life_stages
 from .setting_bundle_schema import SettingBundle
 from .setting_bundle_validation_language import (
     validate_language_families,
@@ -24,6 +25,7 @@ def validate_setting_bundle(bundle: SettingBundle, *, source: str) -> None:
     world = bundle.world_definition
     validate_bundle_identity(bundle, world, source=source)
     validate_bundle_unique_names(world, source=source)
+    validate_life_stages(world, source=source)
     site_ids, canonical_ids = validate_site_seeds(world, source=source)
     validate_route_seeds(world, canonical_ids, source=source)
     validate_faction_relationships(world, canonical_ids, source=source)

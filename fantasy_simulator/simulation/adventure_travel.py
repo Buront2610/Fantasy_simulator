@@ -1,13 +1,107 @@
 """Physical travel on the adventure draft; live state is committed by its caller."""
 
-from typing import Any
+from typing import Any, NamedTuple
 from math import ceil
 
-from ..adventure.itinerary import AdventureItinerary
+from ..adventure.itinerary import AdventureItinerary, TravelLeg
+from ..adventure.rewards import drop_casualty_assets
+from ..world_topology.connectivity import has_path, open_links
+from .adventure_schedule import prepare_scheduled_step
 from ..adventure.schedule import PACE_DURATION
 from ..adventure.roles import capability
 from ..adventure.results import AdventureFactKind, AdventureStepResult, step_fact_result
 from ..adventure.routing import capture_travel_network, leg_is_passable, shortest_itinerary
+
+
+MAX_RETURN_WAIT_DAYS = 30
+
+
+def defer_disconnected_return(world: Any, run: Any, tick: int) -> bool:
+    """A stationary, unchanged wait has no facts or draws. Avoid a full draft.
+
+    The path cache is derived from the open graph, never from time or object
+    identity. A reopened road wakes the party on the very next daily check.
+    """
+    itinerary = run.itinerary
+    if (run.state != "returning" or itinerary is None or not itinerary.waiting_for_route
+            or itinerary.waiting_since_tick is None or tick >= itinerary.waiting_since_tick + MAX_RETURN_WAIT_DAYS):
+        return False
+    leader = world.get_character_by_id(run.character_id)
+    if leader is None or not leader.alive or (not world.routes and not world._route_graph_explicit):
+        return False
+    if has_path(open_links(world.routes), itinerary.current_site_id, run.origin):
+        return False
+    # A returning schedule can only settle elapsed food here. No party,
+    # ledger or event writes occur until a route opens or the wait expires.
+    prepare_scheduled_step(run, tick)
+    run.schedule.next_step_tick = tick + 1
+    return True
+
+
+def _take_shelter(world: Any, run: Any) -> AdventureStepResult:
+    """Close the trip at the real site. No provisions means a rescueable casualty."""
+    leader = world.get_character_by_id(run.character_id)
+    location_id = run.itinerary.current_site_id
+    run.steps_taken += 1
+    run.state, run.outcome, run.resolution_year = "resolved", "stranded", world.year
+    run.pending_choice = None
+    if run.objective is not None and run.objective.status in ("active", "rescued"):
+        run.objective.status, run.objective.reason = "failed", "route"
+    exhausted = run.schedule.provisions == 0
+    operations = []
+    if exhausted:
+        previous = leader.injury_status
+        if previous in ("none", "injured"):
+            leader.injury_status = "serious"
+        run.injury_member_id, run.injury_status = leader.char_id, leader.injury_status
+        operations = drop_casualty_assets(world, run, leader, previous)
+    run._clear_member_adventures(world)
+    result = step_fact_result(
+        run, "adventure_injured" if exhausted else "adventure_route_blocked",
+        "summary_adventure_stranded_injured" if exhausted else "summary_adventure_stranded",
+        {"name": leader.name, "location": world.location_name(location_id), "asset_operations": operations,
+         "wait_days": MAX_RETURN_WAIT_DAYS}, location_id=location_id, severity=3 if exhausted else 2,
+    )
+    text = result.facts[0].description
+    run._record(text, text)
+    for member_id in run.member_ids:
+        world.get_character_by_id(member_id).add_history(text)
+    return result
+
+
+def _leg_days(leg: TravelLeg, interval: int, pace: float, scout: float) -> int:
+    navigation = max(0.8, 1.0 - max(0.0, scout - 50.0) / 250.0)
+    return max(1, ceil(leg.cost * interval * pace * navigation))
+
+
+def _mission_budget(path: list[TravelLeg], interval: int) -> int:
+    return 2 * sum(ceil(leg.cost * interval) for leg in path) + 4 * interval
+
+
+class TransportEstimate(NamedTuple):
+    route: tuple[str, ...]
+    outbound: int
+    handling: int
+    returning: int
+    budget: int
+
+
+def estimate_transport(world: Any, carrier: Any, destination: str, interval: int) -> TransportEstimate:
+    """Single-carrier, standard pace. No encounter rolls, bookings, or inventory changes."""
+    network = capture_travel_network(world)
+    outward = shortest_itinerary(network, carrier.location_id, destination)
+    homeward = shortest_itinerary(network, destination, carrier.location_id)
+    if not outward or not homeward:
+        raise ValueError("No round trip is available")
+    scout = capability([carrier], "scout").score
+
+    def days(legs: list[TravelLeg]) -> int:
+        return sum(_leg_days(leg, interval, PACE_DURATION["standard"], scout) for leg in legs)
+
+    return TransportEstimate(
+        (carrier.location_id, *(leg.destination for leg in outward)),
+        days(outward), interval, days(homeward), _mission_budget(outward, interval),
+    )
 
 
 def initialize_itinerary(world: Any, run: Any, tick: int) -> None:
@@ -17,7 +111,7 @@ def initialize_itinerary(world: Any, run: Any, tick: int) -> None:
         raise ValueError("Adventure destination is no longer reachable")
     run.itinerary = AdventureItinerary(run.origin, visited_destination=run.origin == run.destination)
     interval = run.schedule.interval_days
-    duration = 2 * sum(ceil(leg.cost * interval) for leg in path) + 4 * interval
+    duration = _mission_budget(path, interval)
     run.schedule.deadline_tick = tick + duration
     run.schedule.initial_provisions = run.schedule.provisions = duration * len(run.member_ids)
     plan_departure(network, run, tick, members=[world.get_character_by_id(mid) for mid in run.member_ids])
@@ -48,6 +142,7 @@ def travel_step(world: Any, run: Any, *, blocked: bool = False) -> AdventureStep
     target = run.origin if run.state == "returning" else run.destination
     if itinerary.current_site_id == target and not blocked:
         itinerary.waiting_for_route = False
+        itinerary.waiting_since_tick = None
         return None
     path = shortest_itinerary(world.travel_network, itinerary.current_site_id, target)
     previously_waiting = itinerary.waiting_for_route
@@ -55,6 +150,9 @@ def travel_step(world: Any, run: Any, *, blocked: bool = False) -> AdventureStep
     if path is None and run.state == "traveling":
         run.state = "returning"
     if path is None and previously_waiting and not blocked:
+        since = itinerary.waiting_since_tick
+        if since is not None and world.tick - since >= MAX_RETURN_WAIT_DAYS:
+            return _take_shelter(world, run)
         return AdventureStepResult(run.adventure_id, run.state)
     kind: AdventureFactKind = "adventure_route_blocked" if blocked or path is None else "adventure_travel"
     run.steps_taken += 1
@@ -73,10 +171,15 @@ def plan_departure(network: Any, run: Any, tick: int, *, members: list[Any] | No
         return
     target = run.origin if run.state == "returning" else run.destination
     path = shortest_itinerary(network, itinerary.current_site_id, target)
-    # A disconnected return retries daily without fabricating an edge or teleporting.
+    # Replanning a different route starts no new wait until actually isolated.
+    if path is not None:
+        itinerary.waiting_for_route = False
+        itinerary.waiting_since_tick = None
     if not path:
-        if path == []:
-            itinerary.waiting_for_route = False
+        if path is None and run.state == "returning":
+            itinerary.waiting_for_route = True
+            if itinerary.waiting_since_tick is None:
+                itinerary.waiting_since_tick = tick
         itinerary.remaining_legs = []
         run.schedule.next_step_tick = tick + 1
         return
@@ -85,6 +188,5 @@ def plan_departure(network: Any, run: Any, tick: int, *, members: list[Any] | No
     itinerary.departure_tick = tick
     pace = PACE_DURATION[run.objective.pace] if run.objective is not None else 1.0
     scout = capability(members or [], "scout").score if run.objective is not None else 0.0
-    navigation = max(0.8, 1.0 - max(0.0, scout - 50.0) / 250.0)
-    itinerary.arrival_tick = tick + max(1, ceil(path[0].cost * run.schedule.interval_days * pace * navigation))
+    itinerary.arrival_tick = tick + _leg_days(path[0], run.schedule.interval_days, pace, scout)
     run.schedule.next_step_tick = itinerary.arrival_tick

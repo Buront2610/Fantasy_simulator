@@ -43,6 +43,36 @@ def serialize_character(character: Any) -> Dict[str, Any]:
     }
 
 
+def _restore_relationships(
+    data: Dict[str, Any],
+) -> tuple[dict[str, int], dict[str, list[str]], dict[str, list[str]]]:
+    """Restore scores, tags and evidence together from rich or legacy views."""
+    relationships = {
+        k: clamp_relationship_score(v)
+        for k, v in data.get("relationships", {}).items()
+    }
+    relation_tags = {
+        k: list(v) for k, v in data.get("relation_tags", {}).items()
+    }
+    relation_tag_sources = {
+        k: list(v) for k, v in data.get("relation_tag_sources", {}).items()
+    }
+    if data.get("relationship_details"):
+        original_scores = relationships
+        relationships, relation_tags, relation_tag_sources = expand_relationship_details(
+            data["relationship_details"]
+        )
+        # The rich view uses zero for a missing score. In dual-format saves,
+        # distinguish tag-only ties from an explicitly recorded neutral score.
+        # Rich-only saves keep their zero scores, as do all non-zero values.
+        if "relationships" in data:
+            relationships = {
+                target: score for target, score in relationships.items()
+                if score or target in original_scores or target not in relation_tags
+            }
+    return relationships, relation_tags, relation_tag_sources
+
+
 def deserialize_character(
     character_cls: Any,
     data: Dict[str, Any],
@@ -56,20 +86,7 @@ def deserialize_character(
         k: clamp_skill_level(v)
         for k, v in data.get("skills", {}).items()
     }
-    relationships = {
-        k: clamp_relationship_score(v)
-        for k, v in data.get("relationships", {}).items()
-    }
-    relation_tags = {
-        k: list(v) for k, v in data.get("relation_tags", {}).items()
-    }
-    relation_tag_sources = {
-        k: list(v) for k, v in data.get("relation_tag_sources", {}).items()
-    }
-    if data.get("relationship_details"):
-        relationships, relation_tags, relation_tag_sources = expand_relationship_details(
-            data["relationship_details"]
-        )
+    relationships, relation_tags, relation_tag_sources = _restore_relationships(data)
 
     location_id = data.get("location_id")
     if location_id is None:

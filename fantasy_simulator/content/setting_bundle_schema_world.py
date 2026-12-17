@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
+from ..language.grammar_schema import UtteranceFrame, collection
 from .setting_bundle_inspection import (
     SettingEntryInspection,
     community_keys_by_region as inspect_community_keys_by_region,
@@ -37,6 +38,27 @@ from .setting_bundle_schema_language import (
 
 DEFAULT_CIVILIZATION_PHASES = ["stable", "crisis", "transition", "new_era", "aftermath"]
 DEFAULT_WORLD_SCORE_KEYS = ["prosperity", "safety", "traffic", "mood"]
+
+
+def _encode_lifecycle(definition: WorldDefinition) -> Dict[str, Any]:
+    """Omit new keys entirely for old settings, including their embedded save copies."""
+    payload: Dict[str, Any] = {}
+    if definition.lifecycle_reference_lifespan_years is not None:
+        payload["lifecycle_reference_lifespan_years"] = definition.lifecycle_reference_lifespan_years
+    if definition.lifecycle_minimum_stages:
+        payload["lifecycle_minimum_stages"] = dict(definition.lifecycle_minimum_stages)
+    return payload
+
+
+def _decode_lifecycle(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Copy authored rules without normalizing invalid scalar types before validation."""
+    rules = data.get("lifecycle_minimum_stages", {})
+    if not isinstance(rules, dict):
+        raise ValueError("lifecycle_minimum_stages must be an object")
+    return {
+        "lifecycle_reference_lifespan_years": data.get("lifecycle_reference_lifespan_years"),
+        "lifecycle_minimum_stages": dict(rules),
+    }
 
 
 @dataclass
@@ -96,8 +118,11 @@ class WorldDefinition:
     language_communities: List[LanguageCommunityDefinition] = field(default_factory=list)
     semantic_roots: List[SemanticRootDefinition] = field(default_factory=list)
     language_root_realizations: List[LanguageRootRealization] = field(default_factory=list)
+    utterance_frames: List[UtteranceFrame] = field(default_factory=list)
     event_impact_rules: Dict[str, Dict[str, int]] = field(default_factory=dict)
     propagation_rules: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    lifecycle_reference_lifespan_years: int | None = None
+    lifecycle_minimum_stages: Dict[str, str] = field(default_factory=dict)
 
     def site_seed_index(self) -> Dict[str, SiteSeedDefinition]:
         """Return location_id -> site seed lookup for authoring helpers."""
@@ -169,6 +194,7 @@ class WorldDefinition:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "world_key": self.world_key,
+            **_encode_lifecycle(self),
             "display_name": self.display_name,
             "lore_text": self.lore_text,
             "era": self.era,
@@ -191,6 +217,8 @@ class WorldDefinition:
             "language_families": [family.to_dict() for family in self.language_families],
             "language_communities": [community.to_dict() for community in self.language_communities],
             "semantic_roots": [root.to_dict() for root in self.semantic_roots],
+            **({"utterance_frames": [frame.to_dict() for frame in self.utterance_frames]}
+               if self.utterance_frames else {}),
             "language_root_realizations": [
                 realization.to_dict()
                 for realization in self.language_root_realizations
@@ -212,6 +240,7 @@ class WorldDefinition:
         )
         return cls(
             world_key=data["world_key"],
+            **_decode_lifecycle(data),
             display_name=data["display_name"],
             lore_text=data["lore_text"],
             era=data.get("era", ""),
@@ -266,6 +295,10 @@ class WorldDefinition:
             semantic_roots=[
                 SemanticRootDefinition.from_dict(item)
                 for item in data.get("semantic_roots", [])
+            ],
+            utterance_frames=[
+                UtteranceFrame.from_dict(item)
+                for item in collection(data.get("utterance_frames", []), "utterance_frames")
             ],
             language_root_realizations=[
                 LanguageRootRealization.from_dict(item)

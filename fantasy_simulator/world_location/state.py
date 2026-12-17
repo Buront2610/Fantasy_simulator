@@ -150,6 +150,7 @@ class LocationState:
     last_adventure_year: int = 0
     last_adventure_outcome: str = ""
     adventure_count: int = 0
+    state_remainders: Dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -167,6 +168,11 @@ class LocationState:
         self.dungeon_clearance = clamp_state(self.dungeon_clearance)
         self.hazard_regrowth = clamp_state(self.hazard_regrowth)
         self.adventure_count = max(0, int(self.adventure_count))
+        if not isinstance(self.state_remainders, dict) or any(
+            not isinstance(key, str) or type(value) not in (int, float) or not -1 < value < 1
+            for key, value in self.state_remainders.items()
+        ):
+            raise ValueError("Location state remainders must be fractional offsets")
 
     @property
     def name(self) -> str:
@@ -236,6 +242,7 @@ class LocationState:
             "last_adventure_year": self.last_adventure_year,
             "last_adventure_outcome": self.last_adventure_outcome,
             "adventure_count": self.adventure_count,
+            **({"state_remainders": dict(self.state_remainders)} if self.state_remainders else {}),
         }
 
     @classmethod
@@ -314,6 +321,7 @@ class LocationState:
             last_adventure_year=int(data.get("last_adventure_year", 0)),
             last_adventure_outcome=str(data.get("last_adventure_outcome", "")),
             adventure_count=int(data.get("adventure_count", 0)),
+            state_remainders=deepcopy(data.get("state_remainders", {})),
         )
 
 

@@ -1,0 +1,154 @@
+"""Read-only dictionary, paradigm and interlinear previews shared with gameplay."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+from typing import Iterable
+
+from ..language.chronology import GENERATOR_VERSION
+from ..language.grammar import LanguageGrammar
+from ..language.khazic import pass_grammar
+from ..language.state import LanguageEvolutionRecord
+from .setting_bundle import DEFAULT_AETHORIA_BUNDLE_PATH, load_setting_bundle
+
+COMMANDS = ("preview-lexicon", "preview-paradigm", "preview-utterance", "export-language")
+
+
+def add_arguments(parser: argparse.ArgumentParser, command: str) -> None:
+    parser.add_argument("bundle", nargs="?", default=str(DEFAULT_AETHORIA_BUNDLE_PATH))
+    parser.add_argument("--language", default="")
+    parser.add_argument("--locale", choices=("ja", "en"), default="ja")
+    parser.add_argument("--year", type=int)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--history", type=Path)
+    source.add_argument("--grey-pass", action="store_true")
+    parser.add_argument("--base-year", type=int, default=1000)
+    parser.add_argument("--roots", "--root", default="")
+    parser.add_argument("--frame", default="gate_closed")
+    parser.add_argument("--person", default="")
+    parser.add_argument("--format", choices=("text", "json", "tsv"),
+                        default="json" if command == "export-language" else "text")
+    parser.add_argument("--json", action="store_const", const="json", dest="format")
+    parser.set_defaults(func=preview)
+
+
+def _load(args: argparse.Namespace) -> LanguageGrammar:
+    world = load_setting_bundle(args.bundle).world_definition
+    if args.grey_pass:
+        return pass_grammar(world, base_year=args.base_year)
+    history: list[LanguageEvolutionRecord] = []
+    if args.history:
+        rows = json.loads(args.history.read_text(encoding="utf-8"))
+        if not isinstance(rows, list) or not all(isinstance(item, dict) for item in rows):
+            raise ValueError("--history requires an array of change records")
+        history = [LanguageEvolutionRecord.from_dict(row) for row in rows]
+    return LanguageGrammar(world, history)
+
+
+def _forms(grammar: LanguageGrammar, language: str, root: str, year: int) -> Iterable[dict[str, object]]:
+    if root not in grammar.lexicon.roots:
+        raise ValueError(f"Unknown semantic root: {root}")
+    pos = grammar.lexicon.roots[root].part_of_speech
+    markers = [m.morpheme_key for m in grammar.morphology(language, year=year).morphemes if m.applies_to == pos]
+    sets = [(), *((marker,) for marker in markers)]
+    if "PL" in markers and "ACC" in markers:
+        sets.append(("PL", "ACC"))
+    for combination in sets:
+        word = grammar.inflect(language, root, combination, year=year)
+        yield {
+            "language": language, "root": root, "markers": "+".join(combination) or "Ø",
+            "surface": word.surface, "segments": " ".join("-".join(t.segments) for t in word.tokens),
+            "glosses": " ".join("-".join(t.glosses) for t in word.tokens),
+            "glosses_ja": " ".join("-".join(t.glosses_ja) for t in word.tokens),
+        }
+
+
+def _dictionary(grammar: LanguageGrammar, language: str, keys: list[str], year: int) -> Iterable[dict[str, object]]:
+    for key in keys:
+        word = grammar.lexeme(language, key, year=year)
+        root = grammar.lexicon.roots[key]
+        yield {
+            "language": language, "root": key, "part_of_speech": word.part_of_speech,
+            "surface": word.surface, "ja": root.gloss_ja or root.gloss_en, "en": root.gloss_en,
+            "underlying": word.underlying, "origin": word.origin_kind, "etymon": word.etymon,
+            "stage_forms": word.stage_forms, "source_stage_id": word.source_stage_id, "stage_id": word.stage_id,
+        }
+
+
+def _rows(grammar: LanguageGrammar, args: argparse.Namespace, language: str, year: int) -> Iterable[dict[str, object]]:
+    roots = [k.strip() for k in args.roots.split(",") if k.strip()]
+    if args.command == "preview-paradigm":
+        for key in roots or ["gate"]:
+            yield from _forms(grammar, language, key, year)
+    elif args.command == "preview-utterance":
+        bindings = {"person": args.person} if args.person else {}
+        text = grammar.utterance(language, args.frame, year=year, bindings=bindings)
+        yield {**text.to_dict(), "ja": text.lines("ja"), "en": text.lines("en"),
+               "clause_order": grammar.syntax(language, year=year).clause_order}
+    else:
+        yield from _dictionary(grammar, language, roots or sorted(grammar.lexicon.roots), year)
+
+
+def _export(grammar: LanguageGrammar, args: argparse.Namespace, language: str, year: int) -> dict[str, object]:
+    examples = []
+    for frame in grammar.frames.values():
+        if any(value.startswith("$") for value in frame.roles.values()):
+            continue
+        text = grammar.utterance(language, frame, year=year)
+        examples.append({**text.to_dict(), "ja": text.lines("ja"), "en": text.lines("en")})
+    return {
+        "language": language, "year": year, "syntax": asdict(grammar.syntax(language, year=year)),
+        "inventory": asdict(grammar.lexicon.inventory(language)),
+        "morphology": grammar.morphology(language, year=year).to_dict(),
+        "dictionary": list(_rows(grammar, args, language, year)), "examples": examples,
+    }
+
+
+def _plain(row: dict[str, object], args: argparse.Namespace) -> None:
+    locale = args.locale
+    if args.command == "preview-utterance":
+        print(f"{row['language_key']} | {row['year']} | {row['clause_order']} | {row['stage_id']}")
+        lines = row[locale]
+        if isinstance(lines, tuple):
+            print("\n".join(lines))
+    elif args.command == "preview-paradigm":
+        glosses = row["glosses_ja" if locale == "ja" else "glosses"]
+        print(f"{row['language']} | {row['root']} {row['markers']} | {row['surface']} | {row['segments']} | {glosses}")
+    else:
+        forms = row["stage_forms"]
+        trail = " > ".join(f"{key}:{form}" for key, form in forms) if isinstance(forms, tuple) else ""
+        print(f"{row['language']} | {row['root']} ({row['part_of_speech']}) | {row['surface']} "
+              f"| {row[locale]} | {row['origin']} | {trail}")
+
+
+def preview(args: argparse.Namespace) -> int:
+    grammar = _load(args)
+    selected = [args.language] if args.language else sorted(grammar.lexicon.languages)
+    if not selected or any(key not in grammar.lexicon.languages for key in selected):
+        raise ValueError(f"Unknown or absent language: {args.language}")
+    year = args.year if args.year is not None else max(
+        (r.year for r in grammar.history.history), default=args.base_year,
+    )
+    if args.command == "export-language" and args.format == "json":
+        entries = [_export(grammar, args, key, year) for key in selected]
+        print(json.dumps({"generator_version": GENERATOR_VERSION, "languages": entries},
+                         ensure_ascii=False, sort_keys=True, indent=2))
+        return 0
+    rows = [row for key in selected for row in _rows(grammar, args, key, year)]
+    if args.format == "json":
+        print(json.dumps(rows, ensure_ascii=False, sort_keys=True, indent=2))
+    elif args.format == "tsv" and rows:
+        writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
+        writer.writerow(rows[0])
+        for row in rows:
+            writer.writerow(value if isinstance(value, (int, str)) else json.dumps(value, ensure_ascii=False)
+                            for value in row.values())
+    else:
+        for row in rows:
+            _plain(row, args)
+    return 0

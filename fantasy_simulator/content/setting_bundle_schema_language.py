@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Mapping
 
+from ..language.grammar_schema import MorphologyProfile, SyntaxProfile
 from ..language.schema import (
     SoundChangeRuleDefinition,
     sound_change_rules_from_payload,
@@ -46,9 +47,13 @@ class LanguageDefinition:
     inspiration_tags: List[str] = field(default_factory=list)
     lexicon_size: int = 24
     evolution_interval_years: int = 0
+    morphology: MorphologyProfile | None = None
+    syntax: SyntaxProfile | None = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            **({"morphology": self.morphology.to_dict()} if self.morphology is not None else {}),
+            **({"syntax": asdict(self.syntax)} if self.syntax is not None else {}),
             "language_key": self.language_key,
             "display_name": self.display_name,
             "parent_key": self.parent_key,
@@ -89,6 +94,8 @@ class LanguageDefinition:
         if not isinstance(raw_sound_shifts, Mapping):
             raise ValueError("sound_shifts must be an object")
         return cls(
+            morphology=MorphologyProfile.from_dict(data["morphology"]) if "morphology" in data else None,
+            syntax=SyntaxProfile.from_dict(data["syntax"]) if "syntax" in data else None,
             language_key=data["language_key"],
             display_name=data.get("display_name", data["language_key"]),
             parent_key=data.get("parent_key", ""),
@@ -246,10 +253,12 @@ class SemanticRootDefinition:
     gloss_ja: str = ""
     semantic_tags: List[str] = field(default_factory=list)
     allowed_roles: List[str] = field(default_factory=list)
+    part_of_speech: str = "noun"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "root_key": self.root_key,
+            **({"part_of_speech": self.part_of_speech} if self.part_of_speech != "noun" else {}),
             "meaning_key": self.meaning_key,
             "gloss_en": self.gloss_en,
             "gloss_ja": self.gloss_ja,
@@ -264,6 +273,7 @@ class SemanticRootDefinition:
             meaning_key=data.get("meaning_key", data["root_key"]),
             gloss_en=data.get("gloss_en", data["root_key"]),
             gloss_ja=data.get("gloss_ja", ""),
+            part_of_speech=data.get("part_of_speech", "noun"),
             semantic_tags=string_list_payload(data.get("semantic_tags", []), field_name="semantic_tags"),
             allowed_roles=string_list_payload(data.get("allowed_roles", []), field_name="allowed_roles"),
         )

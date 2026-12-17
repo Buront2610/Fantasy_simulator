@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import MutableMapping as MutableMappingABC
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from random import Random
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from .models import WorldEventRecord
+from .models import WorldEventRecord, generate_record_id
 from .history import (
     latest_absolute_day_before_or_on as latest_event_absolute_day_before_or_on,
     record_world_event,
@@ -32,21 +33,41 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class WorldChangeRecording:
+    """Simulator-owned clock and separate, durable ID stream for a natural change."""
+
+    id_rng: Random
+    absolute_day: int
+    calendar_key: str
+
+    def prepare(self, record: WorldEventRecord) -> WorldEventRecord:
+        # Stamp before writing the index, arcs, language, memories or rumors.
+        return replace(
+            record, record_id=generate_record_id(self.id_rng),
+            absolute_day=self.absolute_day, calendar_key=self.calendar_key,
+        )
+
+
+@dataclass(frozen=True)
 class WorldEventRecorderSnapshot:
     """Snapshot of mutable event-history state used by transactional application services."""
 
     event_records: List[WorldEventRecord]
     recent_event_ids: Tuple[Tuple[Any, List[str]], ...]
     event_index_state: Dict[str, Any] | None
+    id_rng_state: tuple[Any, ...] | None = None
 
 
 class WorldEventRecorderPort:
     """Explicit event recorder port for atomic world-change reducers."""
 
-    def __init__(self, owner: Any) -> None:
+    def __init__(self, owner: Any, recording: WorldChangeRecording | None = None) -> None:
         self._owner = owner
+        self._recording = recording
 
     def record(self, record: WorldEventRecord) -> WorldEventRecord:
+        if self._recording is not None:
+            record = self._recording.prepare(record)
         return self._owner.record_event(record)
 
     def snapshot(self, *, include_index: bool = True) -> WorldEventRecorderSnapshot:
@@ -90,9 +111,12 @@ class WorldEventRecorderPort:
                 for location in locations_by_identity.values()
             ),
             event_index_state=event_index_state,
+            id_rng_state=self._recording.id_rng.getstate() if self._recording is not None else None,
         )
 
     def restore(self, snapshot: WorldEventRecorderSnapshot) -> None:
+        if self._recording is not None and snapshot.id_rng_state is not None:
+            self._recording.id_rng.setstate(snapshot.id_rng_state)
         self._owner.event_records[:] = snapshot.event_records
 
         for location, recent_event_ids in snapshot.recent_event_ids:
@@ -150,6 +174,11 @@ class WorldEventMixin:
         Returns the canonical stored record (may be a normalized copy).
         """
         record = event_record_with_semantic_render_params(WorldEventRecord.from_dict(record.to_dict()))
+        protected = None
+        if len(self.event_records) >= self.MAX_EVENT_RECORDS:
+            from ..world_history.retention import protected_event_ids
+            protected = protected_event_ids(self)
+            protected.update(record.cause_event_ids)
         stored_record = record_world_event(
             record=record,
             event_records=self.event_records,
@@ -157,14 +186,17 @@ class WorldEventMixin:
             location_index=self._location_id_index,
             grid=self.grid,
             max_event_records=self.MAX_EVENT_RECORDS,
+            protected_record_ids=protected,
             get_character_by_id=self.get_character_by_id,
             watched_actor_tag_prefix=self.WATCHED_ACTOR_TAG_PREFIX,
         )
         return stored_record
 
-    def world_change_event_recorder(self) -> WorldEventRecorderPort:
+    def world_change_event_recorder(
+        self, recording: WorldChangeRecording | None = None,
+    ) -> WorldEventRecorderPort:
         """Return an explicit transactional recorder port for world-change reducers."""
-        return WorldEventRecorderPort(self)
+        return WorldEventRecorderPort(self, recording)
 
     def apply_event_impact(self, kind: str, location_id: Optional[str]) -> List[Dict[str, Any]]:
         """Update location state quantities based on an event kind (design §5.5).

@@ -12,6 +12,9 @@ from fantasy_simulator.world import World
 
 from tests.support.balance_expectations import (
     MIN_ALIVE_AFTER_HEALTH_RUN,
+    MAX_LOCATION_MEAN_ABS_DRIFT,
+    MIN_DANGER_SPAN,
+    MIN_ROAD_CONDITION_MEAN,
     MIN_TOTAL_IMMIGRATIONS,
     MIN_TOTAL_COMBAT_EVENTS,
     MIN_TOTAL_COMBAT_ROUNDS,
@@ -110,6 +113,7 @@ def test_world_health_stats_keep_world_alive_and_social(tmp_path) -> None:
         )
         sim.advance_years(WORLD_HEALTH_YEARS)
         metrics = collect_world_health_metrics(sim.world)
+        _assert_location_bands(metrics)
         metrics_by_seed[str(seed)] = metrics
         total_adventure_risk_outcomes += sum(
             metrics["adventure_outcomes"].get(outcome, 0)
@@ -208,3 +212,19 @@ def test_playtest_war_arc_records_combat_and_causal_chain() -> None:
     assert metrics["combat_round_count"] >= 1
     assert metrics["causal_event_count"] >= 2
     assert metrics["dangling_cause_event_ids"] == []
+
+
+def _assert_location_bands(metrics: dict) -> None:
+    for key in ("danger", "traffic", "road_condition"):
+        assert metrics[f"{key}_mean_abs_drift"] <= MAX_LOCATION_MEAN_ABS_DRIFT, key
+    assert metrics["danger_span"] >= MIN_DANGER_SPAN
+    assert metrics["road_condition_mean"] >= MIN_ROAD_CONDITION_MEAN
+
+
+@pytest.mark.simulation_stats
+def test_world_health_retains_regional_contrast_without_people_or_events() -> None:
+    sim = Simulator(World(), events_per_year=0, adventure_steps_per_year=0, world_changes_per_year=0,
+                    population_maintenance_enabled=False, seed=7)
+    sim.advance_years(WORLD_HEALTH_YEARS)
+    assert not sim.world.characters
+    _assert_location_bands(collect_world_health_metrics(sim.world))

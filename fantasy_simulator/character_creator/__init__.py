@@ -53,6 +53,7 @@ class CharacterCreator(
             race_entries=race_entries,
             job_entries=job_entries,
             naming_rules_for_identity=self.naming_rules_for_identity,
+            definition=self._effective_bundle().world_definition,
             extra_skill_pool=ALL_SKILLS,
             name=name,
             rng=rng,
@@ -76,6 +77,7 @@ class CharacterCreator(
         return create_template_character(
             template_name=template_name,
             naming_rules_for_identity=self.naming_rules_for_identity,
+            definition=self._effective_bundle().world_definition,
             name=name,
             rng=rng,
             tribe=tribe,

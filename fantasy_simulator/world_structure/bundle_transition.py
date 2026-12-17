@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Tuple
 
+from ..character_model.life_stages import compile_life_stages
 from ..content.setting_bundle import SettingBundle, validate_setting_bundle
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
@@ -34,6 +35,7 @@ def set_setting_bundle_metadata(
         race.name: race.lifespan_years
         for race in world._setting_bundle.world_definition.races
     }
+    world._life_stages = compile_life_stages(world._setting_bundle.world_definition)
     world._language_engine = None
     world._language_runtime_states = prune_runtime_states(
         world._setting_bundle.world_definition,
@@ -90,6 +92,10 @@ def apply_setting_bundle(
     previous_bundle = getattr(world, "_setting_bundle", None)
     previous_language_signature = language_signature(world._setting_bundle.world_definition)
     previous_locations = list(getattr(world, "grid", {}).values())
+    previous_site_names = {
+        seed.location_id: (seed.language_key, seed.native_name, tuple(seed.toponym_roots))
+        for seed in world._setting_bundle.world_definition.site_seeds
+    }
     previous_generated_endonyms = {
         location.id: world.location_endonym(location.id) or ""
         for location in previous_locations
@@ -116,7 +122,15 @@ def apply_setting_bundle(
             world._normalize_references_after_bundle_change()
         else:
             world._refresh_locations_from_site_seeds()
-        if previous_language_signature != next_language_signature:
-            world._refresh_generated_endonyms(
-                stale_endonyms_by_location_id=previous_generated_endonyms,
-            )
+        if previous_language_signature == next_language_signature:
+            # A site can switch language without changing the language tree.
+            previous_generated_endonyms = {
+                seed.location_id: previous_generated_endonyms[seed.location_id]
+                for seed in bundle.world_definition.site_seeds
+                if seed.location_id in previous_generated_endonyms
+                and previous_site_names.get(seed.location_id) != (
+                    seed.language_key, seed.native_name, tuple(seed.toponym_roots),
+                )
+            }
+        if previous_generated_endonyms:
+            world._refresh_generated_endonyms(stale_endonyms_by_location_id=previous_generated_endonyms)

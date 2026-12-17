@@ -25,6 +25,7 @@ from .world_structure.api import WorldStructureMixin
 from .world_topology.api import WorldTopologyMixin
 from .world_structure.bundle_transition import (
     apply_setting_bundle as apply_world_setting_bundle,
+    compile_life_stages,
     set_setting_bundle_metadata,
     topology_signature,
 )
@@ -107,10 +108,9 @@ class World(
         self._location_reference_resolver = LocationReferenceResolver.from_site_seeds(
             self._setting_bundle.world_definition.site_seeds
         )
-        self._race_lifespan_by_name: Dict[str, int] = {
-            race.name: race.lifespan_years
-            for race in self._setting_bundle.world_definition.races
-        }
+        races = self._setting_bundle.world_definition.races
+        self._race_lifespan_by_name = {race.name: race.lifespan_years for race in races}
+        self._life_stages = compile_life_stages(self._setting_bundle.world_definition)
         self._fallback_location_id_resolver = fallback_location_id
         self._location_state_defaults_resolver = get_location_state_defaults
         self._language_engine: LanguageEngine | None = None
