@@ -142,6 +142,31 @@ def _choose_location_by_local_cue(world: World, info: Any, ctx: UIContext) -> An
     return _choose_location(locations, ctx)
 
 
+def _choose_connected_location(world: World, info: Any, center: Any, ctx: UIContext) -> Any | None:
+    """Inspect an actual route endpoint, without attempting to travel."""
+    cells = {cell.location_id: cell for cell in info.cells.values()}
+    links = []
+    for route in info.routes:
+        a, b = route.from_site_id, route.to_site_id
+        other = b if a == center.id else a if b == center.id else None
+        if other is not None and other in cells and other != center.id:
+            links.append((cells[other].canonical_name, other, route))
+    links.sort(key=lambda link: (link[0], link[1], link[2].route_id))
+
+    ctx.out.print_heading(tr("map_route_browser_title"))
+    ctx.out.print_dim(tr("map_route_browser_hint"))
+    if not links:
+        ctx.out.print_line(tr("map_route_browser_empty"))
+        ctx.inp.pause()
+        return None
+    for number, (name, _, route) in enumerate(links, 1):
+        status = tr("map_atlas_blocked" if route.blocked else "map_route_browser_open")
+        ctx.out.print_line(f"  {number}. {name}")
+        ctx.out.print_line(f"     {status} / {tr_term(route.route_type)}")
+    choice = _get_numeric_choice(tr("map_route_browser_pick"), len(links), ctx=ctx, retry=True)
+    return world.get_location_by_id(links[choice][1]) if choice is not None else None
+
+
 def _region_drill_loop(
     world: World,
     info: Any,
@@ -168,12 +193,18 @@ def _region_drill_loop(
             [
                 ("detail", tr("map_nav_detail")),
                 ("recenter", tr("map_nav_recenter")),
+                ("routes", tr("map_nav_routes")),
                 ("back", tr("back_to_main")),
             ],
         )
 
         if sub == "detail":
             loc = _choose_location(visible_locs, ctx)
+            if loc is not None:
+                _show_detail_for_location(world, info, loc, ctx=ctx)
+
+        elif sub == "routes":
+            loc = _choose_connected_location(world, info, center_loc, ctx)
             if loc is not None:
                 _show_detail_for_location(world, info, loc, ctx=ctx)
 
@@ -240,7 +271,8 @@ def _print_map_legend(ctx: UIContext) -> None:
     out.print_error(f"    !  {tr('map_legend_danger_high')}")
     out.print_warning(f"    $  {tr('map_legend_traffic_high')}")
     out.print_highlighted(f"    ?  {tr('map_legend_rumor_high')}")
-    out.print_dim(f"    m  {tr('map_legend_memorial')} / a  {tr('map_legend_alias')} / c  {tr('map_legend_control')}")
+    for glyph, key in (("m", "memorial"), ("a", "alias"), ("c", "control")):
+        out.print_dim(f"    {glyph}  {tr('map_legend_' + key)}")
     out.print_dim(f"  {tr('map_nav_keys_hint')}")
     out.print_line()
 
@@ -257,8 +289,17 @@ def _choose_from_all_locations(world: World, ctx: UIContext) -> Any | None:
     return _choose_location(locations, ctx)
 
 
+def _jump_to_atlas_site(world: World, info: Any, sites: list[tuple[str, str]], ctx: UIContext) -> None:
+    idx = _get_numeric_choice(f"  {tr('enter_location_number')}", len(sites), ctx=ctx)
+    if idx is not None:
+        loc = world.get_location_by_id(sites[idx][0])
+        if loc is not None:
+            _region_drill_loop(world, info, loc, ctx=ctx)
+
+
 def _show_world_map(sim: Any, ctx: UIContext | None = None) -> None:
     """Three-layer map navigation: overview -> region -> detail."""
+    from .atlas_renderer import atlas_sites
     from .map_renderer import build_map_info
 
     ctx = _default_ctx(ctx)
@@ -275,7 +316,9 @@ def _show_world_map(sim: Any, ctx: UIContext | None = None) -> None:
 
         panel_title = f"{tr('world_map')} ({tr('atlas_mode_' + render_mode)})"
         out.print_panel(panel_title, atlas_text)
-        labeled = _print_atlas_site_list(info, ctx)
+        # Minimal already displays the full numbered list. Do not present a
+        # second list based on which names happen to fit the wide projection.
+        labeled = atlas_sites(info) if render_mode == "minimal" else _print_atlas_site_list(info, ctx)
         _print_map_legend(ctx)
 
         action = ctx.choose_key(
@@ -292,14 +335,7 @@ def _show_world_map(sim: Any, ctx: UIContext | None = None) -> None:
         )
 
         if action == "select":
-            idx = _get_numeric_choice(
-                f"  {tr('enter_location_number')}", len(labeled), ctx=ctx,
-            )
-            if idx is not None:
-                loc_id, _ = labeled[idx]
-                loc = world.get_location_by_id(loc_id)
-                if loc is not None:
-                    _region_drill_loop(world, info, loc, ctx=ctx)
+            _jump_to_atlas_site(world, info, labeled, ctx)
 
         elif action == "cue":
             loc = _choose_location_by_local_cue(world, info, ctx)

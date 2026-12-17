@@ -28,7 +28,7 @@ from .atlas_canvas import (
 )
 
 if TYPE_CHECKING:
-    from .map_renderer import MapRenderInfo
+    from .map_renderer import MapCellInfo, MapRenderInfo
 
 
 __all__ = [
@@ -43,6 +43,7 @@ __all__ = [
     "_overlay_suffix",
     "_terrain_char",
     "atlas_labeled_sites",
+    "atlas_sites",
     "render_atlas_compact",
     "render_atlas_minimal",
     "render_atlas_overview",
@@ -166,10 +167,7 @@ def render_atlas_minimal(info: "MapRenderInfo") -> str:
     )
     lines: List[str] = [header, ""]
 
-    cells_sorted = sorted(
-        info.cells.values(),
-        key=lambda c: (-c.site_importance, c.canonical_name, c.location_id),
-    )
+    cells_sorted = _atlas_cells(info)
 
     for idx, cell in enumerate(cells_sorted, 1):
         overlay = _overlay_suffix(cell)
@@ -216,12 +214,18 @@ def atlas_labeled_sites(info: "MapRenderInfo") -> List[Tuple[str, str]]:
 
     canvas, site_atlas = _build_atlas_base_canvas(info, _ATLAS_W, _ATLAS_H)
     labeled_ids = _place_labels(canvas, info, site_atlas, _ATLAS_W, _ATLAS_H)
-    cells_sorted = sorted(
-        info.cells.values(),
-        key=lambda c: (-c.site_importance, c.canonical_name, c.location_id),
-    )
+    cells_sorted = _atlas_cells(info)
     return [
         (cell.location_id, cell.canonical_name)
         for cell in cells_sorted
         if cell.location_id in labeled_ids
     ]
+
+
+def _atlas_cells(info: "MapRenderInfo") -> list["MapCellInfo"]:
+    return sorted(info.cells.values(), key=lambda c: (-c.site_importance, c.canonical_name, c.location_id))
+
+
+def atlas_sites(info: "MapRenderInfo") -> list[tuple[str, str]]:
+    """All sites, in the same order as the numbered minimal overview."""
+    return [(cell.location_id, cell.canonical_name) for cell in _atlas_cells(info)]
