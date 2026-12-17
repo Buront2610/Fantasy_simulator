@@ -5,6 +5,7 @@ i18n/en.py - English localization data.
 from typing import Dict
 
 from .grey_pass import GREY_PASS_EN
+from .kinship import KINSHIP_EN
 
 
 TEXT_EN: Dict[str, str] = {
@@ -330,7 +331,7 @@ TEXT_EN: Dict[str, str] = {
         'Married couples: {couples} | children from married couples: {children} | '
         'avg children/couple: {average} | couples with children: {couples_with_children}'
     ),
-    'family_tree_empty': 'No marriages or parent-child links have been recorded yet.',
+    'family_tree_empty': 'No marriages or two-parent families to display.',
     'family_tree_no_children': 'Children: none recorded',
     'family_tree_child_prefix': 'Child',
     'family_tree_married_years': 'married in {years}',
@@ -1585,3 +1586,4 @@ TERMS_EN: Dict[str, str] = {
 }
 
 TEXT_EN.update(GREY_PASS_EN)
+TEXT_EN.update(KINSHIP_EN)

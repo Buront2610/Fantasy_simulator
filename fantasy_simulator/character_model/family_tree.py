@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from ..i18n import tr, tr_term
 from .founder_background import render_founder_summary
+from .kinship import KinshipIndex, build_kinship_index
+
+if TYPE_CHECKING:
+    from ..world import World
 
 
 @dataclass(frozen=True)
@@ -54,28 +58,28 @@ class FamilyTreeView:
     married_couples_with_children: int
 
 
-def build_family_tree(world: Any) -> FamilyTreeView:
-    """Build a family tree projection without adding persistent schema fields."""
-    characters = list(getattr(world, "characters", []))
+def build_family_tree(world: World, *, kinship: KinshipIndex | None = None) -> FamilyTreeView:
+    """Build the marriage summary from the same parentage evidence as individual lookup."""
+    if kinship is None:
+        kinship = build_kinship_index(world)
+    characters = world.characters
     members = {_char_id(character): _member_view(character) for character in characters}
     characters_by_id = {_char_id(character): character for character in characters}
     marriage_years: dict[tuple[str, str], list[int]] = {}
     active_marriages: set[tuple[str, str]] = set()
     children_by_couple: dict[tuple[str, str], set[str]] = {}
 
-    for record in getattr(world, "event_records", []):
+    for record in world.event_records:
         if getattr(record, "kind", "") == "marriage":
             partner_ids = _record_actor_ids(record)
             if len(partner_ids) >= 2:
                 marriage_years.setdefault(_couple_key(partner_ids[0], partner_ids[1]), []).append(
                     int(getattr(record, "year", 0) or 0)
                 )
-        elif getattr(record, "kind", "") == "birth":
-            child_id, parent_ids = _birth_record_family_ids(record)
-            if child_id and len(parent_ids) >= 2:
-                children_by_couple.setdefault(_couple_key(parent_ids[0], parent_ids[1]), set()).add(child_id)
 
-    _add_relation_tag_children(characters, children_by_couple)
+    for child_id, parent_ids in kinship.parents.items():
+        if len(parent_ids) == 2:
+            children_by_couple.setdefault(_couple_key(*parent_ids), set()).add(child_id)
     for character in characters:
         spouse_id = getattr(character, "spouse_id", None)
         if isinstance(spouse_id, str) and spouse_id:
@@ -87,13 +91,14 @@ def build_family_tree(world: Any) -> FamilyTreeView:
             min(marriage_years.get(key, [999999])),
             _member_name(members.get(key[0]), key[0]),
             _member_name(members.get(key[1]), key[1]),
+            key,
         ),
     )
     couples = tuple(
         _couple_view(key, members, characters_by_id, marriage_years, children_by_couple, active_marriages)
         for key in all_couple_keys
     )
-    founders = _founder_views(characters, members)
+    founders = _founder_views(characters, members, kinship)
     married_couples = [couple for couple in couples if couple.has_marriage]
     total_children = sum(couple.child_count for couple in married_couples)
     average = total_children / len(married_couples) if married_couples else 0.0
@@ -129,8 +134,8 @@ def _couple_view(
     )
 
 
-def render_family_tree_lines(world: Any) -> list[str]:
-    view = build_family_tree(world)
+def render_family_tree_lines(world: World, *, kinship: KinshipIndex | None = None) -> list[str]:
+    view = build_family_tree(world, kinship=kinship)
     lines = [
         tr("family_tree_header"),
         tr(
@@ -159,8 +164,8 @@ def render_family_tree_lines(world: Any) -> list[str]:
         if not couple.children:
             lines.append(f"    {tr('family_tree_no_children')}")
             continue
-        for child in couple.children:
-            lines.append(f"    {tr('family_tree_child_prefix')}: {_member_label(child)}")
+        for child_id, child in zip(couple.child_ids, couple.children):
+            lines.append(f"    {tr('family_tree_child_prefix')}: {_member_label(child, child_id)}")
     return lines
 
 
@@ -196,38 +201,10 @@ def _record_actor_ids(record: Any) -> list[str]:
     return list(dict.fromkeys(actor_ids))
 
 
-def _birth_record_family_ids(record: Any) -> tuple[str, list[str]]:
-    render_params = getattr(record, "render_params", {})
-    child_id = ""
-    parent_ids: list[str] = []
-    if isinstance(render_params, dict):
-        raw_child_id = render_params.get("child_id")
-        if isinstance(raw_child_id, str):
-            child_id = raw_child_id
-        raw_parent_ids = render_params.get("parent_ids", [])
-        if isinstance(raw_parent_ids, list):
-            parent_ids = [parent_id for parent_id in raw_parent_ids if isinstance(parent_id, str) and parent_id]
-    actor_ids = _record_actor_ids(record)
-    if not child_id and actor_ids:
-        child_id = actor_ids[0]
-    if len(parent_ids) < 2 and len(actor_ids) >= 3:
-        parent_ids = actor_ids[1:3]
-    return child_id, list(dict.fromkeys(parent_ids))
-
-
-def _add_relation_tag_children(characters: Iterable[Any], children_by_couple: dict[tuple[str, str], set[str]]) -> None:
-    for child in characters:
-        parent_ids = [
-            target_id for target_id, tags in getattr(child, "relation_tags", {}).items()
-            if isinstance(target_id, str) and "parent" in tags
-        ]
-        if len(parent_ids) >= 2:
-            children_by_couple.setdefault(_couple_key(parent_ids[0], parent_ids[1]), set()).add(_char_id(child))
-
-
 def _founder_views(
     characters: Iterable[Any],
     members: dict[str, FamilyMemberView],
+    kinship: KinshipIndex,
 ) -> tuple[FamilyFounderView, ...]:
     founders: list[FamilyFounderView] = []
     for character in characters:
@@ -235,7 +212,7 @@ def _founder_views(
         member = members.get(_char_id(character))
         if not isinstance(background, dict) or member is None:
             continue
-        if _has_parent_tag(character):
+        if member.char_id in kinship.parents or _has_parent_tag(character):
             continue
         founders.append(FamilyFounderView(member=member, summary=render_founder_summary(background)))
     return tuple(sorted(founders, key=lambda founder: founder.member.name))
@@ -252,9 +229,9 @@ def _member_name(member: FamilyMemberView | None, fallback_id: str) -> str:
     return member.name if member is not None else fallback_id
 
 
-def _child_sort_key(members: dict[str, FamilyMemberView], child_id: str) -> tuple[int, str]:
+def _child_sort_key(members: dict[str, FamilyMemberView], child_id: str) -> tuple[int, str, str]:
     member = members.get(child_id)
-    return (member.age if member is not None else 9999, _member_name(member, child_id))
+    return (member.age if member is not None else 9999, _member_name(member, child_id), child_id)
 
 
 def _render_couple_line(couple: FamilyCoupleView) -> str:
@@ -267,17 +244,17 @@ def _render_couple_line(couple: FamilyCoupleView) -> str:
         status = tr("family_tree_family_pair")
     return tr(
         "family_tree_couple_line",
-        partner1=_member_label(couple.partners[0]),
-        partner2=_member_label(couple.partners[1]),
+        partner1=_member_label(couple.partners[0], couple.partner_ids[0]),
+        partner2=_member_label(couple.partners[1], couple.partner_ids[1]),
         status=status,
         count=couple.child_count,
         relationship=_relationship_label(couple.relationship_score),
     )
 
 
-def _member_label(member: FamilyMemberView | None) -> str:
+def _member_label(member: FamilyMemberView | None, fallback_id: str = "") -> str:
     if member is None:
-        return tr("family_tree_unknown_member")
+        return tr("kinship.missing_person", id=fallback_id)
     status = tr("status_alive") if member.alive else tr("status_dead")
     return tr(
         "family_tree_member_label",

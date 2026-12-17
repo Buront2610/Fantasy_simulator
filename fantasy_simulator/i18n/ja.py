@@ -5,6 +5,7 @@ i18n/ja.py - Japanese localization data.
 from typing import Dict
 
 from .grey_pass import GREY_PASS_JA
+from .kinship import KINSHIP_JA
 
 
 TEXT_JA: Dict[str, str] = {
@@ -313,7 +314,7 @@ TEXT_JA: Dict[str, str] = {
         '結婚組数: {couples} | 結婚夫婦の子供数: {children} | '
         '平均子供数/夫婦: {average} | 子あり夫婦: {couples_with_children}'
     ),
-    'family_tree_empty': '結婚または親子関係はまだ記録されていません。',
+    'family_tree_empty': '婚姻・両親が分かる家族の一覧は空です。',
     'family_tree_no_children': '子供: 記録なし',
     'family_tree_child_prefix': '子',
     'family_tree_married_years': '{years}年に結婚',
@@ -1618,3 +1619,4 @@ TERMS_JA: Dict[str, str] = {
 }
 
 TEXT_JA.update(GREY_PASS_JA)
+TEXT_JA.update(KINSHIP_JA)

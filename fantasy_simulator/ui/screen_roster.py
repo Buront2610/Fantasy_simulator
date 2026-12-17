@@ -18,6 +18,7 @@ from ..i18n import tr, tr_term
 from ..world import World
 from ..assets.models import AssetRef
 from .asset_presenter import asset_lines
+from .kinship_presenter import profile_family_lines
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext, _default_ctx
 from .ui_helpers import fit_display_width
@@ -101,7 +102,7 @@ def _show_character_profile(world: World, character: Any, ctx: UIContext) -> Non
     if holdings:
         _print_profile_section(ctx, tr("assets.header"), holdings)
     _print_profile_section(ctx, tr("roster_profile_background"), _background_lines(character))
-    _print_profile_section(ctx, tr("roster_profile_family"), _family_lines(world, character))
+    _print_profile_section(ctx, tr("roster_profile_family"), profile_family_lines(world, character))
     _print_profile_section(ctx, tr("roster_profile_relationships"), _relationship_lines(world, character))
     _print_profile_section(
         ctx,
@@ -163,21 +164,6 @@ def _background_lines(character: Any) -> list[str]:
     if not isinstance(background, dict):
         return [tr("roster_profile_no_background")]
     return [render_founder_summary(background)]
-
-
-def _family_lines(world: World, character: Any) -> list[str]:
-    lines: list[str] = []
-    spouse_id = getattr(character, "spouse_id", None)
-    spouse = world.get_character_by_id(spouse_id) if isinstance(spouse_id, str) and spouse_id else None
-    if spouse is not None:
-        lines.append(tr("roster_profile_spouse", name=spouse.name))
-    parents = _related_characters(world, character, "parent")
-    children = _related_characters(world, character, "child")
-    if parents:
-        lines.append(tr("roster_profile_parents", names=", ".join(parent.name for parent in parents)))
-    if children:
-        lines.append(tr("roster_profile_children", names=", ".join(child.name for child in children)))
-    return lines or [tr("roster_profile_no_family")]
 
 
 def _relationship_lines(world: World, character: Any) -> list[str]:
@@ -386,17 +372,6 @@ def _event_kind_label(kind: str) -> str:
     key = f"event_type_{kind}"
     label = tr(key)
     return label if label != key else kind
-
-
-def _related_characters(world: World, character: Any, tag: str) -> list[Any]:
-    related = []
-    for target_id, tags in getattr(character, "relation_tags", {}).items():
-        if tag not in tags:
-            continue
-        target = world.get_character_by_id(target_id)
-        if target is not None:
-            related.append(target)
-    return sorted(related, key=lambda item: item.name)
 
 
 def _relation_tag_label(tag: str) -> str:
