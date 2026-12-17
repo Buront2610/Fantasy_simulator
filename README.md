@@ -186,6 +186,25 @@ Piped commands still render each view without a separate return input.
 Install `.[ui]` and set `FANTASY_SIMULATOR_UI_BACKEND=rich` to opt into the
 Rich presentation. The same save and controls work with either renderer.
 
+## Millhaven: The Last Three Pressings
+
+Guide Terum's workshop through three autumns, then give away one festival
+slot twelve years later. The trademark, each apprentice's training, and the
+bilingual cards can survive independently.
+
+```bash
+python -m fantasy_simulator --millhaven --lang ja --save millhaven.json
+python -m fantasy_simulator --millhaven --lang en --load millhaven.json
+```
+
+Use `1`–`4` to choose (a disabled choice keeps its number), or `w` to preview
+delegating the remaining autumns. Delegation stops before the festival.
+`m` shows the two places, `a` the oath, `j` the ledger, and `n`/`u` the two
+apprentices' sources. Readers accept `n`/`p` for pages and Enter to return.
+`s` saves and `q` quits. After the ending, `c` compares alternate autumn
+orders without changing your record. This scenario uses its own save format;
+it does not advance or modify Grey Pass or standard worlds.
+
 ## Project Structure
 
 ```

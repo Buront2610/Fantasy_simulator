@@ -6,6 +6,7 @@ from typing import Dict
 
 from .grey_pass import GREY_PASS_JA
 from .kinship import KINSHIP_JA
+from .millhaven import MILLHAVEN_JA
 
 
 TEXT_JA: Dict[str, str] = {
@@ -1620,3 +1621,4 @@ TERMS_JA: Dict[str, str] = {
 
 TEXT_JA.update(GREY_PASS_JA)
 TEXT_JA.update(KINSHIP_JA)
+TEXT_JA.update(MILLHAVEN_JA)
