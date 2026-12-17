@@ -1,7 +1,7 @@
 """Setting-bundle authoring command line helpers.
 
-This module intentionally stays read-only: it validates and previews bundle
-data without mutating authored JSON files.
+Bundle commands validate and preview authored JSON without modifying it.
+The runtime split command writes to a distinct, explicitly named save.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from typing import Iterable, Sequence
 
 from .grammar_cli import COMMANDS, add_arguments
 from .language_families import language_atlas_lines
+from .language_snapshot_cli import add_inspection_arguments, add_split_arguments
 from .semantic_roots import build_semantic_root_preview, semantic_root_coverage_lines
 from .setting_bundle import build_setting_bundle_authoring_summary, load_setting_bundle
 
@@ -145,6 +146,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     for command in COMMANDS:
         add_arguments(subparsers.add_parser(command), command)
+
+    add_split_arguments(subparsers.add_parser("split-language"))
+    add_inspection_arguments(subparsers.add_parser("inspect-language"))
 
     validate = subparsers.add_parser("validate")
     validate.add_argument("bundle")

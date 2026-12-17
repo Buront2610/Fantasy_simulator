@@ -22,7 +22,7 @@ names, historical sound change, and world-facing endonyms.
 
 `World` owns only the active runtime state and delegates language work through
 `world_language/`. Static bundle data must remain immutable during
-simulation; all historical drift lives in `LanguageRuntimeState`.
+simulation; historical changes live in the language evolution ledger.
 
 ## Static Vs Runtime
 
@@ -64,7 +64,7 @@ matches in its input. For example, with `k → t` then `p → k`, `pa` becomes
 `ka`, never `ta`. Rules never feed themselves or an earlier rule.
 
 - `evolve_surface_form(key, word)` takes an ancestral input. It runs each
-  ancestor's static stages with that ancestor's inventory, then the selected
+  ancestor's founding stages with that ancestor's inventory, then the selected
   language's static and runtime rules. A parent's **later** innovations do
   not retroactively alter existing daughter languages.
 - `evolve_stage(key, word, rules)` runs only the supplied rules, with the
@@ -74,8 +74,8 @@ matches in its input. For example, with `k → t` then `p → k`, `pa` becomes
   boundary. A changed span belongs to its first input morpheme, and a deleted
   morpheme retains an empty slot.
 
-The founding lexicon takes the parent's static forms through only the
-daughter's rules. When the pool is full, space is reserved for the daughter's
+For authored daughters without an explicit split, the founding lexicon takes
+the parent's static forms through only the daughter's rules. When the pool is full, space is reserved for the daughter's
 own distinct seed forms while retaining parent-first order. A shared form
 takes one slot in this legacy naming pool, not two. This is separate from
 identifying words by meaning.
@@ -99,6 +99,49 @@ environment shifts count as isolation. Era changes and official renamings
 can trigger prestige shifts. The selected law is stored as a normal
 `LanguageEvolutionRecord`, so `rule_key`, `rule_description`, `cause_key`, and
 `cause_event_id` remain visible through history replay and `world.language_status()`.
+
+## Registering a daughter language during a campaign
+
+Take a normal simulation save and create a **new** save at the same in-world
+date. This command refuses to overwrite the original or an existing output:
+
+```sh
+python -m fantasy_simulator.content split-language campaign.json river.json --parent quenic --language river_quenic --name "River Quenic" --interval 5
+python -m fantasy_simulator.content inspect-language river.json --language river_quenic --root gate --marker ACC
+```
+
+Load `river.json` into the normal game and continue. To inspect an earlier
+attestation, pass `--year YEAR`; `--cursor N` additionally limits the view to
+the first `N` history records so two events in the same year can be compared.
+A daughter does not exist before its own registration. Use the same input
+with the parent key to compare their forms. The inspection returns JSON, with
+the ancestry, stage ID, current word order, and optional word and gloss.
+`--interval` counts from registration, defaults to the parent's interval,
+and can be set to zero to disable automatic annual drift.
+
+In Python the same operation is
+`fantasy_simulator.world_language.branches.register_daughter_language(world, parent_key=..., language_key=..., display_name=...)`.
+It writes one `kind: "split"` record with the new key, parent key, display
+name and evolution interval. The existing v9 history field preserves its
+position; the authored `SettingBundle` is unchanged. The semantic generator
+replays the parent's attested vocabulary, morphology, syntax, loans and
+sound history up to, but not including, that record. It derives inherited
+inflected forms through the historical rules, not by adding an ending to
+the already changed modern lemma. Legacy naming separately inherits the
+parent's split-time pools and rules. The daughter and its own daughters
+subsequently evolve with their own RNG and runtime states.
+
+- Registration creates a language, not a population, trade route, location,
+  or automatic speaker assignment. No existing place is renamed by it.
+- Save/load reconstructs the roster from history, even if the name/runtime
+  cache is missing. Old v9 saves keep their original behavior. A legacy
+  cache-only save with changes but no dates remains playable, but cannot
+  be newly forked until a history is available; no dates are invented.
+- A metadata-only setting update is allowed. Once runtime daughters exist,
+  replacing their founding language definitions or authored root data is
+  refused rather than silently deleting/rebasing the living branches.
+- A save with runtime registration requires a build that recognizes it.
+  Static/authoring-only split records still use their original format.
 
 ## Feature-Based Phonology
 

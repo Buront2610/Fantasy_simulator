@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Sequence
 
 from ..content.setting_bundle import WorldDefinition
 from ..language.engine import LanguageEngine
+from ..language.forks import registration_keys
 from ..language.utterance import GlossedToken
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
 
@@ -34,9 +35,11 @@ def language_signature(world_definition: WorldDefinition) -> List[Dict[str, Any]
 def prune_runtime_states(
     world_definition: WorldDefinition,
     runtime_states: Dict[str, LanguageRuntimeState],
+    history: Sequence[LanguageEvolutionRecord] = (),
 ) -> Dict[str, LanguageRuntimeState]:
-    """Drop runtime states for language keys no longer present in the bundle."""
+    """Drop cache entries not backed by a bundle or a registered split."""
     valid_language_keys = {language.language_key for language in world_definition.languages}
+    valid_language_keys.update(registration_keys(history))
     return {
         key: state
         for key, state in runtime_states.items()
@@ -47,9 +50,10 @@ def prune_runtime_states(
 def build_language_engine(
     world_definition: WorldDefinition,
     runtime_states: Dict[str, LanguageRuntimeState],
+    history: Sequence[LanguageEvolutionRecord] = (),
 ) -> LanguageEngine:
-    """Create a language engine for the active world definition."""
-    return LanguageEngine(world_definition, runtime_states=runtime_states)
+    """Create a language engine for the active world definition and history."""
+    return LanguageEngine(world_definition, runtime_states=runtime_states, evolution_history=history)
 
 
 def resolve_language_display_name(
@@ -110,7 +114,7 @@ def language_status(
 ) -> List[Dict[str, Any]]:
     """Build UI-facing language status summaries."""
     statuses: List[Dict[str, Any]] = []
-    for language in world_definition.languages:
+    for language in language_engine.language_definitions:
         profile = language_engine.profile(language.language_key)
         runtime_state = language_engine.runtime_state(language.language_key)
         effective_rules = language_engine.effective_sound_change_rules(
@@ -489,11 +493,12 @@ def maybe_evolve_languages_for_year(
     changed = False
     next_history = list(evolution_history)
     next_runtime_states = dict(runtime_states)
-    for language in world_definition.languages:
+    for language in language_engine.language_definitions:
         interval = int(language.evolution_interval_years)
-        if interval <= 0 or year <= language_origin_year:
+        origin = language_engine.evolution_origin_year(language.language_key, language_origin_year)
+        if interval <= 0 or year <= origin:
             continue
-        if (year - language_origin_year) % interval != 0:
+        if (year - origin) % interval != 0:
             continue
         already_applied = any(
             record.year == year and record.language_key == language.language_key

@@ -18,6 +18,7 @@ from .engine_sound import (
     fallback_evolution_targets as _fallback_evolution_targets,
 )
 from .evolution import LanguageEvolutionPlanner
+from .forks import compile_forks, registration_keys
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_VOWELS, LanguageLexiconGenerator
 from .naming import LanguageNameGenerator
 from .resolver import LanguageResolver
@@ -42,17 +43,21 @@ class LanguageEngine(
         world_definition: WorldDefinition,
         *,
         runtime_states: Mapping[str, LanguageRuntimeState] | None = None,
+        evolution_history: Sequence[LanguageEvolutionRecord] = (),
     ) -> None:
         self.world_definition = world_definition
         self._language_index = {
             language.language_key: language
             for language in world_definition.languages
         }
+        self._forks = compile_forks(world_definition.languages, evolution_history)
+        self._language_index.update((key, fork.definition) for key, fork in self._forks.items())
         self._runtime_states = dict(runtime_states or {})
         self._resolver = LanguageResolver(world_definition, self._language_index)
         self._name_generator = LanguageNameGenerator(
             self._language_index,
             runtime_state=self.runtime_state,
+            inherited_surname_suffixes={key: fork.surname_suffixes for key, fork in self._forks.items()},
         )
         self._lexicon_generator = LanguageLexiconGenerator(
             evolve_surface_form=self._evolve_static_form,
@@ -74,7 +79,17 @@ class LanguageEngine(
 
     def grammar_at(self, history: Sequence[LanguageEvolutionRecord]) -> LanguageGrammar:
         """Build a language snapshot from history rather than mutable name caches."""
-        return LanguageGrammar(self.world_definition, history=history, engine=self)
+        # Historical and alternative snapshots must derive their own roster.
+        engine = None if registration_keys(history) else self
+        return LanguageGrammar(self.world_definition, history=history, engine=engine)
+
+    @property
+    def language_definitions(self) -> tuple[LanguageDefinition, ...]:
+        return tuple(self._language_index.values())
+
+    def evolution_origin_year(self, language_key: str, default: int) -> int:
+        fork = self._forks.get(language_key)
+        return default if fork is None else fork.year
 
     def has_languages(self) -> bool:
         return bool(self._language_index)

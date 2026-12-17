@@ -8,6 +8,7 @@ from ..content.setting_bundle import LanguageDefinition
 from .engine_profiles import GeneratedLanguageProfile
 from .engine_sound import StagePipelines
 from .evolution import LanguageEvolutionPlanner, MAX_EVOLUTION_SAMPLES
+from .forks import RuntimeFork, is_registration
 from .naming import shorten_stem
 from .schema import SoundChangeRuleDefinition
 from .state import LanguageEvolutionRecord, LanguageRuntimeState
@@ -17,6 +18,7 @@ class LanguageEngineEvolutionMixin:
     """Expose runtime-state snapshots and language evolution operations."""
 
     _runtime_states: Dict[str, LanguageRuntimeState]
+    _forks: Dict[str, RuntimeFork]
     _language_index: Dict[str, LanguageDefinition]
     _evolution_planner: LanguageEvolutionPlanner
     _profile_cache: Dict[str, GeneratedLanguageProfile]
@@ -54,7 +56,7 @@ class LanguageEngineEvolutionMixin:
         while frontier:
             frontier = {
                 key for key, language in self._language_index.items()
-                if language.parent_key in frontier and key not in affected
+                if language.parent_key in frontier and key not in affected and key not in self._forks
             }
             affected.update(frontier)
         for key in affected:
@@ -77,8 +79,15 @@ class LanguageEngineEvolutionMixin:
         cause_key: str = "",
     ) -> LanguageEvolutionRecord | None:
         language = self._language_index.get(language_key)
-        if language is None:
+        fork = self._forks.get(language_key)
+        if language is None or (fork is not None and year < fork.year):
             return None
+        if fork is not None:
+            # Other languages' later records cannot change this branch's RNG.
+            evolution_history = [record for record in evolution_history if record.language_key == language_key]
+        elif self._forks:
+            # Registering or evolving a daughter cannot change the old languages' RNG either.
+            evolution_history = [record for record in evolution_history if record.language_key not in self._forks]
         sample = self._build_lexicon(language, limit=MAX_EVOLUTION_SAMPLES)
         runtime_state = self.runtime_state(language_key)
         return self._evolution_planner.derive_evolution_record(
@@ -91,18 +100,9 @@ class LanguageEngineEvolutionMixin:
         )
 
     def apply_evolution_record(self, record: LanguageEvolutionRecord) -> bool:
-        state = self.runtime_state(record.language_key)
-        changed = False
-        rule = record.to_rule_definition()
-        if rule is not None and not any(existing.rule_key == rule.rule_key for existing in state.applied_rules):
-            state.applied_rules.append(rule)
-            changed = True
-        if record.added_name_stem and record.added_name_stem not in state.derived_name_stems:
-            state.derived_name_stems.append(record.added_name_stem)
-            changed = True
-        if record.added_toponym_suffix and record.added_toponym_suffix not in state.derived_toponym_suffixes:
-            state.derived_toponym_suffixes.append(record.added_toponym_suffix)
-            changed = True
+        if is_registration(record):
+            return False
+        changed = self.runtime_state(record.language_key).apply_record(record)
         if changed:
             self.invalidate_caches(record.language_key)
         return changed

@@ -107,6 +107,21 @@ class LanguageRuntimeState:
     derived_name_stems: List[str] = field(default_factory=list)
     derived_toponym_suffixes: List[str] = field(default_factory=list)
 
+    def apply_record(self, record: LanguageEvolutionRecord) -> bool:
+        """Replay local sound and naming material once, idempotently by key."""
+        changed = False
+        rule = record.to_rule_definition()
+        if rule is not None and not any(existing.rule_key == rule.rule_key for existing in self.applied_rules):
+            self.applied_rules.append(rule)
+            changed = True
+        if record.added_name_stem and record.added_name_stem not in self.derived_name_stems:
+            self.derived_name_stems.append(record.added_name_stem)
+            changed = True
+        if record.added_toponym_suffix and record.added_toponym_suffix not in self.derived_toponym_suffixes:
+            self.derived_toponym_suffixes.append(record.added_toponym_suffix)
+            changed = True
+        return changed
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "language_key": self.language_key,

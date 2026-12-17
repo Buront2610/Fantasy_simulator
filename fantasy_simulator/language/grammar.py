@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Mapping, Sequence
 
 from ..content.setting_bundle_schema import WorldDefinition
 from . import features, morphology, syntax
 from .chronology import Chronology, SoundEngine, Stage
+from .forks import compile_forks
 from .grammar_schema import MorphologyProfile, SyntaxProfile, UtteranceFrame
 from .lexeme import Lexeme, Lexicon
 from .state import LanguageEvolutionRecord
@@ -20,8 +22,15 @@ class LanguageGrammar:
                  *, engine: SoundEngine | None = None) -> None:
         if engine is None:
             from .engine import LanguageEngine
-            engine = LanguageEngine(world_definition)
-        self.lexicon = Lexicon(world_definition, engine)
+            new_engine = LanguageEngine(world_definition, evolution_history=history)
+            definition = replace(world_definition, languages=list(new_engine.language_definitions))
+            engine = new_engine
+        else:
+            forks = compile_forks(world_definition.languages, history)
+            definition = (replace(world_definition, languages=[
+                *world_definition.languages, *(fork.definition for fork in forks.values()),
+            ]) if forks else world_definition)
+        self.lexicon = Lexicon(definition, engine)
         self.frames = {f.frame_key: f for f in world_definition.utterance_frames}
         self.history = Chronology(self.lexicon.languages, history)
         self._paradigms: dict[str, morphology.Paradigm] = {}
@@ -79,6 +88,7 @@ class LanguageGrammar:
         donor = self.lexeme(source_language, source_root, year=year)
         if root_key not in self.lexicon.roots or language_key not in self.lexicon.languages:
             raise ValueError("Unknown borrowing target")
+        self.history.stage(language_key, year=year)
         shape = features.adapt(donor.surface, self.lexicon.inventory(source_language),
                                self.lexicon.inventory(language_key), overrides)
         return LanguageEvolutionRecord(

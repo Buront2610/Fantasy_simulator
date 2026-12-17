@@ -6,6 +6,7 @@ from collections import OrderedDict
 from typing import Dict, List, Sequence
 
 from ..content.setting_bundle import LanguageDefinition
+from .forks import RuntimeFork
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_VOWELS
 from .phonology import FeatureSets, build_segment_inventory, default_feature_sets, tokenize_sequence
 from .schema import SoundChangeRuleDefinition
@@ -65,15 +66,13 @@ class LanguageEngineSoundMixin:
     """Resolve inherited phonology and apply sound-change rules."""
 
     _language_index: Dict[str, LanguageDefinition]
+    _forks: Dict[str, RuntimeFork]
     _runtime_states: Dict[str, LanguageRuntimeState]
     _stage_cache: Dict[str, StagePipelines]
 
     def evolve_surface_form(self, language_key: str, text: str) -> str:
         """Replay an ancestral input through each stage's own inventory once."""
-        for stage in self._lineage(language_key):
-            rules = self._static_rules(stage)
-            if stage.language_key == language_key:
-                rules.extend(self._runtime_rules(language_key))
+        for stage, rules in self._lineage_rules(language_key):
             text = self.evolve_stage(stage.language_key, text, rules)
         return text
 
@@ -136,11 +135,20 @@ class LanguageEngineSoundMixin:
         *,
         include_lineage: bool = False,
     ) -> List[SoundChangeRuleDefinition]:
-        """Ancestors contribute static stages, never their subsequent innovations."""
-        lineage = self._lineage(language_key) if include_lineage else [self._language_index[language_key]]
-        rules = [rule for stage in lineage for rule in self._static_rules(stage)]
-        rules.extend(self._runtime_rules(language_key))
-        return rules
+        """An ancestor contributes only its founding stage or the explicit split prefix."""
+        if include_lineage:
+            return [rule for _, rules in self._lineage_rules(language_key) for rule in rules]
+        return self._static_rules(self._language_index[language_key]) + self._runtime_rules(language_key)
+
+    def _lineage_rules(self, key: str) -> list[tuple[LanguageDefinition, list[SoundChangeRuleDefinition]]]:
+        lineage = self._lineage(key)
+        steps = [(stage, self._static_rules(stage)) for stage in lineage]
+        for index, child in enumerate(lineage[1:]):
+            fork = self._forks.get(child.language_key)
+            if fork is not None:
+                steps[index][1].extend(fork.parent_rules)
+        steps[-1][1].extend(self._runtime_rules(key))
+        return steps
 
     def _lineage(self, language_key: str) -> List[LanguageDefinition]:
         stages = [self._language_index[language_key]]

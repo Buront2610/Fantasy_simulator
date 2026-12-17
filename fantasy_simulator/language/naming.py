@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import random
 from dataclasses import dataclass
-from typing import Callable, Iterable, List, Mapping
+from typing import Callable, Iterable, List, Mapping, Sequence
 
 from ..content.setting_bundle import LanguageDefinition, NamingRulesDefinition
 from .state import LanguageRuntimeState
@@ -202,6 +202,29 @@ def _is_pleasant_word(word: str, *, max_length: int) -> bool:
     return True
 
 
+def _render_pattern(
+    pattern: str,
+    *,
+    stems: List[str],
+    suffixes: List[str],
+    vowels: List[str],
+    rng: random.Random,
+) -> str:
+    primary = rng.choice(stems)
+    secondary = rng.choice([stem for stem in stems if stem != primary] or stems)
+    chunks: List[str] = []
+    for marker in pattern:
+        if marker == "R":
+            chunks.append(_stem_variant(primary, short=False))
+        elif marker == "r":
+            chunks.append(_stem_variant(secondary, short=True))
+        elif marker == "L":
+            chunks.append(rng.choice(vowels))
+        elif marker in {"X", "Y"}:
+            chunks.append(rng.choice(suffixes))
+    return _join_chunks(chunks)
+
+
 class LanguageNameGenerator:
     """Build deterministic name pools and toponyms for one language tree."""
 
@@ -210,9 +233,11 @@ class LanguageNameGenerator:
         language_index: Mapping[str, LanguageDefinition],
         *,
         runtime_state: Callable[[str], LanguageRuntimeState],
+        inherited_surname_suffixes: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         self._language_index = language_index
         self._runtime_state = runtime_state
+        self._inherited_surname_suffixes = dict(inherited_surname_suffixes or {})
 
     def generate_toponym(
         self,
@@ -264,7 +289,10 @@ class LanguageNameGenerator:
         neutral_suffixes = self._resolved_list(language, "neutral_suffixes", _DEFAULT_NEUTRAL_SUFFIXES)
         surname_suffixes = self._resolved_list(language, "surname_suffixes", _DEFAULT_SURNAME_SUFFIXES)
         runtime_state = self._runtime_state(language.language_key)
-        surname_suffixes = dedupe_preserve_order(surname_suffixes + runtime_state.derived_toponym_suffixes)
+        surname_suffixes = dedupe_preserve_order(
+            [*surname_suffixes, *self._inherited_surname_suffixes.get(language.language_key, ()),
+             *runtime_state.derived_toponym_suffixes]
+        )
         given_patterns = self._resolved_list(language, "given_name_patterns", _DEFAULT_GIVEN_PATTERNS)
         surname_patterns = self._resolved_list(language, "surname_patterns", _DEFAULT_SURNAME_PATTERNS)
         return NamingRulesDefinition(
@@ -335,29 +363,6 @@ class LanguageNameGenerator:
             return self._resolved_list(self._language_index[language.parent_key], attribute, default)
         return list(default)
 
-    def _render_pattern(
-        self,
-        pattern: str,
-        *,
-        stems: List[str],
-        suffixes: List[str],
-        vowels: List[str],
-        rng: random.Random,
-    ) -> str:
-        primary = rng.choice(stems)
-        secondary = rng.choice([stem for stem in stems if stem != primary] or stems)
-        chunks: List[str] = []
-        for marker in pattern:
-            if marker == "R":
-                chunks.append(_stem_variant(primary, short=False))
-            elif marker == "r":
-                chunks.append(_stem_variant(secondary, short=True))
-            elif marker == "L":
-                chunks.append(rng.choice(vowels))
-            elif marker in {"X", "Y"}:
-                chunks.append(rng.choice(suffixes))
-        return _join_chunks(chunks)
-
     def _generate_patterned_word(
         self,
         *,
@@ -370,7 +375,7 @@ class LanguageNameGenerator:
     ) -> str:
         attempts = 0
         while attempts < 80:
-            rendered = self._render_pattern(
+            rendered = _render_pattern(
                 rng.choice(patterns),
                 stems=stems,
                 suffixes=suffixes,

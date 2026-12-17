@@ -76,16 +76,22 @@ class Chronology:
         self.history = tuple(LanguageEvolutionRecord.from_dict(r.to_dict()) for r in history)
         self.splits: dict[str, int] = {}
         self._cache: dict[tuple[str, int], Stage] = {}
+        seen: set[str] = set()
         for index, event in enumerate(self.history):
             if event.kind == "split":
                 key = event.language_key
                 if key in self.splits or key not in languages or not languages[key].parent_key:
                     raise ValueError(f"Invalid or duplicate split: {key}")
-                if event.payload != {"parent_key": languages[key].parent_key}:
+                expected = {"parent_key": languages[key].parent_key}
+                if "display_name" in event.payload:
+                    expected.update(display_name=languages[key].display_name,
+                                    evolution_interval_years=str(languages[key].evolution_interval_years))
+                if event.payload != expected:
                     raise ValueError(f"Split does not match ancestry: {key}")
-                if any(previous.language_key == key for previous in self.history[:index]):
+                if key in seen:
                     raise ValueError(f"Change predates split: {key}")
                 self.splits[key] = index
+            seen.add(event.language_key)
 
     def stage(self, language_key: str, *, year: int | None = None, cursor: int | None = None) -> Stage:
         index = len(self.history) if cursor is None else cursor

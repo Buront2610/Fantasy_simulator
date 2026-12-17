@@ -28,6 +28,7 @@ def language_engine(world: Any) -> LanguageEngine:
         world._language_engine = build_language_engine(
             world._setting_bundle.world_definition,
             world._language_runtime_states,
+            world.language_evolution_history,
         )
     return world._language_engine
 

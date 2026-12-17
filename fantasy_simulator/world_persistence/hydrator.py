@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, Mapping, Type
 
 from ..content.setting_bundle import CalendarDefinition, bundle_from_dict_validated
+from ..language.forks import registration_keys, validate_branch_dates
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
 from ..terrain import AtlasLayout
 from ..assets.ledger import AssetLedger
@@ -187,7 +188,8 @@ def _hydrate_calendar_and_language(
     if world.language_evolution_history:
         # Keep the existing cache shape (including languages with no changes).
         # Never replay on top of saved rules: history is authoritative.
-        valid_keys = {lang.language_key for lang in world._setting_bundle.world_definition.languages}
+        _validate_loaded_language_branches(world)
+        valid_keys = {lang.language_key for lang in world.language_engine.language_definitions}
         world._language_runtime_states = {
             key: LanguageRuntimeState(language_key=key) for key in persisted_runtime_states if key in valid_keys
         }
@@ -198,6 +200,16 @@ def _hydrate_calendar_and_language(
 
     if "calendar_baseline" not in data:
         world.calendar_baseline = clone_calendar(world.setting_bundle.world_definition.calendar)
+
+
+def _validate_loaded_language_branches(world: Any) -> None:
+    history = world.language_evolution_history
+    branches = registration_keys(history)
+    if branches:
+        validate_branch_dates(history, world.year)
+        grammar = world.language_engine.grammar_at(history)
+        for key in branches:
+            grammar.history.stage(key, year=world.year)
 
 
 def _hydrate_topology(world: Any, data: Dict[str, Any], *, bundle_backed_structure: bool) -> None:

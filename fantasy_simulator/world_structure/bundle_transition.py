@@ -6,6 +6,7 @@ from typing import Any, Callable, Tuple
 
 from ..character_model.life_stages import compile_life_stages
 from ..content.setting_bundle import SettingBundle, validate_setting_bundle
+from ..language.forks import registration_keys
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
     resolve_propagation_rule_overrides,
@@ -40,6 +41,7 @@ def set_setting_bundle_metadata(
     world._language_runtime_states = prune_runtime_states(
         world._setting_bundle.world_definition,
         getattr(world, "_language_runtime_states", {}),
+        getattr(world, "language_evolution_history", ()),
     )
     if hasattr(world, "lore"):
         world.lore = world._setting_bundle.world_definition.lore_text
@@ -90,7 +92,16 @@ def apply_setting_bundle(
     """Apply a bundle while keeping derived world structures consistent."""
     validate_setting_bundle(bundle, source="World.setting_bundle")
     previous_bundle = getattr(world, "_setting_bundle", None)
-    previous_language_signature = language_signature(world._setting_bundle.world_definition)
+    previous_definition = world._setting_bundle.world_definition
+    previous_language_signature = language_signature(previous_definition)
+    next_definition = bundle.world_definition
+    next_language_signature = language_signature(next_definition)
+    if registration_keys(world.language_evolution_history) and (
+        previous_definition.languages != next_definition.languages
+        or previous_definition.semantic_roots != next_definition.semantic_roots
+        or previous_definition.language_root_realizations != next_definition.language_root_realizations
+    ):
+        raise ValueError("Cannot replace the founding language definitions of registered daughter languages")
     previous_locations = list(getattr(world, "grid", {}).values())
     previous_site_names = {
         seed.location_id: (seed.language_key, seed.native_name, tuple(seed.toponym_roots))
@@ -106,7 +117,6 @@ def apply_setting_bundle(
         clone_bundle=clone_bundle,
         clone_calendar=clone_calendar,
     )
-    next_language_signature = language_signature(world._setting_bundle.world_definition)
     if previous_language_signature != next_language_signature:
         world.language_origin_year = world.year
         world.language_evolution_history = []
