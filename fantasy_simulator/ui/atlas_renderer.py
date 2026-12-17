@@ -11,6 +11,8 @@ from __future__ import annotations
 from typing import List, Tuple, TYPE_CHECKING
 
 from ..i18n import tr, tr_term
+from ..world_map.display_width import display_width
+from .atlas_palette import _BLOCKED_ROUTE_GLYPH, _SEA_LANE_GLYPH
 from .atlas_canvas import (
     _ATLAS_H,
     _ATLAS_W,
@@ -51,6 +53,27 @@ __all__ = [
 # Public renderer
 # ------------------------------------------------------------------
 
+def _legend_group(title: str, items: List[str], width: int) -> List[str]:
+    """Wrap between glyph/label pairs so the legend reads in either locale."""
+    groups: List[str] = []
+    row = f"  {title}:"
+    for item in items:
+        if display_width(f"{row} {item}") > width:
+            groups.append(row)
+            row = f"    {item}"
+        else:
+            row += f" {item}"
+    return [*groups, row]
+
+
+def _blocked_key() -> str:
+    return f"{_BLOCKED_ROUTE_GLYPH}={tr('map_atlas_blocked')}"
+
+
+def _sea_key() -> str:
+    return f"{_SEA_LANE_GLYPH}={tr_term('sea_lane')}"
+
+
 def render_atlas_overview(info: "MapRenderInfo") -> str:
     """Render the atlas-scale world overview map.
 
@@ -66,22 +89,18 @@ def render_atlas_overview(info: "MapRenderInfo") -> str:
     lines: List[str] = [header, ""]
 
     for row in canvas:
-        lines.append("  " + "".join(row).rstrip())
+        lines.append("".join(row).rstrip())
 
     # --- Compact legend ---
     lines.append("")
     lines.append(f"  {tr('map_legend_title')}:")
 
     # Atlas-specific terrain chars (first char of each palette entry)
-    t_items = " ".join(
-        f"{chars[0]}={tr_term(b)}" for b, chars in _BIOME_CHARS.items()
-    )
-    lines.append(f"    {tr('map_legend_terrain')}: {t_items}")
+    t_items = [f"{chars[0]}={tr_term(b)}" for b, chars in _BIOME_CHARS.items()]
+    lines.extend(_legend_group(tr("map_legend_terrain"), t_items, _ATLAS_W))
 
-    r_items = " ".join(
-        f"{c[0]}={tr_term(rt)}" for rt, c in _ROUTE_LINE.items()
-    )
-    lines.append(f"    {tr('map_legend_routes')}: {r_items}")
+    r_items = [f"{c[0]}={tr_term(rt)}" for rt, c in _ROUTE_LINE.items()]
+    lines.extend(_legend_group(tr("map_legend_routes"), [_blocked_key(), *r_items], _ATLAS_W))
 
     ov_parts = [
         f"O={tr('map_legend_site_hub')}",
@@ -100,9 +119,7 @@ def render_atlas_overview(info: "MapRenderInfo") -> str:
         f"+={tr('map_legend_recent_death')}",
         f"w={tr('map_legend_world_change')}",
     ]
-    lines.append(
-        f"    {tr('map_legend_overlays')}: {' '.join(ov_parts)}"
-    )
+    lines.extend(_legend_group(tr("map_legend_overlays"), ov_parts, _ATLAS_W))
 
     return "\n".join(lines)
 
@@ -129,6 +146,7 @@ def render_atlas_compact(info: "MapRenderInfo") -> str:
     lines: List[str] = [header, ""]
     for row in canvas:
         lines.append("  " + "".join(row).rstrip())
+    lines.extend(_legend_group(tr("map_legend_routes"), [_blocked_key(), _sea_key()], _COMPACT_W + 2))
     return "\n".join(lines)
 
 
@@ -150,7 +168,7 @@ def render_atlas_minimal(info: "MapRenderInfo") -> str:
 
     cells_sorted = sorted(
         info.cells.values(),
-        key=lambda c: (-c.site_importance, c.canonical_name),
+        key=lambda c: (-c.site_importance, c.canonical_name, c.location_id),
     )
 
     for idx, cell in enumerate(cells_sorted, 1):
@@ -173,6 +191,12 @@ def render_atlas_minimal(info: "MapRenderInfo") -> str:
     if info.routes:
         lines.append("")
         lines.append(f"  {tr('map_overview_routes')}: {len(info.routes)}")
+        blocked = sum(route.blocked for route in info.routes)
+        sea = sum(route.route_type == "sea_lane" and not route.blocked for route in info.routes)
+        if blocked:
+            lines.append(f"    {_blocked_key()}: {blocked}")
+        if sea:
+            lines.append(f"    {_sea_key()}: {sea}")
 
     return "\n".join(lines)
 
@@ -194,7 +218,7 @@ def atlas_labeled_sites(info: "MapRenderInfo") -> List[Tuple[str, str]]:
     labeled_ids = _place_labels(canvas, info, site_atlas, _ATLAS_W, _ATLAS_H)
     cells_sorted = sorted(
         info.cells.values(),
-        key=lambda c: (-c.site_importance, c.canonical_name),
+        key=lambda c: (-c.site_importance, c.canonical_name, c.location_id),
     )
     return [
         (cell.location_id, cell.canonical_name)

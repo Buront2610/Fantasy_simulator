@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..i18n import tr
+from .render_backend import RichRenderBackend
 from .ui_context import UIContext, _default_ctx
 
 
@@ -40,6 +42,10 @@ def render_title_screen(ctx: UIContext | None = None) -> None:
     ctx = _default_ctx(ctx)
     out = ctx.out
     out.print_line()
+    if isinstance(out, RichRenderBackend) and out.get_terminal_width() < 104:
+        out.print_heading(tr("title_screen_name"))
+        out.print_highlighted(tr("title_screen_edition"))
+        return
     out.print_separator("=", 104)
     for line in _TITLE_LOGO:
         out.print_heading(f"  {line}")

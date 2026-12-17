@@ -200,15 +200,16 @@ def _daily_adventure_stream_lines(
 
 
 def _live_adventure_status_line(sim: Simulator, run: object) -> str:
-    destination_id = str(getattr(run, "destination", ""))
-    destination = sim.world.location_name(destination_id) if destination_id else tr("combat_log_unknown")
+    state = getattr(run, "state", None)
+    supply = getattr(run, "supply_state", None)
+    target = getattr(run, "origin" if state == "returning" else "destination", None)
     return tr(
-        "live_adventure_status",
+        "live_adventure_travel" if state in ("traveling", "returning") else "live_adventure_status",
         name=getattr(run, "character_name", "-"),
-        state=getattr(run, "state", "-"),
-        destination=destination,
+        state=tr(f"state_{state}") if state else "-",
+        destination=sim.world.location_name(target) if target else tr("combat_log_unknown"),
         steps=getattr(run, "steps_taken", 0),
-        supply=getattr(run, "supply_state", "-"),
+        supply=tr(f"supply_{supply}") if supply else "-",
     )
 
 

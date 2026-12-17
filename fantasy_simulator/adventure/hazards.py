@@ -101,7 +101,7 @@ def resolve_nonfatal_adventure_injury(
         detail = summary
     if hazard_name is not None and combat_rounds is not None:
         detail += " " + tr(
-            "detail_adventure_hazard_combat",
+            "detail_adventure_hazard_combat" if severity_steps > 0 else "detail_adventure_hazard_fought",
             name=injured_member.name,
             hazard=hazard_name,
             destination=destination_name,

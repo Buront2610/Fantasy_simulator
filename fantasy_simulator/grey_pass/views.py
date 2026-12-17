@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from ..i18n import get_locale, tr
+from ..ui.decision_board import DecisionBoard, DecisionOffer
+from ..world_map.display_width import display_width
 from . import roads
 from .game import Choice, choices
 from .model import (
     ABBEY, BRIDGE, COPY, PASS, REGISTER, SILVER, STONE, TOLL, TRIAGE, WINTER, YEAR, GreyPass,
 )
 
+DISPATCH_DEADLINES = {"freight": WINTER, "rescue": TRIAGE}
 KEYS = {
     "elder": "1", "study": "2", "rub": "3", "survey": "4", "pledge": "5", "deposit": "6", "grant": "5",
     "repair": "7", "freight": "8", "rescue": "9", "wait": "0", "watch": "w",
@@ -44,14 +47,35 @@ def _stock(state: GreyPass) -> list[str]:
     ]
 
 
-def map_lines(state: GreyPass) -> list[str]:
+def _map_brief(state: GreyPass) -> list[str]:
+    """Three short lines for the opening and observer too."""
     before, now = _passage(state)
-    detour = roads.detour_days(state)
+    bridge = "gp.blocked" if state.routes[BRIDGE].blocked else "gp.short"
+    return [
+        tr(bridge), tr("gp.toll_road", days=roads.detour_days(state)),
+        tr("gp.before", before=before, now=now),
+    ]
+
+
+def _route_diagram(state: GreyPass) -> list[str]:
+    """Show the known four-site circuit, not evidence of an unlocated place."""
+    bridge = state.routes[BRIDGE]
+    # Atlas of connections, not a projection of physical distances. Read the
+    # same traversals used by the travel planner and never touch active trips.
+    bridge_marker = "×" if bridge.blocked else "→"
+    start, end = (tr("gp.map_site." + site) for site in (bridge.from_site_id, bridge.to_site_id))
+    rows = [tr("gp.map_schematic"), f"  {start} {bridge_marker} {end}"]
+    for leg in roads.detour_legs(state):
+        rows.append(tr("gp.map_leg", start=tr("gp.map_site." + leg.origin), end=tr("gp.map_site." + leg.destination),
+                       days=roads.days([leg])))
+    return rows
+
+
+def map_lines(state: GreyPass) -> list[str]:
     marker = "marker_known" if STONE in state.sources else "marker_guess" if state.candidate else "marker_unknown"
     result = [
-        tr("gp.blocked") if state.routes[BRIDGE].blocked else tr("gp.short", days=before),
-        tr("gp.toll_road", days=detour), tr("gp.before", before=before, now=now),
-        tr("gp." + marker),
+        *_map_brief(state), *_route_diagram(state), tr("gp.map_toll_alias"),
+        tr("gp.map_cart_note"), tr("gp." + marker),
     ]
     survey = state.events.get("survey")
     result.append(tr("gp.verified", day=survey.day) if survey else tr("gp.known_road"))
@@ -117,7 +141,7 @@ def lecture(state: GreyPass) -> list[str]:
 
 
 def observer(state: GreyPass) -> list[str]:
-    return [tr("gp.facts"), tr("gp.fact_sites"), *map_lines(state)[:3], tr("gp.fact_limit")]
+    return [tr("gp.facts"), tr("gp.fact_sites"), *_map_brief(state), tr("gp.fact_limit")]
 
 
 def journal(state: GreyPass, start: int = 0) -> list[str]:
@@ -136,41 +160,84 @@ def journal(state: GreyPass, start: int = 0) -> list[str]:
     return rows
 
 
-def _offer(state: GreyPass, option: Choice) -> str:
+def _paired(left: str, right: str, width: int | None, *, indent: str = "") -> list[str]:
+    """Wrap between fields, not inside a duration, a command or its warning."""
+    line = f"{left}  {right}"
+    if width is not None and display_width(line) > width:
+        return [left, indent + right]
+    return [line]
+
+
+def _offer(state: GreyPass, option: Choice) -> DecisionOffer:
     due = state.day + option.days
     reason = tr("gp.why." + option.reason)
-    if option.plan and option.key in ("freight", "rescue"):
+    if option.plan and option.key in DISPATCH_DEADLINES:
         split = tr("gp.travel_split", travel=roads.days(option.plan.legs), work=option.plan.work)
         reason += f"  {split}"
-        if due > (TRIAGE if option.key == "rescue" else WINTER):
+        if due > DISPATCH_DEADLINES[option.key]:
             reason += tr("gp.late")
-    return tr("gp.offer", number=KEYS[option.key], task=tr("gp.order." + option.key), days=option.days,
-              due=due, reason=reason)
+    key = KEYS[option.key]
+    task = tr("gp.order." + option.key)
+    return DecisionOffer(
+        key=key,
+        task=task,
+        timing=tr("gp.offer_timing", days=option.days, due=due),
+        detail=reason,
+        plain_action=tr("gp.offer", number=key, task=task, days=option.days, due=due),
+    )
 
 
-def board(state: GreyPass) -> list[str]:
+def decision_board(state: GreyPass) -> DecisionBoard:
+    commands: tuple[str, ...] = (tr("gp.commands"), tr("gp.more_commands"))
     if state.finished:
-        commands = [tr("gp.commands")]
         if state.lesson:
-            commands.append(tr("gp.hint.pupil"))
-        return commands
+            commands += (tr("gp.hint.pupil"),)
+        return DecisionBoard("", "", (), (), (), commands)
     available = choices(state)
-    result = [tr("gp.status", day=state.day, remaining=WINTER - state.day)]
-    if state.people["patient"].is_dying:
-        result.append(tr("gp.urgent"))
+    warnings = [tr("gp.urgent")] if state.people["patient"].is_dying else []
+    # Only compare today's actual itineraries. A repair or a new guide could change tomorrow's options.
+    last_departures = [KEYS[key] for key, deadline in DISPATCH_DEADLINES.items()
+                       if key in available and state.day + available[key].days == deadline]
+    priority_footer = []
+    if last_departures:
+        keys = " ".join(f"[{key}]" for key in last_departures)
+        warnings.append(tr("gp.last_departure", keys=keys))
+        priority_footer.append(tr("gp.last_departure_short", keys=keys))
+    if len(last_departures) > 1:
+        warnings.append(tr("gp.order_limit"))
+        priority_footer.append(tr("gp.order_limit_short"))
     tasks = [tr("gp.task_due", task=tr("gp.order." + key), day=day) for key, day in state.tasks.items()]
     tasks.extend(tr("gp.task_due", task=tr("gp.order." + key), day=trip.arrival + trip.work_days)
                  for key, trip in state.trips.items() if trip.arrival + trip.work_days > state.day)
-    if tasks:
-        result.append(tr("gp.activity", items=" · ".join(tasks)))
+    context = [tr("gp.activity", items=" · ".join(tasks))] if tasks else []
     if not state.candidate:
-        result.append(tr("gp.need_clue"))
+        context.append(tr("gp.need_clue"))
     elif "grant" in available:
-        result.append(tr("gp.need_approval"))
+        context.append(tr("gp.need_approval"))
     elif state.routes[BRIDGE].blocked and "start.repair" not in state.events:
-        result.append(tr("gp.need_survey"))
-    result.extend(_offer(state, option) for option in available.values())
-    return [*result, tr("gp.commands")]
+        context.append(tr("gp.need_survey"))
+    return DecisionBoard(
+        status=tr("gp.status", day=state.day, remaining=WINTER - state.day),
+        goal=tr("gp.goal"),
+        warnings=tuple(warnings),
+        context=tuple(context),
+        offers=tuple(_offer(state, option) for option in available.values()),
+        commands=commands,
+        offers_heading=tr("gp.orders"),
+        priority_footer=tuple(priority_footer),
+    )
+
+
+def board(state: GreyPass, *, width: int | None = None) -> list[str]:
+    ledger = decision_board(state)
+    first, second, *extras = ledger.commands
+    commands = [*_paired(first, second, width), *extras]
+    if not ledger.status:
+        return commands
+    result = [*_paired(ledger.status, ledger.goal, width), *ledger.warnings, *ledger.context]
+    for offer in ledger.offers:
+        result.extend(_paired(offer.plain_action, offer.detail, width, indent="   "))
+    return [*result, *commands]
 
 
 def epilogue(state: GreyPass) -> list[str]:

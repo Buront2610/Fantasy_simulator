@@ -15,13 +15,15 @@ TEXT_EN: Dict[str, str] = {
     'adventure.purpose_transport': 'Transport',
     'cargo.menu': 'Transport owned resources',
     'cargo.departure': '{name} set out to store {quantity} units of {resource} at {destination}.',
-    'cargo.no_stock': 'No owned stock with an available healthy owner can be transported.',
+    'cargo.no_stock': ('No cargo available. Check that the owner is old enough, uninjured and idle, '
+                       'and has stock on hand or at their current location.'),
     'cargo.option': '{name}: {resource}, up to {quantity} units ({source})',
     'cargo.source_character': 'carried',
     'cargo.source_site': 'stored here',
     'cargo.choose_load': 'Choose cargo (blank to return): ',
     'cargo.choose_destination': 'Choose destination (blank to return): ',
-    'cargo.quantity': 'Quantity (1–{maximum}, blank to cancel): ',
+    'cargo.confirm': '{name} will deposit {resource} at {destination} and retain ownership.',
+    'cargo.quantity': 'Enter quantity to depart (1–{maximum}, blank to cancel): ',
     'cargo.no_route': 'No round trip is available right now.',
     'cargo.estimate': ('Estimated round trip: {total} days ({outbound} out, {handling} on site, {returning} back). '
                        'Supplies: {budget} days. Decisions, injuries and closures may change the trip.'),
@@ -375,8 +377,12 @@ TEXT_EN: Dict[str, str] = {
     'live_event_stream_detail': '  {detail}',
     'live_event_stream_no_major_events': '... no major public events; local routines continue.',
     'live_adventure_progress': '[ADVENTURE] {name}: {summary}',
-    'live_adventure_status': (
+    'live_adventure_travel': (
         '[ADVENTURE] {name} is {state} toward {destination} '
+        '(step {steps}, supply {supply})'
+    ),
+    'live_adventure_status': (
+        '[ADVENTURE] {name} | {state} · destination: {destination} '
         '(step {steps}, supply {supply})'
     ),
     'family_tree_founders_header': 'Founder generation:',
@@ -741,6 +747,7 @@ TEXT_EN: Dict[str, str] = {
     'event_type_condition_worsened': 'Condition worsened',
     'event_type_dying_rescued': 'Rescued from death',
     'relations_label': 'Relations:',
+    'relations_preview': '{shown} of {total} shown (family first)',
     'personality_label': 'Personality',
     'personality_summary': '{traits}',
     'personality_trait_name_openness': 'Openness',
@@ -1147,6 +1154,7 @@ TEXT_EN: Dict[str, str] = {
     'detail_adventure_scouting': (
         '{name} carefully surveyed the surroundings of {destination} but found nothing of note.'
     ),
+    'detail_adventure_hazard_fought': 'The fight with a {hazard} lasted {rounds} rounds.',
     'detail_adventure_hazard_combat': (
         '{name} fought a {hazard} at {destination} and was wounded after {rounds} rounds.'
     ),
@@ -1359,6 +1367,7 @@ TEXT_EN: Dict[str, str] = {
     'map_overview_sites': 'Sites',
     'map_overview_routes': 'Routes',
     'map_legend_title': 'Legend',
+    'map_atlas_blocked': 'Blocked',
     'map_legend_terrain': 'Terrain glyphs',
     'map_legend_overlays': 'Overlay markers',
     'map_legend_danger_high': 'High danger',

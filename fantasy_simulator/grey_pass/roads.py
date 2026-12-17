@@ -45,8 +45,12 @@ def days(legs: list[TravelLeg]) -> int:
     return sum(ceil(4 * leg.cost) for leg in legs)
 
 
+def detour_legs(state: GreyPass) -> list[TravelLeg]:
+    return [leg for a, b in ((PASS, TOLL), (TOLL, BROOK), (BROOK, ABBEY)) for leg in path(state, a, b)]
+
+
 def detour_days(state: GreyPass) -> int:
-    return sum(days(path(state, a, b)) for a, b in ((PASS, TOLL), (TOLL, BROOK), (BROOK, ABBEY)))
+    return days(detour_legs(state))
 
 
 def character(key: str) -> AssetRef:

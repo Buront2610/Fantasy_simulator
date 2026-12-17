@@ -5,10 +5,19 @@ from __future__ import annotations
 from typing import Dict, List, Set, Tuple, TYPE_CHECKING
 
 from .atlas_geometry import _bresenham
-from .atlas_palette import _ROUTE_LINE, _TERRAIN_OVERWRITABLE
+from .atlas_palette import _BLOCKED_ROUTE_GLYPH, _ROUTE_LINE, _TERRAIN_OVERWRITABLE
 
 if TYPE_CHECKING:
     from .map_renderer import MapRenderInfo
+
+
+def _can_paint(current: str, *, closed: bool, sea_lane: bool) -> bool:
+    """Closure wins over sea routes; sea routes win over ordinary lines."""
+    if closed:
+        return True
+    if sea_lane:
+        return current != _BLOCKED_ROUTE_GLYPH
+    return current in _TERRAIN_OVERWRITABLE
 
 
 def _draw_routes(
@@ -38,7 +47,7 @@ def _draw_routes(
         rtype = route.route_type
         chars = _ROUTE_LINE.get(rtype, ("-", "|", "/", "\\"))
         if route.blocked:
-            chars = ("x", "x", "x", "x")
+            chars = (_BLOCKED_ROUTE_GLYPH,) * 4
         else:
             ft = site_traffic.get(route.from_site_id, "low")
             tt = site_traffic.get(route.to_site_id, "low")
@@ -71,5 +80,5 @@ def _draw_routes(
                 ch = chars[3]
 
             cur = canvas[py][px]
-            if cur in _TERRAIN_OVERWRITABLE:
+            if _can_paint(cur, closed=route.blocked, sea_lane=rtype == "sea_lane"):
                 canvas[py][px] = ch

@@ -59,7 +59,7 @@ def main(ctx: UIContext | None = None) -> None:
         elif choice == "load_saved_sim":
             sim = _load_simulation_snapshot(ctx=ctx)
             if sim is not None:
-                _show_results(sim, ctx=ctx)
+                _show_results(sim, ctx=ctx, has_unsaved_changes=False)
         elif choice == "read_world_lore":
             screen_world_lore(ctx=ctx)
         elif choice == "language_menu":

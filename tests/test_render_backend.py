@@ -361,6 +361,7 @@ class TestRichRenderBackendSafety(unittest.TestCase):
 
         backend = RichRenderBackend.__new__(RichRenderBackend)
         backend._console = unittest.mock.Mock()
+        backend._console.size.width = 80
         with patch("rich.panel.Panel") as mock_panel:
             backend.print_panel("[title]", "[body]")
         _args, kwargs = mock_panel.call_args
@@ -404,17 +405,16 @@ class TestRichRenderBackendSafety(unittest.TestCase):
                 self.rows.append((idx, label))
 
         fake_table = FakeTable()
-        fake_panel = object()
-        with (
-            patch("rich.table.Table", return_value=fake_table),
-            patch("rich.panel.Panel", return_value=fake_panel),
-        ):
+        with patch("rich.table.Table", return_value=fake_table):
             backend.print_menu("Prompt", [("k1", "項目A"), ("k2", "項目B")], default="1")
 
         self.assertIn("項目", fake_table.columns)
         row_label = fake_table.rows[0][1]
         self.assertFalse(isinstance(row_label, str))
-        backend._console.print.assert_called_once_with(fake_panel)
+        self.assertEqual(row_label.plain, "項目A (既定)")
+        headings, table = backend._console.print.call_args_list
+        self.assertEqual(headings.args[0].plain, "Prompt")
+        self.assertIs(table.args[0], fake_table)
 
 
 if __name__ == "__main__":

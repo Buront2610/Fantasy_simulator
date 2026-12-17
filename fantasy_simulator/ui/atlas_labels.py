@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Dict, List, Set, Tuple, TYPE_CHECKING
 
+from ..world_map.display_width import display_width, fit_display_width
+from .atlas_palette import _ROUTE_STATUS_GLYPHS
+
 if TYPE_CHECKING:
     from .map_renderer import MapCellInfo, MapRenderInfo
 
@@ -48,6 +51,37 @@ def _overlay_suffix(cell: "MapCellInfo") -> str:
     return "".join(parts)
 
 
+def _label_slots(label: str) -> list[str]:
+    """Project a name to canvas columns, including fullwidth characters."""
+    slots: list[str] = []
+    start = 0
+    for char in label:
+        width = display_width(char)
+        if width:
+            start = len(slots)
+            slots.extend([char] + [""] * (width - 1))
+        elif slots:
+            slots[start] += char
+    return slots
+
+
+def _protected_slots(
+    canvas: List[List[str]],
+    positions: Dict[str, Tuple[int, int]],
+    w: int,
+    h: int,
+) -> Set[Tuple[int, int]]:
+    # Names and rumor halos may shift; road status and sites must not disappear.
+    sites = {(ax, ay) for ax, ay in positions.values() if 0 <= ay < h and 0 <= ax < w}
+    status = {
+        (x, y)
+        for y, row in enumerate(canvas)
+        for x, glyph in enumerate(row)
+        if glyph in _ROUTE_STATUS_GLYPHS
+    }
+    return sites | status
+
+
 def _place_labels(
     canvas: List[List[str]],
     info: "MapRenderInfo",
@@ -62,16 +96,12 @@ def _place_labels(
     Site marker glyph follows the shared place visual profile.  High-rumor
     sites get a ``?`` halo in unoccupied adjacent cells.
     """
-    occupied: Set[Tuple[int, int]] = {
-        (ax, ay)
-        for ax, ay in site_atlas.values()
-        if 0 <= ay < h and 0 <= ax < w
-    }
+    occupied = _protected_slots(canvas, site_atlas, w, h)
     labeled_ids: Set[str] = set()
 
     cells_sorted = sorted(
         info.cells.values(),
-        key=lambda c: -c.site_importance,
+        key=lambda c: (-c.site_importance, c.canonical_name, c.location_id),
     )
 
     for cell in cells_sorted:
@@ -87,11 +117,9 @@ def _place_labels(
         if not place_names:
             continue
 
-        name = cell.canonical_name
-        if len(name) > 14:
-            name = name[:13] + "."
+        name = fit_display_width(cell.canonical_name, 14, suffix=".").rstrip()
         ov = _overlay_suffix(cell)
-        label = f"{name}[{ov}]" if ov else name
+        label = _label_slots(f"{name}[{ov}]" if ov else name)
 
         candidates = [
             (ax + 1, ay),

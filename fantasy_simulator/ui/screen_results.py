@@ -126,7 +126,7 @@ def _update_dirty_state_for_action(action: str, sim: Any, ctx: UIContext, curren
     if action == "resolve_pending_choice":
         return _resolve_pending_adventure_choice(sim, ctx=ctx) or current_dirty
     if action == "save_snapshot":
-        return not _save_simulation_snapshot(sim, ctx=ctx)
+        return False if _save_simulation_snapshot(sim, ctx=ctx) else current_dirty
     return None
 
 
@@ -172,10 +172,9 @@ def _show_result_view(action: str, sim: Any, ctx: UIContext) -> bool:
     return True
 
 
-def _show_results(sim: Any, ctx: UIContext | None = None) -> None:
+def _show_results(sim: Any, ctx: UIContext | None = None, *, has_unsaved_changes: bool = True) -> None:
     ctx = _default_ctx(ctx)
     out = ctx.out
-    has_unsaved_changes = True
 
     while True:
         out.print_line()

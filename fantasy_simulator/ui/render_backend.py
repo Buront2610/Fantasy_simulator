@@ -12,6 +12,8 @@ import os
 import textwrap
 from typing import List, Optional, Protocol, Tuple, runtime_checkable
 
+from .decision_board import DecisionBoard
+
 
 @runtime_checkable
 class RenderBackend(Protocol):
@@ -182,7 +184,13 @@ class RichRenderBackend(PrintRenderBackend):
     def print_separator(self, char: str = "=", width: int = 62) -> None:
         from rich.text import Text
 
-        self._console.print(Text("  " + (char * width), style="dim"))
+        # Leave room for the two leading spaces, even when callers use the
+        # default 62-cell rule on a narrow terminal.
+        from rich.cells import cell_len
+
+        available = max(0, self._console.size.width - 2)
+        repetitions = min(width, available // max(1, cell_len(char)))
+        self._console.print(Text("  " + (char * repetitions), style="dim"))
 
     def print_error(self, text: str) -> None:
         from rich.text import Text
@@ -227,27 +235,36 @@ class RichRenderBackend(PrintRenderBackend):
         default: Optional[str] = None,
     ) -> None:
         from ..i18n import tr
-        from rich.panel import Panel
         from rich.table import Table
         from rich.text import Text
 
-        table = Table(show_header=True, header_style="bold magenta")
-        table.add_column("#", justify="right", style="bold")
-        table.add_column(tr("menu_option_column"))
+        if prompt:
+            self._console.print(Text(prompt, style="bold cyan"), overflow="fold")
+        table = Table(box=None, padding=(0, 1), header_style="bold")
+        table.add_column("#", justify="right", no_wrap=True, style="bold cyan")
+        table.add_column(tr("menu_option_column"), overflow="fold")
         for i, (_, label) in enumerate(key_label_pairs, 1):
             label_text = Text(label)
             if default == str(i):
                 label_text.append(f" ({tr('menu_default_short')})", style="dim")
             table.add_row(str(i), label_text)
-        self._console.print(Panel(table, title=Text(prompt), border_style="cyan", expand=False, padding=(0, 0)))
+        self._console.print(table)
 
     def print_panel(self, title: str, text: str) -> None:
+        from rich.cells import cell_len
         from rich.panel import Panel
         from rich.text import Text
 
+        body = Text.from_ansi(text)
+        width = self.get_terminal_width()
+        if any(cell_len(line) + 2 > width for line in body.plain.splitlines()):
+            # A wide atlas can fit the terminal but not the enclosing border.
+            self.print_heading(title)
+            self._console.print(body, overflow="fold")
+            return
         self._console.print(
             Panel(
-                Text.from_ansi(text),
+                body,
                 title=Text(title),
                 border_style="blue",
                 expand=False,
@@ -262,6 +279,13 @@ class RichRenderBackend(PrintRenderBackend):
 
     def get_terminal_width(self) -> int:
         return self._console.size.width
+
+
+def print_rich_decision_board(backend: RichRenderBackend, board: DecisionBoard) -> None:
+    """Print an optional Rich-specific view without extending RenderBackend."""
+    from .decision_board import render_rich_board
+
+    render_rich_board(backend._console, board)
 
 
 def create_default_render_backend() -> RenderBackend:

@@ -168,6 +168,24 @@ list is mirrored by `scripts/quality_gate.py` and guarded by
 `tests/test_quality_gate.py`; workflow
 coverage should be reviewed against the same list when CI changes are in scope.
 
+## Grey Pass: The Two Gates
+
+Play the standalone scenario without installing any extras:
+
+```bash
+python -m fantasy_simulator --grey-pass --lang ja --save grey-pass.json
+python -m fantasy_simulator --grey-pass --lang ja --load grey-pass.json
+```
+
+Use `--lang en` for English. In an interactive terminal, `m` opens the map
+and ledger, `a` the sources, and `j` the journal. Use `n` and `p` for
+pages, and Enter or `x` to return to the order prompt. Reading does not
+advance time or spend an order. The optional `o` view contains spoilers.
+Piped commands still render each view without a separate return input.
+
+Install `.[ui]` and set `FANTASY_SIMULATOR_UI_BACKEND=rich` to opt into the
+Rich presentation. The same save and controls work with either renderer.
+
 ## Project Structure
 
 ```

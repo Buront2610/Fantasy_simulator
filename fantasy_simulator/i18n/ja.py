@@ -15,13 +15,14 @@ TEXT_JA: Dict[str, str] = {
     'adventure.purpose_transport': '運搬',
     'cargo.menu': '所有資源を運搬する',
     'cargo.departure': '{name}が{resource}を{quantity}個、{destination}へ預けるために出発した。',
-    'cargo.no_stock': '運搬できる所有資源と待機中の健康な所有者がいません。',
+    'cargo.no_stock': '運搬できる荷物がありません。所有者が運搬できる年齢で、負傷せず待機中か、資源が手元か現在地にあるかを確認してください。',
     'cargo.option': '{name}: {resource} 最大{quantity}個（{source}）',
     'cargo.source_character': '携行中',
     'cargo.source_site': '現在地に保管',
     'cargo.choose_load': '運搬する資源を選択（空欄で戻る）: ',
     'cargo.choose_destination': '届け先を選択（空欄で戻る）: ',
-    'cargo.quantity': '数量を入力（1〜{maximum}、空欄で中止）: ',
+    'cargo.confirm': '{name} が {resource} を {destination} に預けます。所有権は移りません。',
+    'cargo.quantity': '数量を入力して出発（1〜{maximum}、空欄で中止）: ',
     'cargo.no_route': '現在、往復できる経路がありません。',
     'cargo.estimate': ('出発から帰還まで約{total}日（往路{outbound}日・現地作業{handling}日・復路{returning}日）。'
                        '食料は{budget}日分。判断・負傷・封鎖により変動します。'),
@@ -359,7 +360,8 @@ TEXT_JA: Dict[str, str] = {
     'live_event_stream_detail': '  {detail}',
     'live_event_stream_no_major_events': '... 大きな公的事件なし。各地の日常は続いている。',
     'live_adventure_progress': '[冒険] {name}: {summary}',
-    'live_adventure_status': '[冒険] {name} は {destination} へ {state} 中（step {steps}, 物資 {supply}）',
+    'live_adventure_travel': '[冒険] {name} は {destination} へ{state}（進行段階 {steps}、物資 {supply}）',
+    'live_adventure_status': '[冒険] {name}｜{state}・目的地 {destination}（進行段階 {steps}、物資 {supply}）',
     'family_tree_founders_header': '創始世代:',
     'family_tree_founder_line': '  {member}: {summary}',
     'founder_background_summary': (
@@ -717,6 +719,7 @@ TEXT_JA: Dict[str, str] = {
     'event_type_condition_worsened': '容態悪化',
     'event_type_dying_rescued': '瀕死からの生還',
     'relations_label': '関係性:',
+    'relations_preview': '{total}人中{shown}人を表示（家族優先）',
     'personality_label': '性格',
     'personality_summary': '{traits}',
     'personality_trait_name_openness': '開放性',
@@ -1115,6 +1118,7 @@ TEXT_JA: Dict[str, str] = {
     # 偵察（発見なし探索ステップ）
     'summary_adventure_scouting': '{name} は {destination} 周辺を偵察した。',
     'detail_adventure_scouting': '{name} は {destination} の周囲を慎重に調査したが、特筆すべきものは見つからなかった。',
+    'detail_adventure_hazard_fought': '{hazard} との戦闘は {rounds} ラウンド続いた。',
     'detail_adventure_hazard_combat': (
         '{name} は {destination} で {hazard} と交戦し、{rounds} ラウンドの末に傷を負った。'
     ),
@@ -1327,6 +1331,7 @@ TEXT_JA: Dict[str, str] = {
     'map_overview_sites': '地点一覧',
     'map_overview_routes': '道路一覧',
     'map_legend_title': '凡例',
+    'map_atlas_blocked': '通行止め',
     'map_legend_terrain': '地形記号',
     'map_legend_overlays': 'オーバーレイ記号',
     'map_legend_danger_high': '高危険度',

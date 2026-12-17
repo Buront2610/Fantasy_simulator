@@ -19,11 +19,15 @@ _BIOME_CHARS: Dict[str, str] = {
     "river": "=~=~",
 }
 
+_BLOCKED_ROUTE_GLYPH = "x"
+_SEA_LANE_GLYPH = "#"
+_ROUTE_STATUS_GLYPHS = frozenset({_BLOCKED_ROUTE_GLYPH, _SEA_LANE_GLYPH})
+
 # Route line chars: (horizontal, vertical, diag-up, diag-down)
 _ROUTE_LINE: Dict[str, Tuple[str, str, str, str]] = {
     "road": ("-", "|", "/", "\\"),
     "trail": (".", ":", ".", "."),
-    "sea_lane": ("~", "~", "~", "~"),
+    "sea_lane": (_SEA_LANE_GLYPH,) * 4,
     "mountain_pass": ("^", "^", "^", "^"),
     "river_crossing": ("=", "|", "/", "\\"),
 }

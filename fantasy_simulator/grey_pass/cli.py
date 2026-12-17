@@ -6,10 +6,12 @@ import argparse
 from pathlib import Path
 
 from ..i18n import get_locale, set_locale, tr
+from ..ui.render_backend import RichRenderBackend, print_rich_decision_board
 from ..ui.ui_context import UIContext, _default_ctx
 from . import storage, views
 from .game import act, choices, new_game
 from .model import GreyPass
+from .reader import show_reader
 
 
 def _lines(ctx: UIContext, rows: list[str]) -> None:
@@ -46,30 +48,45 @@ def _read(ctx: UIContext, path: Path) -> GreyPass | None:
     return None
 
 
+def _ending(ctx: UIContext, state: GreyPass) -> None:
+    rows = views.epilogue(state)
+    if rows and isinstance(ctx.out, RichRenderBackend):
+        ctx.out.print_line()
+        ctx.out.print_heading(rows[0])
+        rows = rows[1:]
+    _lines(ctx, rows)
+
+
 def _opening(ctx: UIContext, state: GreyPass) -> None:
     ctx.out.print_heading(tr("gp.title"))
     if state.finished:
-        _lines(ctx, views.epilogue(state))
+        _ending(ctx, state)
         return
     ctx.out.print_heading(tr("gp.front"))
     _lines(ctx, [tr("gp.start"), tr("gp.question"), *views.map_lines(state)[:3]])
     ctx.out.print_heading(tr("gp.second"))
-    _lines(ctx, [tr("gp.rules"), tr("gp.orders")])
+    _lines(ctx, [tr("gp.rules")])
+    if not isinstance(ctx.out, RichRenderBackend):
+        _lines(ctx, [tr("gp.orders")])
 
 
 def play(ctx: UIContext, state: GreyPass, *, autosave: Path | None = None, source: Path | None = None) -> None:
     _opening(ctx, state)
     readers = {"a": views.archive, "m": views.map_lines, "j": views.journal, "o": views.observer}
     while True:
-        ctx.out.print_separator()
-        _lines(ctx, views.board(state))
+        width = ctx.out.get_terminal_width()
+        ctx.out.print_separator(width=max(1, min(width - 2, 62)))
+        if isinstance(ctx.out, RichRenderBackend):
+            print_rich_decision_board(ctx.out, views.decision_board(state))
+        else:
+            _lines(ctx, views.board(state, width=width))
         key = ctx.inp.read_line(tr("gp.prompt")).strip().lower()
         if key in ("", "q"):
             return
         if state.finished and state.lesson:
             readers["l"] = views.lecture
         if key in readers:
-            _lines(ctx, readers[key](state))
+            show_reader(ctx, state, key, readers)
             continue
         if key == "s":
             _write(ctx, state, autosave or source or Path("grey_pass.json"))
@@ -84,7 +101,7 @@ def play(ctx: UIContext, state: GreyPass, *, autosave: Path | None = None, sourc
         if autosave is not None:
             _write(ctx, state, autosave, quiet=True)
         if state.finished:
-            _lines(ctx, views.epilogue(state))
+            _ending(ctx, state)
 
 
 def main(argv: list[str] | None = None, ctx: UIContext | None = None) -> None:

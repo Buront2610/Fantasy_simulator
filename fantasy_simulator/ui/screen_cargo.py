@@ -55,15 +55,17 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
     except ValueError:
         ctx.out.print_warning(tr("cargo.no_route"))
         return False
+    ctx.out.print_line(tr("cargo.confirm", name=carrier.name, resource=tr(f"assets.kind_{resource}"),
+                          destination=sim.world.location_name(destinations[destination])))
     ctx.out.print_line(" → ".join(map(sim.world.location_name, estimate.route)))
     ctx.out.print_line(tr("cargo.estimate", outbound=estimate.outbound, handling=estimate.handling,
                           returning=estimate.returning, budget=estimate.budget,
                           total=estimate.outbound + estimate.handling + estimate.returning))
-    quantity = _get_numeric_choice(tr("cargo.quantity", maximum=available), available, ctx=ctx, retry=True)
-    if quantity is None:
+    quantity_index = _get_numeric_choice(tr("cargo.quantity", maximum=available), available, ctx=ctx, retry=True)
+    if quantity_index is None:
         return False
     try:
-        run = sim.start_cargo_transport(carrier.char_id, destinations[destination], resource, quantity + 1,
+        run = sim.start_cargo_transport(carrier.char_id, destinations[destination], resource, quantity_index + 1,
                                         source_kind=source_kind)
     except ValueError:
         ctx.out.print_warning(tr("cargo.unavailable"))

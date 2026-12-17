@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
+from ..adventure.detail_projection import display_detail_log
 from ..adventure.itinerary import AdventureItinerary
 
 if TYPE_CHECKING:
@@ -61,7 +62,7 @@ class AdventureQueryMixin:
         run = self.world.get_adventure_by_id(adventure_id)
         if run is None:
             return []
-        details = list(run.detail_log)
+        details = display_detail_log(run, self.world.get_event_by_id)
         if run.objective is not None:
             goal = run.objective
             target = self.world.get_character_by_id(goal.target_id) if goal.target_id else None

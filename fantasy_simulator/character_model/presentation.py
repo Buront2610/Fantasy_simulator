@@ -9,6 +9,24 @@ from .personality import render_personality_feats, render_personality_summary
 from ..i18n import tr, tr_term
 
 
+def _relation_lines(relation_tags: Dict[str, list[str]], names: Dict[str, str]) -> list[str]:
+    # Restoring scores and tag-only ties may change dict order. Rank for display only.
+    family = {"spouse", "parent", "child", "co_parent", "family"}
+
+    def rank(target: str) -> tuple[bool, str, str]:
+        return family.isdisjoint(relation_tags[target]), names.get(target, target).casefold(), target
+
+    shown = sorted(relation_tags, key=rank)[:5]
+    heading = tr("relations_label")
+    if len(shown) < len(relation_tags):
+        heading += " " + tr("relations_preview", shown=len(shown), total=len(relation_tags))
+    lines = [f"  {heading}"]
+    for target in shown:
+        tags = ", ".join(tr(f"relation_tag_{tag}") for tag in relation_tags[target])
+        lines.append(f"    {names.get(target, target[:8])}: {tags}")
+    return lines
+
+
 def character_stat_block(
     character: Any,
     *,
@@ -54,13 +72,7 @@ def character_stat_block(
     if character.injury_status != "none":
         lines.append(f"  {tr('injury_label'):<10}: {tr(f'injury_status_{character.injury_status}')}")
     if character.relation_tags:
-        lines.append(f"  {tr('relations_label')}")
-        for other_id, tags in list(character.relation_tags.items())[:5]:
-            tag_str = ", ".join(tr(f"relation_tag_{t}") for t in tags)
-            display_name = other_id[:8]
-            if char_name_lookup is not None:
-                display_name = char_name_lookup.get(other_id, display_name)
-            lines.append(f"    {display_name}: {tag_str}")
+        lines.extend(_relation_lines(character.relation_tags, char_name_lookup or {}))
     return "\n".join(lines)
 
 
