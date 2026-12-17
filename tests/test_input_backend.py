@@ -158,6 +158,11 @@ class TestCustomInputBackend(unittest.TestCase):
 class TestPromptToolkitDefaultFactory(unittest.TestCase):
     """Default input backend factory should degrade gracefully."""
 
+    def setUp(self) -> None:
+        tty = patch("fantasy_simulator.ui.input_backend.sys.stdin.isatty", return_value=True)
+        tty.start()
+        self.addCleanup(tty.stop)
+
     def test_factory_falls_back_to_std_when_prompt_toolkit_unavailable(self) -> None:
         with (
             patch.dict(environ, {"FANTASY_SIMULATOR_INPUT_BACKEND": "prompt_toolkit"}, clear=False),
@@ -194,7 +199,7 @@ class TestPromptToolkitDefaultFactory(unittest.TestCase):
 
     def test_prompt_toolkit_invalid_then_valid_string(self) -> None:
         backend = PromptToolkitInputBackend.__new__(PromptToolkitInputBackend)
-        replies = iter(["invalid", "2"])
+        replies = iter(["invalid", "²", "９" * 5000, "２"])
         backend._session = type("S", (), {"prompt": staticmethod(lambda *_a, **_k: next(replies))})()
         key = backend.read_menu_key([("alpha", "A"), ("beta", "B")], default="1")
         self.assertEqual(key, "beta")

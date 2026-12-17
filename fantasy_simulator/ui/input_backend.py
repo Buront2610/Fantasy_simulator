@@ -9,7 +9,29 @@ touching presentation or domain code.
 from __future__ import annotations
 
 import os
+import sys
 from typing import List, Optional, Protocol, Tuple, runtime_checkable
+
+
+_FULLWIDTH_KEYS = str.maketrans(
+    "０１２３４５６７８９ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ",
+    "0123456789abcdefghijklmnopqrstuvwxyz",
+)
+
+
+def normalize_command(raw: str) -> str:
+    """Handle fullwidth IME commands without interpreting other Unicode symbols as orders."""
+    return raw.strip().lower().translate(_FULLWIDTH_KEYS)
+
+
+def parse_decimal(raw: str) -> int | None:
+    """Accept a decimal number, never raising on malformed or oversized input."""
+    if not raw.isdecimal():
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
 
 
 @runtime_checkable
@@ -93,15 +115,9 @@ class PromptToolkitInputBackend(StdInputBackend):
         prompt = f"  {tr('your_choice')}: "
 
         def _resolve(raw_text: str) -> Optional[str]:
-            raw = raw_text.strip()
-            if not raw and default is not None and default.isdigit():
-                idx = int(default) - 1
-                if 0 <= idx < len(key_label_pairs):
-                    return key_label_pairs[idx][0]
-            if raw.isdigit():
-                idx = int(raw) - 1
-                if 0 <= idx < len(key_label_pairs):
-                    return key_label_pairs[idx][0]
+            number = parse_decimal(raw_text.strip() or default or "")
+            if number is not None and 1 <= number <= len(key_label_pairs):
+                return key_label_pairs[number - 1][0]
             return None
 
         validator = None
@@ -146,7 +162,7 @@ def create_default_input_backend() -> InputBackend:
     selected = os.getenv("FANTASY_SIMULATOR_INPUT_BACKEND", "").strip().lower()
     if selected in {"", "std", "stdin"}:
         return StdInputBackend()
-    if selected not in {"prompt_toolkit", "prompt"}:
+    if selected not in {"prompt_toolkit", "prompt"} or not sys.stdin.isatty():
         return StdInputBackend()
     try:
         return PromptToolkitInputBackend()

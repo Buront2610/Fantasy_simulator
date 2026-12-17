@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..i18n import get_locale, set_locale, tr
 from ..ui.render_backend import RichRenderBackend, print_rich_decision_board
+from ..ui.input_backend import normalize_command
 from ..ui.ui_context import UIContext, _default_ctx
 from . import storage, views
 from .game import act, choices, new_game
@@ -80,7 +81,7 @@ def play(ctx: UIContext, state: GreyPass, *, autosave: Path | None = None, sourc
             print_rich_decision_board(ctx.out, views.decision_board(state))
         else:
             _lines(ctx, views.board(state, width=width))
-        key = ctx.inp.read_line(tr("gp.prompt")).strip().lower()
+        key = normalize_command(ctx.inp.read_line(tr("gp.prompt")))
         if key in ("", "q"):
             return
         if state.finished and state.lesson:

@@ -8,6 +8,7 @@ from typing import List, Optional
 
 from ..i18n import tr
 from ..world_map import display_width as _display_width
+from .input_backend import parse_decimal
 
 _wcwidth = _display_width._wcwidth
 _wcswidth = _display_width._wcswidth
@@ -121,8 +122,9 @@ def _read_menu_choice(
             return _closed_input_menu_key(key_label_pairs, default)
         if not raw and default:
             raw = default
-        if raw.isdigit() and 1 <= int(raw) <= len(key_label_pairs):
-            return key_label_pairs[int(raw) - 1][0]
+        number = parse_decimal(raw)
+        if number is not None and 1 <= number <= len(key_label_pairs):
+            return key_label_pairs[number - 1][0]
         print(red(f"  {tr('invalid_choice')}"))
 
 
@@ -134,8 +136,9 @@ def _closed_input_menu_key(
         for key, _label in key_label_pairs:
             if key == preferred:
                 return key
-    if default and default.isdigit() and 1 <= int(default) <= len(key_label_pairs):
-        return key_label_pairs[int(default) - 1][0]
+    number = parse_decimal(default or "")
+    if number is not None and 1 <= number <= len(key_label_pairs):
+        return key_label_pairs[number - 1][0]
     return key_label_pairs[-1][0] if key_label_pairs else ""
 
 

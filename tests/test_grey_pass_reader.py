@@ -81,7 +81,7 @@ def test_interactive_readers_hold_content_and_ignore_orders_and_save(tmp_path, l
     try:
         start = terminal.read(board)
         checkpoint = path.read_bytes(), path.stat().st_mtime_ns
-        map_view = terminal.request("m", back)
+        map_view = terminal.request("ｍ" if locale == "ja" else "m", back)
         # TTY output stops at the reader prompt, not the newly printed board.
         assert board not in map_view
         assert map_heading in "\n".join(map_view.splitlines()[-24:]) and "1/" in map_view
@@ -93,9 +93,9 @@ def test_interactive_readers_hold_content_and_ignore_orders_and_save(tmp_path, l
         assert (path.read_bytes(), path.stat().st_mtime_ns) == checkpoint
         returned = terminal.request("", board)
         assert start.endswith(returned)
-        terminal.request("m", back)
-        terminal.request("x", board)
-        terminal.request("5", board)
+        terminal.request("ｍ" if locale == "ja" else "m", back)
+        terminal.request("Ｘ" if locale == "ja" else "x", board)
+        terminal.request("５" if locale == "ja" else "5", board)
         assert load(path).commands == ["pledge"]
         # Drive the same successful path as the pipe test, then enter a lesson
         # from a page of a long journal (do not return to the board in between).
@@ -104,10 +104,10 @@ def test_interactive_readers_hold_content_and_ignore_orders_and_save(tmp_path, l
         finished = load(path)
         assert finished.finished and finished.lesson
         assert "1/" in terminal.request("j", back)
-        assert "2/" in terminal.request("n", back)
+        assert "2/" in terminal.request("ｎ" if locale == "ja" else "n", back)
         assert "1/" in terminal.request("p", back)
         assert ("Lesson" if locale == "en" else "授業") in terminal.request("l", back)
-        terminal.request("x", board)
+        terminal.request("Ｘ" if locale == "ja" else "x", board)
         assert load(path).to_dict() == finished.to_dict()
         os.write(master, b"q\n")
         assert process.wait(timeout=8) == 0

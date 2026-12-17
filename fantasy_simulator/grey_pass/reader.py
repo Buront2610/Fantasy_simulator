@@ -7,6 +7,7 @@ import sys
 from collections.abc import Callable, Iterator, Mapping
 
 from ..i18n import tr
+from ..ui.input_backend import normalize_command
 from ..ui.ui_context import UIContext
 from ..world_map.display_width import display_width
 from .model import GreyPass
@@ -67,7 +68,7 @@ def show_reader(ctx: UIContext, state: GreyPass, key: str, readers: Mapping[str,
         page = min(page, len(pages) - 1)
         heading = tr("gp.reader.page", view=tr("gp.reader." + key), page=page + 1, count=len(pages))
         _show(ctx, heading, pages[page], footer, width)
-        action = ctx.inp.read_line(prompt).strip().lower()
+        action = normalize_command(ctx.inp.read_line(prompt))
         if not action or action == "x":
             return
         if action in readers:

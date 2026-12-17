@@ -7,6 +7,7 @@ from typing import Any, TYPE_CHECKING
 from ..world_event.rendering import render_event_record
 from ..i18n import tr
 from ..world_location.observation import RumorSummaryView, build_rumor_summary_views, render_rumor_brief
+from .input_backend import normalize_command, parse_decimal
 from .ui_context import UIContext, _default_ctx
 
 if TYPE_CHECKING:
@@ -33,7 +34,7 @@ def _show_rumor_board(sim: Any, ctx: UIContext | None = None) -> None:
         choice = ctx.inp.read_line(tr("rumor_board_prompt")).strip()
         if not choice:
             return
-        normalized = choice.lower()
+        normalized = normalize_command(choice)
         if normalized == "l":
             selected = _read_location_filter(sim.world, ctx=ctx)
             if selected is not None:
@@ -43,14 +44,11 @@ def _show_rumor_board(sim: Any, ctx: UIContext | None = None) -> None:
             location_filter = None
             out.print_dim(f"  {tr('rumor_board_filter_cleared')}")
             continue
-        if not choice.isdigit():
+        number = parse_decimal(normalized)
+        if number is None or not 1 <= number <= len(rumors):
             out.print_error(f"  {tr('invalid_choice')}")
             continue
-        index = int(choice) - 1
-        if index < 0 or index >= len(rumors):
-            out.print_error(f"  {tr('invalid_choice')}")
-            continue
-        _show_rumor_detail(sim, rumors[index], ctx=ctx)
+        _show_rumor_detail(sim, rumors[number - 1], ctx=ctx)
 
 
 def _render_rumor_rows(rumors: list[RumorSummaryView], ctx: UIContext) -> None:

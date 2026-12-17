@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from ..i18n import tr
+from .input_backend import parse_decimal
 from .ui_context import UIContext, _default_ctx
 
 
@@ -37,5 +38,5 @@ def _read_bounded_int(
     """Read an integer response, falling back to default and clamping to bounds."""
     ctx = _default_ctx(ctx)
     raw = ctx.inp.read_line(prompt).strip()
-    value = int(raw) if raw.isdigit() else default
-    return max(minimum, min(maximum, value))
+    value = parse_decimal(raw)
+    return max(minimum, min(maximum, default if value is None else value))
