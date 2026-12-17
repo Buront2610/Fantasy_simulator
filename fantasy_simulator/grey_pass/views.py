@@ -194,7 +194,8 @@ def decision_board(state: GreyPass) -> DecisionBoard:
             commands += (tr("gp.hint.pupil"),)
         return DecisionBoard("", "", (), (), (), commands)
     available = choices(state)
-    warnings = [tr("gp.urgent")] if state.people["patient"].is_dying else []
+    urgent = tr("gp.urgent") if state.people["patient"].is_dying else ""
+    warnings = [urgent] if urgent else []
     # Only compare today's actual itineraries. A repair or a new guide could change tomorrow's options.
     last_departures = [KEYS[key] for key, deadline in DISPATCH_DEADLINES.items()
                        if key in available and state.day + available[key].days == deadline]
@@ -225,6 +226,7 @@ def decision_board(state: GreyPass) -> DecisionBoard:
         commands=commands,
         offers_heading=tr("gp.orders"),
         priority_footer=tuple(priority_footer),
+        urgent=urgent,
     )
 
 

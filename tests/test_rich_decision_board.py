@@ -98,3 +98,23 @@ def test_installed_entrypoint_rich_and_plain_write_identical_saves(locale, tmp_p
     assert saves["plain"] == saves["rich"]
     assert ("── 指示" if locale == "ja" else "── Orders") in outputs["rich"]
     assert not _SGR.search(outputs["rich"])
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+@pytest.mark.parametrize("width,height", [(28, 18), (36, 24), (56, 24), (80, 14)])
+def test_tty_critical_details_stay_at_end_of_overflowing_board(locale, width, height, localize):
+    localize(locale)
+    state = new_game()
+    for action in ("elder", "wait", "wait"):
+        act(state, action)
+    board = views.decision_board(state)
+    backend, output = _backend(width, no_color=True)
+    backend._console.height = height
+    print_rich_decision_board(backend, board)
+    rows = _SGR.sub("", output.getvalue()).splitlines()
+    visible = " ".join(" ".join(rows[-(height - 1):]).split())
+    assert "[8] [9]" in visible
+    assert all(rows.count(row) >= 2 for row in rows[:1])
+    for line in (board.goal, board.urgent):
+        # Japanese lines may wrap within words, so compare without spaces.
+        assert "".join(line.split()) in "".join(visible.split())
