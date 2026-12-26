@@ -114,33 +114,53 @@ def _recover(grammar: LanguageGrammar, item: Artifact) -> GlossedUtterance | Non
     return original
 
 
-def _reading(grammar: LanguageGrammar, text: GlossedUtterance, known: Mapping[str, int]) -> InscriptionReading:
+def _construction(text: GlossedUtterance) -> tuple[tuple[tuple[str, str], ...], ...]:
+    """Word order, bound/free markers and their underlying forms, independent of regular sound shifts."""
+    return tuple(tuple(
+        (key, "" if key.islower() else form) for key, form in zip(token.root_keys, token.underlying)
+    ) for token in text.tokens)
+
+
+def _reading(
+    grammar: LanguageGrammar, text: GlossedUtterance, known: Mapping[str, int], year: int,
+    remembered: frozenset[str],
+) -> InscriptionReading:
     direct = known.get(text.language_key, 0)
-    if direct >= 35:
+    if direct >= 35 and grammar.history.stage(text.language_key, year=year).matches(text.stage_id):
         return InscriptionReading(text, direct)
-    # A recognizable word on the stone gives a clue to that word alone.
+    # Compare each old root to today's vocabulary, including that of the same language.
     cursor = int(text.stage_id.split(":")[1])
-    roots = {root for token in text.tokens for root in token.root_keys if root in grammar.lexicon.roots}
-    recognized = set()
-    best = direct
+    roots = InscriptionReading(text, direct).words
+    recognized = set(remembered & roots)
+    best = max(min(34, direct), 35 if recognized else 0)
     for key, score in known.items():
-        if score < 50 or key not in grammar.lexicon.languages:
+        native = key == text.language_key
+        if score < (35 if native else 50) or key not in grammar.lexicon.languages:
             continue
         for root in roots:
-            distance = grammar.distance(text.language_key, key, (root,), first_cursor=cursor)
-            hint = min(60, round(score * (1 - distance)))
+            distance = grammar.distance(text.language_key, key, (root,), year=year, first_cursor=cursor)
+            hint = round(score * (1 - distance))
             if hint >= 35:
                 recognized.add(root)
-                best = max(best, hint)
+                best = max(best, min(60, hint))
+    if direct >= 35 and recognized == roots:
+        if direct < 75:
+            return InscriptionReading(text, direct)
+        modern = grammar.utterance(text.language_key, text.frame_key, year=year,
+                                   bindings=text.translation_params)
+        if _construction(text) == _construction(modern):
+            return InscriptionReading(text, direct)
     return InscriptionReading(text, best, frozenset(recognized))
 
 
-def read_inscription(world: World, item: Artifact, known: Mapping[str, int]) -> InscriptionReading | None:
+def read_inscription(
+    world: World, item: Artifact, known: Mapping[str, int], *, remembered: frozenset[str] = frozenset(),
+) -> InscriptionReading | None:
     grammar = grammar_for(world)
     original = _recover(grammar, item)
     if original is None:
         return None
-    return _reading(grammar, original, known)
+    return _reading(grammar, original, known, world.year, remembered)
 
 
 def learned_words(world: World, item: Artifact, reader: Character) -> frozenset[str]:
@@ -154,15 +174,14 @@ def learned_words(world: World, item: Artifact, reader: Character) -> frozenset[
         if entry.primary_actor_id == reader.char_id and entry.render_params["artifact_id"] == item.artifact_id
         and entry.render_params["taught_root"] is not None
     )
-    return taught
+    recorded = frozenset(
+        word for note in world.get_events_by_kind("inscription_studied")
+        if note.primary_actor_id == reader.char_id and note.render_params["artifact_id"] == item.artifact_id
+        for word in note.render_params["words"]
+    )
+    return taught | recorded
 
 
 def reading_for(world: World, item: Artifact, reader: Character) -> InscriptionReading | None:
     """A lesson follows the person, but is evidence only for the particular source."""
-    current = read_inscription(world, item, reader.known_languages)
-    if current is None or current.recognized_roots is None:
-        return current
-    taught = learned_words(world, item, reader)
-    if not taught:
-        return current
-    return replace(current, proficiency=max(35, current.proficiency), recognized_roots=current.words | taught)
+    return read_inscription(world, item, reader.known_languages, remembered=learned_words(world, item, reader))

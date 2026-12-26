@@ -17,7 +17,8 @@ from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_results import _update_dirty_state_for_action
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.world_history.retention import compact_world_history
-from fantasy_simulator.world_language.inscriptions import reading_for
+from fantasy_simulator.language.state import LanguageEvolutionRecord
+from fantasy_simulator.world_language.inscriptions import read_inscription, reading_for
 from fantasy_simulator.world_language.studies import saved_reading
 from tests.test_adventure_decisions import _ctx
 from tests.test_crossroads import silver
@@ -199,6 +200,19 @@ def test_a_lesson_preserves_one_word_after_death_and_transfer(game, relation, tm
             assert not show_studies(restored, ctx)
             assert teacher.name in ctx.out.text and pupil.name in ctx.out.text
             assert reading.partial_gloss(locale) in ctx.out.text
+
+
+def test_a_reader_remembers_their_own_attested_words_on_this_source_only(game):
+    world = game.world
+    note = notes(game)[0]
+    item = world.assets.artifacts[note.render_params["artifact_id"]]
+    tess = world.get_character_by_id("tess")
+    world.language_evolution_history.append(LanguageEvolutionRecord(
+        world.year, "sindral", kind="lexical", payload={"root_key": "old", "form": "zzzzzzzzzz"},
+    ))
+    assert reading_for(world, item, tess).words == {"old"}
+    assert not read_inscription(world, item, tess.known_languages).words
+    assert saved_reading(note).words == {"old"}
 
 
 def test_later_interpretation_is_separate_from_the_original_and_not_duplicated(game):

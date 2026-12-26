@@ -126,6 +126,59 @@ def test_contact_can_unlock_one_old_word_without_rewriting_the_stone(before_disc
     assert read_inscription(restored, item, {"sindral": 49}).proficiency < 35
 
 
+def test_a_fluent_modern_reader_can_miss_a_replaced_word_in_their_own_language(before_discovery):
+    sim = before_discovery
+    sim._advance_scheduled_adventures()
+    world = sim.world
+    item = world.assets.artifacts[LORE]
+    known = {"khazic": 100}
+    original = read_inscription(world, item, known)
+    assert original.proficiency == 100 and "gate" in original.words
+    world.language_evolution_history.append(LanguageEvolutionRecord(
+        world.year, "khazic", kind="lexical", payload={"root_key": "gate", "form": "zzzzzzzzzz"},
+    ))
+    reading = read_inscription(world, item, known)
+    assert reading.text == original.text
+    assert reading.words == original.words - {"gate"}
+    assert 35 <= reading.proficiency < 75
+    assert "gate" not in reading.partial_gloss("en")
+    restored = Simulator.from_dict(sim.to_dict()).world
+    assert read_inscription(restored, item, known) == reading
+
+
+@pytest.mark.parametrize(("kind", "payload"), [
+    ("syntax", {"parameter": "clause_order", "value": "SVO"}),
+    ("morphology", {"morpheme_key": "PST", "form": "zzz"}),
+])
+def test_a_changed_construction_can_leave_all_words_familiar_but_the_sentence_uncertain(
+    before_discovery, kind, payload,
+):
+    sim = before_discovery
+    sim._advance_scheduled_adventures()
+    world = sim.world
+    item = world.assets.artifacts[LORE]
+    known = {"khazic": 90}
+    original = read_inscription(world, item, known)
+    world.language_evolution_history.append(LanguageEvolutionRecord(world.year, "khazic", kind=kind, payload=payload))
+    reading = read_inscription(world, item, known)
+    assert reading.words == original.words and reading.text == original.text
+    assert reading.proficiency < 75
+    assert grammar_for(world).utterance("khazic", "gate_closed", year=world.year).surface != item.inscription
+
+
+def test_legacy_future_sound_import_is_not_yet_part_of_a_readers_vocabulary(before_discovery):
+    sim = before_discovery
+    sim._advance_scheduled_adventures()
+    world = sim.world
+    item = world.assets.artifacts[LORE]
+    known = {"khazic": 35}
+    original = read_inscription(world, item, known)
+    world.language_evolution_history.append(LanguageEvolutionRecord(world.year + 1, "khazic", "b", "p"))
+    assert read_inscription(world, item, known) == original
+    world.year += 1
+    assert read_inscription(world, item, known).words == original.words - {"gate"}
+
+
 def test_failed_publication_rolls_back_the_new_cache_with_its_text(before_discovery, monkeypatch):
     def fail(*_):
         assert before_discovery.world.assets.artifacts[LORE].inscription
