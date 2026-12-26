@@ -84,3 +84,55 @@ def test_builder_going_home_is_not_a_benefit_to_another_party(closure):  # noqa:
     row, = repair_history(sim.world)
     assert row.first_crossing is None and row.loans == ()
     assert tr("repair.unconfirmed") in repair_history_lines(sim.world, row)
+
+
+@pytest.fixture(scope="module")
+def archived_crossing():
+    sim = new_crossroads()
+    play_opening(sim, _ctx("1", "4"))
+    for location in sim.world.grid.values():
+        location.recent_event_ids.clear()
+    compact_world_history(sim.world, max_completed_adventures=0, max_event_records=1, recent_years=-1)
+    assert not sim.world.completed_adventures
+    return sim.to_dict()
+
+
+@pytest.mark.parametrize("key,value", [
+    ("days", 0), ("days", True), ("days", 16), ("days_saved", -1), ("days_saved", False), ("days_saved", 14),
+    ("route_id", "route_007"), ("builder_id", "tess"), ("builder", "Tess"), ("reopening_id", "missing"),
+    ("adventure_id", "other"), ("cause_event_ids", []), ("primary_actor_id", "ivo"), ("participant_roles", {}),
+    ("location_id", "loc_frostpeak_summit"), ("summary_key", "events.adventure_repaired_crossing.summary"),
+])
+def test_crossing_requires_the_original_work_and_journey_even_after_archive(archived_crossing, key, value):
+    payload = deepcopy(archived_crossing)
+    record, = (e for e in payload["world"]["event_records"] if e["kind"] == "adventure_repaired_crossing")
+    header = {"cause_event_ids", "primary_actor_id", "location_id", "summary_key"}
+    target = record if key in header else record["render_params"]
+    target[key] = value
+    with pytest.raises(ValueError, match="crossing"):
+        Simulator.from_dict(payload)
+
+
+def test_crossing_is_checked_before_write_and_cannot_be_counted_twice(archived_crossing):
+    sim = Simulator.from_dict(deepcopy(archived_crossing))
+    crossing = repair_history(sim.world)[0].first_crossing
+    sim.world.event_records.append(replace(crossing, record_id="duplicate"))
+    with pytest.raises(ValueError, match="crossing"):
+        sim.to_dict()
+
+
+def test_an_unrelated_reopening_cannot_restore_or_extend_the_original_saving(archived_crossing):
+    sim = Simulator.from_dict(deepcopy(archived_crossing))
+    world = sim.world
+    for blocked in (True, False):
+        world.apply_route_blocked_change("route_002", blocked, recording=sim._world_change_recording())
+    for location in world.grid.values():
+        location.recent_event_ids.clear()
+    compact_world_history(world, max_event_records=1, recent_years=-1)
+    restored = Simulator.from_dict(sim.to_dict())
+    history, = repair_history(restored.world)
+    assert history.status == "reopened" and history.first_crossing.primary_actor_id == "tess"
+    records = restored.world.event_records
+    records.append(records.pop(records.index(history.first_crossing)))
+    with pytest.raises(ValueError, match="crossing"):
+        restored.to_dict()
