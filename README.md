@@ -228,7 +228,13 @@ The first to find it takes it. The destination list includes dated reports of
 closed roads by sites with local texts. If a finder can read a road clue,
 use **25** on the day of discovery to delay the return by one day and survey
 the site. When someone can supply three moon silver, compare the opening
-dates and injury risks of eligible builders under **25**.
+dates and chances of encountering a hazard under **25**. A hazard can leave the builder unhurt.
+
+In **24**, look for **On-site** next to an owner with three moon silver.
+If the road starts where they are, they can work from that side even when
+no other town is reachable. Check who is waiting and the last day the
+road can reopen. Working quickly can save a day when the crew encounters
+a risky approach. Cancelling leaves unused silver with its original holder.
 
 After a repair, **5 → 8** appears if another explorer could benefit from the
 road and nobody else has a recorded benefit yet. Compare the earliest arrival
