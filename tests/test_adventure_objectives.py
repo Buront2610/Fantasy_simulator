@@ -41,6 +41,20 @@ def finish(sim, run):
     pytest.fail("Rescue did not finish within its finite itinerary")
 
 
+def test_unharmed_rescuers_still_treat_the_patient(rescue_case, monkeypatch):
+    from fantasy_simulator.adventure.combat import AdventureHazardResult
+
+    sim, run, _, target = rescue_case
+    monkeypatch.setattr(AdventurePolicyEngine, "compute_injury_chance", lambda *_: 1)
+    monkeypatch.setattr("fantasy_simulator.adventure.hazards.resolve_adventure_hazard_combat",
+                        lambda *_: AdventureHazardResult(0, "guard", 2, False))
+    finish(sim, run)
+    facts = [record.kind for record in sim.world.event_records if record.record_id in run.related_event_ids]
+    assert facts.count("adventure_encounter") == facts.count("adventure_rescued") == 1
+    assert run.objective.status == "completed" and target.location_id == run.origin
+    assert target.injury_status == "injured"
+
+
 def test_rescue_treats_transports_and_remembers_real_target(rescue_case):
     sim, run, hero, target = rescue_case
     initial_supplies = run.schedule.provisions

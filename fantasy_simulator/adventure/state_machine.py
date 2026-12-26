@@ -32,6 +32,19 @@ if TYPE_CHECKING:
     from ..world import World
 
 
+def _finish_at_destination(world: "World", run: AdventureRunLike,
+                           hazard: AdventureStepResult | None) -> AdventureStepResult | None:
+    """An unharmed party can hand over the cargo or treat the patient before leaving."""
+    if hazard is not None and hazard.facts[0].kind != "adventure_encounter":
+        return hazard
+    work = deliver_cargo(world, run) or perform_rescue(world, run)
+    if work is None or hazard is None:
+        return work or hazard
+    return AdventureStepResult(
+        work.adventure_id, work.new_state, hazard.facts + work.facts, hazard.summaries + work.summaries,
+    )
+
+
 class AdventureStateMachine:
     def __init__(self, run: AdventureRunLike, choice_cls: Type[Any]) -> None:
         self.run = run
@@ -127,14 +140,14 @@ class AdventureStateMachine:
         elif self.run.is_party and members:
             injured_member = rng.choice(members)
 
+        hazard = None
         if roll < injury_chance:
-            return resolve_hazard_band(self.run, injured_member, character, world, rng, destination_name)
-        if roll < critical_chance:
-            return resolve_critical_hazard(self.run, injured_member, world, rng, destination_name)
-
-        rescue_result = deliver_cargo(world, self.run) or perform_rescue(world, self.run)
-        if rescue_result is not None:
-            return rescue_result
+            hazard = resolve_hazard_band(self.run, injured_member, character, world, rng, destination_name)
+        elif roll < critical_chance:
+            hazard = resolve_critical_hazard(self.run, injured_member, world, rng, destination_name)
+        result = _finish_at_destination(world, self.run, hazard)
+        if result is not None:
+            return result
 
         kind: AdventureFactKind
         discovery, asset_details = None, {}

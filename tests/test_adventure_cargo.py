@@ -199,6 +199,26 @@ def test_lost_cargo_cannot_be_fabricated_at_destination(cargo_world):
     Simulator.from_dict(sim.to_dict())
 
 
+@pytest.mark.parametrize("roll", [0.1, 0.55])
+def test_unharmed_encounter_still_unloads_with_separate_receipts(cargo_world, monkeypatch, roll):
+    sim, hero = cargo_world
+    run = depart(sim, hero)
+    advance_due(sim, run)
+    advance_due(sim, run)
+    monkeypatch.setattr(sim.rng, "random", lambda: roll)
+    monkeypatch.setattr(AdventurePolicyEngine, "compute_injury_chance", lambda *_: 0.45)
+    monkeypatch.setattr("fantasy_simulator.adventure.hazards.resolve_adventure_hazard_combat",
+                        lambda *_: AdventureHazardResult(0, "cargo hazard", 1, False))
+    advance_due(sim, run)
+    records = [event for event in sim.world.event_records if event.record_id in run.related_event_ids]
+    assert [event.kind for event in records[-2:]] == ["adventure_encounter", "adventure_cargo_delivered"]
+    assert sim.world.assets.operations[f"cargo:{run.adventure_id}:deliver"]["event_id"] == records[-1].record_id
+    assert run.objective.status == "completed"
+    finish(sim, run)
+    assert run.outcome == "safe_return"
+    Simulator.from_dict(sim.to_dict())
+
+
 def test_cumulative_serious_injury_leaves_goods_at_actual_site(cargo_world, monkeypatch):
     sim, hero = cargo_world
     run = depart(sim, hero)
