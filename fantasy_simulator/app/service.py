@@ -17,6 +17,7 @@ from .estate_visits import copy_estate, estate_visits
 from .inscription_studies import study_inscription, study_options
 from .exploration import exploration_leaders, exploration_options, start_exploration
 from .relief import rescue_calls, start_rescue
+from .repair_outings import repair_outings
 from .transport_plans import cargo_destinations, cargo_options
 from ..world_event.watch import WatchTarget
 from .watch import advance_until_watch, watch_summary
@@ -115,10 +116,12 @@ class FantasyAppService:
         if name == "get_exploration_options":
             if "leader_id" not in command:
                 return {"leaders": [{"leader_id": actor.char_id, "origin": actor.location_id, "name": actor.name}
-                                    for actor in exploration_leaders(sim)]}
+                                    for actor in exploration_leaders(sim)],
+                        "repair_outings": [offer.to_dict() for offer in repair_outings(sim)]}
             leader_id = _required_string(command, "leader_id")
             return {"plans": [plan.to_dict() for plan in exploration_options(sim, leader_id)]}
-        if set(command) != {"command", "target", "plan"} or not isinstance(command["plan"], dict):
+        required = {"command", "target", "plan"}
+        if set(command) not in (required, required | {"reopening_id"}) or not isinstance(command["plan"], dict):
             raise ValueError("Expected an exploration plan and target")
         requested = command["plan"]
         options = exploration_options(sim, _required_string(requested, "leader_id"))
@@ -126,6 +129,10 @@ class FantasyAppService:
         plan = next((p for p in options if p.to_dict() == requested), None)
         if plan is None or json.dumps(plan.to_dict(), sort_keys=True) != json.dumps(requested, sort_keys=True):
             raise ValueError("Stale or invalid exploration plan")
+        if "reopening_id" in command:
+            ref = _required_string(command, "reopening_id")
+            if not any(item.reopening_id == ref and item.plan == plan for item in repair_outings(sim)):
+                raise ValueError("Stale or invalid reopening for this exploration")
         run = start_exploration(sim, plan, _required_string(command, "target"))
         return {"adventure_id": run.adventure_id}
 

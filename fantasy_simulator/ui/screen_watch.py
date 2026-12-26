@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING
 from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
 from ..app.relief import RescueCall, rescue_calls, start_rescue
+from ..app.repair_outings import repair_outings
 from ..world_event.watch import WatchTarget
 from ..app.watch import advance_until_watch, tracked_journeys, watch_summary
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
 from ..world_language.studies import saved_reading
 from .inscription_presenter import lesson_word
-from .screen_exploration import request_exploration
+from .screen_exploration import request_exploration, request_repair_outing
 from .screen_input import _get_numeric_choice
 from .screen_simulation import _advance_auto, _simulation_date_label
 
@@ -233,6 +234,9 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
     calls = rescue_calls(sim)
     labels.append(tr("watch.send" if calls else "watch.no_reports"))
     labels.append(tr("search.open"))
+    outings = repair_outings(sim)
+    if outings:
+        labels.append(tr("search.crossing"))
     for i, label in enumerate(labels, 1):
         ctx.out.print_line(f"  {i}. {label}")
     choice = _get_numeric_choice(tr("watch.pick"), len(labels), ctx=ctx, retry=True)
@@ -247,6 +251,8 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
         return _send_help(sim, ctx, calls)
     if choice == 6:
         return request_exploration(sim, ctx)
+    if choice == 7:
+        return request_repair_outing(sim, ctx, outings)
     if choice == 4:
         before = sim.elapsed_days
         _advance_auto(sim, ctx=ctx)

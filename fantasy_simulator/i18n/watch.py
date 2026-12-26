@@ -4,6 +4,18 @@ WATCH_JA = {
     "watch.menu": "旅を見届ける／探索・救助を頼む／自動進行",
     "watch.no_reports": "救助要請なし",
     "search.open": "探索を頼む　道を直す月銀、または現地の史料を探す",
+    "search.crossing": "直した道で誰をどこへ送れるか見る",
+    "search.crossing_terms": (
+        "開通後、まだ他の隊の通行記録がない道です。"
+        "今の道で早く着く案と、あれば現地の危険が低い案を示します。道中の無事は保証されません。"
+    ),
+    "search.crossing_offer": (
+        "{index}. {builder}が直した道を使う　{name}　{start} → {destination}　"
+        "{day}日目着　{effect}　現地で「{mode}」なら危険に遭う確率 {risk}%"
+    ),
+    "search.only_route": "この道がないと到達できません",
+    "search.shortcut": "この道がない場合より往路が{days}日短縮",
+    "search.crossing_changed": "道か探索の条件が変わりました。派遣を見送りました。",
     "search.day_one": "初日に探索隊を送るには [{number}] → [7]。旅の続きを見るには [{number}] → [1]。",
     "search.blocked": "探索に出られる人がいません。負傷、年齢、別の任務、冒険の進行設定を確認してください。",
     "search.pending": "先に保留中の判断を確定してください。",
@@ -76,6 +88,18 @@ WATCH_EN = {
     "watch.menu": "Follow a journey / Send an explorer or rescuer / Auto-advance",
     "watch.no_reports": "No calls for help",
     "search.open": "Send an explorer for moon-silver to repair roads or a fragment of local history",
+    "search.crossing": "See who could explore along a repaired road",
+    "search.crossing_terms": (
+        "No other party has a recorded crossing since the repair. Compare an early arrival and, "
+        "if available, a lower hazard risk at the site. The journey itself also carries risks."
+    ),
+    "search.crossing_offer": (
+        "{index}. On the road {builder} repaired, send {name} from {start} to {destination}. "
+        "Arrive day {day}. {effect} Hazard risk at the site with “{mode}” is {risk}%."
+    ),
+    "search.only_route": "There is no other way there.",
+    "search.shortcut": "The outward trip saves {days} days.",
+    "search.crossing_changed": "The road or expedition changed. Nobody left.",
     "search.day_one": "Send an explorer on day one with [{number}] → [7]. Follow their journey with [{number}] → [1].",
     "search.blocked": "No one can set out. Check injuries, ages, current missions and adventure settings.",
     "search.pending": "Resolve the outstanding decision first.",

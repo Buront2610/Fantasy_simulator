@@ -8,7 +8,7 @@ from ..adventure.results import AdventureStepResult, step_fact_result
 from ..adventure.roadwork import latest_route_change
 from ..adventure.roles import capability
 from ..adventure.routing import capture_travel_network, shortest_itinerary
-from ..adventure.schedule import PACE_DURATION
+from ..adventure.schedule import PACE_DURATION, mission_intervals
 from ..assets.roadwork import validate_repair_events
 from ..world_event.queries import recent_records
 from .adventure_travel import _leg_days, plan_departure
@@ -55,13 +55,30 @@ def commit_repair(sim: Any, run: Any, transaction: Any) -> None:
                    members=[world.get_character_by_id(run.character_id)])
 
 
-def _alternative_days(network: Any, leg: TravelLeg, interval: int, pace: float, scout: float) -> int | None:
-    without = {site: tuple(edge for edge in links if edge.route_id != leg.route_id)
+def _alternative_days(
+    network: Any, route: TravelLeg, interval: int, pace: float, scout: float,
+    *, journey: tuple[str, str] | None = None,
+) -> int | None:
+    start, end = journey or (route.origin, route.destination)
+    without = {site: tuple(edge for edge in links if edge.route_id != route.route_id)
                for site, links in network.items()}
-    detour = shortest_itinerary(without, leg.origin, leg.destination)
+    detour = shortest_itinerary(without, start, end)
     if not detour:
         return None
     return sum(_leg_days(edge, interval, pace, scout) for edge in detour)
+
+
+def exploration_shortcut(
+    sim: Any, network: Any, actor: Any, destination: str, outbound: int, leg: TravelLeg,
+) -> tuple[int | None, int | None]:
+    """Compare this leg AND the whole outward trip. A detour may bypass both endpoints."""
+    interval, _ = mission_intervals("explore", sim._adventure_interval(),
+                                    sim.world._setting_bundle.world_definition.route_days_per_cost)
+    pace, scout = PACE_DURATION["standard"], capability([actor], "scout").score
+    alternate = _alternative_days(network, leg, interval, pace, scout, journey=(actor.location_id, destination))
+    detour = _alternative_days(network, leg, interval, pace, scout)
+    return (None if alternate is None else alternate - outbound,
+            None if detour is None else detour - _leg_days(leg, interval, pace, scout))
 
 
 def _recent_repair(world: Any, run: Any, route_id: str) -> tuple[Any, Any] | None:
