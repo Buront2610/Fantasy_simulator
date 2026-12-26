@@ -1,0 +1,66 @@
+"""Check the evidence needed to replay each prefix of a language history."""
+
+from __future__ import annotations
+
+from typing import Sequence
+
+from ..content.setting_bundle_schema import WorldDefinition
+from .forks import validate_branch_dates
+from .grammar import LanguageGrammar
+from .grammar_schema import require_key
+from .state import LanguageEvolutionRecord
+
+
+def _validate_lexeme(grammar: LanguageGrammar, record: LanguageEvolutionRecord, index: int) -> None:
+    data = record.payload
+    root = require_key(data.get("root_key"), "root_key")
+    form = require_key(data.get("form"), "form")
+    if root not in grammar.lexicon.roots or any(c.isspace() or c == "+" for c in form) or not form.isprintable():
+        raise ValueError(f"Invalid lexical change for {root}")
+    fields = {"root_key", "form"}
+    source = {"source_language_key", "source_root_key", "source_stage_id", "source_form"}
+    if record.kind == "lexical":
+        if "origin_kind" in data:
+            require_key(data["origin_kind"], "origin_kind")
+            fields.add("origin_kind")
+        if data.keys() == fields:
+            return
+    if data.keys() != fields | source:
+        raise ValueError("Invalid lexical source fields")
+    donor = grammar.lexeme(data["source_language_key"], data["source_root_key"], cursor=index)
+    stage = grammar.history.stage(donor.language_key, cursor=index)
+    if donor.surface != data["source_form"] or not stage.matches(data["source_stage_id"]):
+        raise ValueError("Lexical source does not match the donor at the time of the change")
+
+
+def validate_language_history(
+    definition: WorldDefinition, history: Sequence[LanguageEvolutionRecord], year: int,
+) -> None:
+    """Validate raw fields, references and causality before writing or using a save."""
+    if not history:
+        return
+    for record in history:
+        record.validate()
+    if all(record.kind == "sound" for record in history):
+        # Legacy callers can import dated sound events ahead of the calendar.
+        # The original clock contract still applies to these sound-only saves.
+        validate_branch_dates(history)
+        languages = {language.language_key for language in definition.languages}
+        if any(record.language_key not in languages for record in history):
+            raise ValueError("Unknown language in language history")
+        return
+
+    validate_branch_dates(history, year)
+    grammar = LanguageGrammar(definition, history)
+    for index, record in enumerate(history):
+        key = record.language_key
+        if key not in grammar.lexicon.languages:
+            raise ValueError(f"Unknown language in language history: {key}")
+        if record.kind == "split":
+            grammar.history.stage(key, cursor=index + 1)
+        elif record.kind == "syntax":
+            grammar.syntax(key, cursor=index + 1)
+        elif record.kind == "morphology":
+            grammar.morphology(key, cursor=index + 1)
+        elif record.kind in ("borrowing", "lexical"):
+            _validate_lexeme(grammar, record, index)

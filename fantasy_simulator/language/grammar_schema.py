@@ -11,6 +11,11 @@ PARTS = frozenset(("noun", "verb", "adj", "adv", "particle"))
 ORDERS = ("SOV", "SVO", "VSO", "VOS", "OVS", "OSV")
 POSITIONS = ("prefix", "suffix", "particle_before", "particle_after")
 CATEGORIES = ("number", "case", "tense", "person", "derivation", "polarity")
+STANDARD_MARKERS = {
+    "PL": ("number", "noun"), "ACC": ("case", "noun"), "GEN": ("case", "noun"),
+    "PST": ("tense", "verb"), "FUT": ("tense", "verb"),
+    "AGENT": ("derivation", "verb"), "PLACE": ("derivation", "noun"),
+}
 SYNTAX_VALUES = {
     "clause_order": ORDERS,
     "adjective_order": ("adj_noun", "noun_adj"),
@@ -64,6 +69,9 @@ class MorphemeDefinition:
         require_key(self.morpheme_key, "morpheme_key")
         if self.category not in CATEGORIES or self.position not in POSITIONS or self.applies_to not in PARTS:
             raise ValueError(f"Invalid morpheme {self.morpheme_key}")
+        expected = STANDARD_MARKERS.get(self.morpheme_key)
+        if expected and (self.category, self.applies_to) != expected:
+            raise ValueError(f"Incompatible category or part of speech for {self.morpheme_key}")
         if not isinstance(self.form, str) or any(ch.isspace() or ch == "+" for ch in self.form):
             raise ValueError(f"Invalid form for {self.morpheme_key}")
 

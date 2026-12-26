@@ -88,7 +88,7 @@ def _register(
 def validate_branch_dates(history: Sequence[LanguageEvolutionRecord], year: int | None = None) -> None:
     """Branches depend on an ordered history and cannot reference the future."""
     if any(first.year > second.year for first, second in pairwise(history)):
-        raise ValueError("Runtime language branches require chronological history")
+        raise ValueError("Language changes require chronological history")
     if year is not None and history and history[-1].year > year:
         raise ValueError("Runtime language history contains future changes")
 

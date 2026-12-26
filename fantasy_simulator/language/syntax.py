@@ -18,6 +18,13 @@ class WordRequest:
     literal: bool = False
 
 
+def _slot(root: str, bindings: Mapping[str, str], features: tuple[str, ...] = ()) -> WordRequest:
+    """All named slots are opaque forms, including places and modifiers."""
+    if root.startswith("$"):
+        return WordRequest(require_key(bindings.get(root[1:]), root), literal=True)
+    return WordRequest(root, features)
+
+
 def seeded_syntax(language_key: str) -> SyntaxProfile:
     # Fictional weights, not a downloaded typological data set.
     rng = random.Random(stable_seed(language_key, "syntax"))
@@ -43,6 +50,8 @@ def syntax_at(stage: Stage) -> SyntaxProfile:
 
 
 def innovate(profile: SyntaxProfile, payload: Mapping[str, str]) -> SyntaxProfile:
+    if payload.keys() != {"parameter", "value"}:
+        raise ValueError("Invalid syntax change fields")
     parameter, value = payload.get("parameter", ""), payload.get("value", "")
     if parameter == "drops_subject" and value in ("true", "false"):
         return replace(profile, drops_subject=value == "true")
@@ -56,17 +65,12 @@ def _noun_phrase(frame: UtteranceFrame, role: str, syntax: SyntaxProfile,
     if role not in frame.roles:
         return []
     features = (("PL",) if role in frame.plural else ()) + (("ACC",) if role == "patient" else ())
-    root = frame.roles[role]
-    if root.startswith("$"):
-        value = require_key(bindings.get(root[1:]), root)
-        phrase = [WordRequest(value, literal=True)]
-    else:
-        phrase = [WordRequest(root, features)]
+    phrase = [_slot(frame.roles[role], bindings, features)]
     if adj := frame.roles.get(role + "_adj"):
-        phrase.insert(0 if syntax.adjective_order == "adj_noun" else len(phrase), WordRequest(adj))
+        phrase.insert(0 if syntax.adjective_order == "adj_noun" else len(phrase), _slot(adj, bindings))
     if gen := frame.roles.get(role + "_gen"):
         pos = 0 if syntax.genitive_order == "gen_noun" else len(phrase)
-        phrase.insert(pos, WordRequest(gen, ("GEN",)))
+        phrase.insert(pos, _slot(gen, bindings, ("GEN",)))
     return phrase
 
 
@@ -90,11 +94,11 @@ def linearize(frame: UtteranceFrame, syntax: SyntaxProfile, bindings: Mapping[st
     }
     place: list[WordRequest] = []
     if location := frame.roles.get("place"):
-        place.append(WordRequest(location))
+        place.append(_slot(location, bindings))
         if adposition := frame.roles.get("adposition"):
-            place.insert(0 if syntax.adposition == "pre" else 1, WordRequest(adposition))
+            place.insert(0 if syntax.adposition == "pre" else 1, _slot(adposition, bindings))
     if adverb := frame.roles.get("adverb"):
-        place.append(WordRequest(adverb))
+        place.append(_slot(adverb, bindings))
     items["O"].extend(place)
     requests = tuple(word for slot in syntax.clause_order for word in items[slot])
     if not requests:

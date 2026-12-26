@@ -5,9 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
-from .grammar_schema import strings
+from .grammar_schema import require_key, strings
 from .utterance import GlossedToken
-from .schema import SoundChangeRuleDefinition, sound_change_rules_from_payload
+from .schema import (
+    VALID_SOUND_CHANGE_CONTEXTS,
+    VALID_SOUND_CHANGE_POSITIONS,
+    SoundChangeRuleDefinition,
+    sound_change_rules_from_payload,
+)
 
 
 def _string_list_payload(payload: Any, *, field_name: str) -> List[str]:
@@ -39,10 +44,28 @@ class LanguageEvolutionRecord:
     payload: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        self.payload = strings(self.payload, "language change payload")
+        self.validate()
+
+    def validate(self) -> None:
+        if type(self.year) is not int:
+            raise ValueError("Language change year must be an integer")
+        require_key(self.language_key, "language_key")
+        if any(not isinstance(v, str) for k, v in vars(self).items() if k not in ("year", "payload")):
+            raise ValueError("Language change fields must be strings")
         if self.kind not in ("sound", "syntax", "morphology", "lexical", "borrowing", "split"):
             raise ValueError(f"Unknown language change kind: {self.kind}")
-        self.payload = strings(self.payload, "language change payload")
-        if self.kind != "sound" and (not self.payload or self.source_token or self.target_token):
+        if self.rule_position not in VALID_SOUND_CHANGE_POSITIONS or not {
+            self.rule_before, self.rule_after
+        } <= VALID_SOUND_CHANGE_CONTEXTS:
+            raise ValueError("Invalid sound change position or context")
+        if self.kind == "sound":
+            if self.payload or (self.target_token and not self.source_token):
+                raise ValueError("Invalid sound change payload")
+        elif not self.payload or self.rule_position != "any" or any((
+            self.source_token, self.target_token, self.added_name_stem, self.added_toponym_suffix,
+            self.rule_key, self.rule_before, self.rule_after, self.rule_description,
+        )):
             raise ValueError(f"Invalid payload for {self.kind}")
 
     def to_dict(self) -> Dict[str, Any]:
@@ -65,23 +88,10 @@ class LanguageEvolutionRecord:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "LanguageEvolutionRecord":
-        return cls(
-            kind=data.get("kind", "sound"),
-            payload=data.get("payload", {}),
-            year=int(data.get("year", 0)),
-            language_key=str(data.get("language_key", "")),
-            source_token=str(data.get("source_token", "")),
-            target_token=str(data.get("target_token", "")),
-            added_name_stem=str(data.get("added_name_stem", "")),
-            added_toponym_suffix=str(data.get("added_toponym_suffix", "")),
-            rule_key=str(data.get("rule_key", "")),
-            rule_before=str(data.get("rule_before", "")),
-            rule_after=str(data.get("rule_after", "")),
-            rule_position=str(data.get("rule_position", "any")),
-            rule_description=str(data.get("rule_description", "")),
-            cause_key=str(data.get("cause_key", "")),
-            cause_event_id=str(data.get("cause_event_id", "")),
-        )
+        try:
+            return cls(**data)
+        except TypeError as exc:
+            raise ValueError("Invalid language change fields") from exc
 
     def to_rule_definition(self) -> SoundChangeRuleDefinition | None:
         if not self.source_token:

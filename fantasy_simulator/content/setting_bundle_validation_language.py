@@ -179,6 +179,8 @@ def validate_utterance_frames(world: WorldDefinition) -> None:
     for frame in world.utterance_frames:
         if frame.frame_key in seen or roots.get(frame.predicate) != "verb":
             raise ValueError(f"Duplicate frame or invalid predicate: {frame.frame_key}")
+        if frame.polarity == "negative" and roots.get("not") != "particle":
+            raise ValueError(f"Negative frame requires the negation particle 'not': {frame.frame_key}")
         seen.add(frame.frame_key)
         for role, root in frame.roles.items():
             if root.startswith("$") and len(root) > 1:

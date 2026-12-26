@@ -66,6 +66,22 @@ def test_discovery_stays_fixed_across_same_year_change_roundtrip_and_locale_swit
     assert before == restored.to_dict()
 
 
+def test_labels_do_not_rewrite_new_inscriptions_and_old_g1_evidence_still_verifies(before_discovery):
+    before_discovery._advance_scheduled_adventures()
+    world = before_discovery.world
+    item = world.assets.artifacts[LORE]
+    old = replace(item, inscription_stage="g1:0:51264e2876a12619:62053c4a6235a7c7:gate_closed")
+    assert read_inscription(world, old, {"khazic": 100}) is not None
+    assert read_inscription(world, replace(old, inscription=old.inscription + "x"), {"khazic": 100}) is None
+    original = read_inscription(world, item, {"khazic": 100})
+    bundle = world.setting_bundle
+    language = next(lang for lang in bundle.world_definition.languages if lang.language_key == "khazic")
+    language.display_name = "Edited"
+    world.setting_bundle = bundle
+    restored = World.from_dict(world.to_dict())
+    assert original is not None and read_inscription(restored, item, {"khazic": 100}) == original
+
+
 def test_unknown_or_unverified_evidence_never_supplies_a_fluent_translation(before_discovery):
     before_discovery._advance_scheduled_adventures()
     world = before_discovery.world
@@ -105,6 +121,18 @@ def test_old_v9_optional_semantic_fields_can_be_absent_without_backfilling_unkno
     old = sim.world.assets.artifacts[LORE]
     assert old.inscription == "" and old.inscription_stage is None
     assert Simulator.from_dict(sim.to_dict()).world.assets.artifacts[LORE] == old
+
+
+def test_generated_discovery_skips_a_custom_inscription_that_requires_a_name(before_discovery):
+    sim = before_discovery
+    bundle = sim.world.setting_bundle
+    frames = bundle.world_definition.utterance_frames
+    index = next(i for i, frame in enumerate(frames) if frame.frame_key == "gate_closed")
+    frames[index] = replace(frames[index], roles={**frames[index].roles, "place": "$site"})
+    sim.world.apply_setting_bundle(bundle)
+    sim._advance_scheduled_adventures()
+    item = sim.world.assets.artifacts[LORE]
+    assert item.inscription == "" and item.inscription_stage is None
 
 
 def test_semantic_place_name_preserves_committed_morphemes_across_load_and_later_change():

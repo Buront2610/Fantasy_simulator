@@ -69,6 +69,9 @@ def inscribe_new_caches(world: World, draft: AssetLedger) -> None:
         frame = _frame_key(site_id, seed.region_type)
         if item.inscription or frame not in grammar.frames:
             continue
+        # A custom frame may require authored names that a generated cache does not know.
+        if any(root.startswith("$") for root in grammar.frames[frame].roles.values()):
+            continue
         text = grammar.utterance(seed.language_key, frame, year=world.year)
         draft.artifacts[item.artifact_id] = replace(
             item, creation_year=text.year, inscription=text.surface,
@@ -85,6 +88,12 @@ def _recover(grammar: LanguageGrammar, item: Artifact) -> GlossedUtterance | Non
     try:
         original = grammar.utterance(item.inscription_language, parts[4],
                                      year=item.creation_year, cursor=int(parts[1]))
+        identity = ":".join(parts[:3])
+        if identity != original.stage_id:
+            stage = grammar.history.stage(item.inscription_language, year=item.creation_year, cursor=int(parts[1]))
+            if not stage.matches(identity):
+                return None
+            original = replace(original, stage_id=identity)
     except ValueError:
         return None
     if original.surface != item.inscription or _reference(original) != item.inscription_stage:

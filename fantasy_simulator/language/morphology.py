@@ -7,17 +7,11 @@ from dataclasses import dataclass, replace
 from typing import Mapping, Sequence
 
 from .chronology import Stage
-from .grammar_schema import MorphemeDefinition, MorphologyProfile
+from .grammar_schema import STANDARD_MARKERS, MorphemeDefinition, MorphologyProfile
 from .lexeme import Lexicon
 from .naming import stable_seed
 from .schema import SoundChangeRuleDefinition
 from .utterance import GlossedToken, GlossedWord
-
-_MARKERS = (
-    ("PL", "number", "noun"), ("ACC", "case", "noun"), ("GEN", "case", "noun"),
-    ("PST", "tense", "verb"), ("FUT", "tense", "verb"),
-    ("AGENT", "derivation", "verb"), ("PLACE", "derivation", "noun"),
-)
 
 
 @dataclass(frozen=True)
@@ -44,7 +38,7 @@ def _generate(lexicon: Lexicon, key: str) -> MorphologyProfile:
     entries = tuple(MorphemeDefinition(
         code, category, inventory.coin(key, "morpheme", code, short=True),
         "suffix" if category == "derivation" else position, pos,
-    ) for code, category, pos in _MARKERS)
+    ) for code, (category, pos) in STANDARD_MARKERS.items())
     return MorphologyProfile("isolating" if isolating else "agglutinative", entries, rng.choice(("initial", "final")))
 
 
@@ -59,6 +53,8 @@ def paradigm_at(lexicon: Lexicon, stage: Stage) -> Paradigm:
         elif step.change is not None and step.change.kind == "morphology":
             data = step.change.payload
             old = {m.morpheme_key: m for m in profile.morphemes}
+            if "morpheme_key" not in data:
+                raise ValueError("Missing morpheme_key in morphology change")
             key = data["morpheme_key"]
             if key in old:
                 entry = MorphemeDefinition.from_dict({**vars(old[key]), **data})
@@ -123,15 +119,14 @@ def stem(lexicon: Lexicon, stage: Stage, key: str) -> Piece:
 
 def _markers(profile: MorphologyProfile, pos: str, requested: Sequence[str]) -> list[MorphemeDefinition]:
     indexed = {m.morpheme_key: m for m in profile.morphemes}
-    valid = {code: (category, part) for code, category, part in _MARKERS}
     seen: set[str] = set()
     result: list[MorphemeDefinition] = []
     for code in requested:
         marker = indexed.get(code)
         if marker is None:
-            if code not in valid:
+            if code not in STANDARD_MARKERS:
                 raise ValueError(f"Unknown marker {code}")
-            category, part = valid[code]
+            category, part = STANDARD_MARKERS[code]
             if category == "derivation":
                 raise ValueError(f"Derivation is unavailable: {code}")
         else:

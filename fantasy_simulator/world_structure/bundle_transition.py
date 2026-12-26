@@ -7,6 +7,7 @@ from typing import Any, Callable, Tuple
 from ..character_model.life_stages import compile_life_stages
 from ..content.setting_bundle import SettingBundle, validate_setting_bundle
 from ..language.forks import registration_keys
+from ..language.history_validation import validate_language_history
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
     resolve_propagation_rule_overrides,
@@ -97,11 +98,13 @@ def apply_setting_bundle(
     next_definition = bundle.world_definition
     next_language_signature = language_signature(next_definition)
     if registration_keys(world.language_evolution_history) and (
-        previous_definition.languages != next_definition.languages
+        previous_language_signature != next_language_signature
         or previous_definition.semantic_roots != next_definition.semantic_roots
         or previous_definition.language_root_realizations != next_definition.language_root_realizations
     ):
         raise ValueError("Cannot replace the founding language definitions of registered daughter languages")
+    if previous_language_signature == next_language_signature:
+        validate_language_history(next_definition, world.language_evolution_history, world.year)
     previous_locations = list(getattr(world, "grid", {}).values())
     previous_site_names = {
         seed.location_id: (seed.language_key, seed.native_name, tuple(seed.toponym_roots))

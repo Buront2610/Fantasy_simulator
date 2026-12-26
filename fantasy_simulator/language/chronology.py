@@ -48,6 +48,10 @@ class Stage:
     def key(self) -> str:
         return self.steps[-1].key
 
+    def matches(self, identity: str) -> bool:
+        """Early g1 references also included the author-facing display labels."""
+        return self.stage_id == identity or _identity(self.steps, include_labels=True) == identity
+
 
 def _static(language: LanguageDefinition, cursor: int) -> Step:
     shifts = tuple(SoundChangeRuleDefinition(
@@ -56,13 +60,14 @@ def _static(language: LanguageDefinition, cursor: int) -> Step:
     return Step(language, shifts + tuple(language.sound_change_rules), cursor=cursor)
 
 
-def _identity(steps: tuple[Step, ...]) -> str:
+def _identity(steps: tuple[Step, ...], *, include_labels: bool = False) -> str:
     # JSON key sorting does not erase the order of the legacy shift map.
-    trace = [
-        (step.key, step.change.to_dict() if step.change else step.language.to_dict(),
-         [rule.to_dict() for rule in step.rules])
-        for step in steps
-    ]
+    trace = []
+    for step in steps:
+        data = step.change.to_dict() if step.change else step.language.to_dict()
+        if not include_labels and not step.change:
+            data.pop("display_name", None)
+        trace.append((step.key, data, [rule.to_dict() for rule in step.rules]))
     digest = sha256(json.dumps(trace, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     return f"g{GENERATOR_VERSION}:{max(step.cursor for step in steps)}:{digest}"
 
