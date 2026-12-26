@@ -1,5 +1,6 @@
 """Authored starting communities for the standard Aethoria campaign."""
 
+from ..language.innovation_rules import LanguageInnovation
 from .cultures import CultureRule
 
 
@@ -25,3 +26,13 @@ def campaign_customs() -> list[CultureRule]:
     excluded = ("lineal", "siblings", "avuncular", "first_cousins")
     return [CultureRule(key, homes, excluded_relations=excluded, friendly_sparring=True)
             for key, homes in _HOMES.items()]
+
+
+def campaign_innovations() -> list[LanguageInnovation]:
+    """The common-language market keeps a record of traders and changes of era."""
+    return [
+        LanguageInnovation("route_reopened", "borrowing", 75, {"root_key": "salt"}, "aethic_common"),
+        LanguageInnovation("route_blocked", "morphology", 100, {"morpheme_key": "PL"}),
+        LanguageInnovation("era_shifted", "lexical", 100,
+                           {"root_key": "market", "modifier": "merchant", "head": "hall"}, "aethic_common"),
+    ]

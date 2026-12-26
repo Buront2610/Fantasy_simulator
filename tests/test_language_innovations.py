@@ -6,6 +6,7 @@ import pytest
 
 from fantasy_simulator.adventure.policy import AdventurePolicyEngine
 from fantasy_simulator.adventure.roadwork import available_repairs
+from fantasy_simulator.app.campaign import campaign_world
 from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.character import Character
 from fantasy_simulator.content.setting_bundle import validate_setting_bundle
@@ -293,3 +294,36 @@ def test_attested_order_is_compared_before_later_same_year_contact():
     ))
     assert grammar_for(world).syntax("sindral").clause_order != edit.payload["value"]
     assert World.from_dict(world.to_dict()).to_dict() == world.to_dict()
+
+
+def test_campaign_contacts_affect_the_market_without_erasing_differences_in_word_order():
+    world = campaign_world()
+    old = campaign_world(reference=None)
+    assert [rule.trigger for rule in old.setting_bundle.world_definition.language_innovations] == ["road_repaired"]
+    market = "aethic_common"
+    original = grammar_for(world).utterance(market, "market_record", year=world.year)
+    contacts = []
+    for state in (world, old):
+        reopen(state)
+        contacts.append(reopen(state, "route_014"))
+        assert state.apply_era_shift("age_of_tides")
+    assert not innovations(old)
+    edits = innovations(world)
+    assert {edit.kind for edit in edits} == {"borrowing", "morphology", "lexical"}
+    loan, = [edit for edit in edits if edit.kind == "borrowing"]
+    assert loan.language_key == market and loan.payload["root_key"] == "salt"
+    assert loan.payload["source_language_key"] == "orcish_steppe"
+    assert loan.cause_event_id == contacts[0].record_id
+    compound, = [edit for edit in edits if edit.kind == "lexical"]
+    assert (compound.payload["modifier"], compound.payload["head"]) == ("merchant", "hall")
+    assert world.get_event_by_id(compound.cause_event_id).kind == "era_shifted"
+    marker, = [edit for edit in edits if edit.kind == "morphology"]
+    assert marker.payload["morpheme_key"] == "PL"
+    assert world.get_event_by_id(marker.cause_event_id).kind == "route_blocked"
+    grammar = grammar_for(world)
+    assert grammar.utterance(market, "market_record", year=world.year, cursor=0) == original
+    assert grammar.utterance(market, "market_record", year=world.year).surface != original.surface
+    compact_world_history(world, max_event_records=1, recent_years=0)
+    restored = World.from_dict(world.to_dict())
+    assert innovations(restored) == edits
+    assert all(restored.get_event_by_id(e.cause_event_id) for e in edits)

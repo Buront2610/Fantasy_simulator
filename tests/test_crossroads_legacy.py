@@ -24,6 +24,7 @@ def test_replay_to_a_real_child_then_decide_what_to_bring_back(tmp_path, lang, c
     """An older campaign predating friendly sparring retains its four distant heirs."""
     old = [replace(rule, friendly_sparring=False) for rule in campaign.campaign_customs()]
     monkeypatch.setattr(campaign, "campaign_customs", lambda: old)
+    monkeypatch.setattr(campaign, "campaign_innovations", list)
     previous = get_locale()
     try:
         ctx = _ctx()
