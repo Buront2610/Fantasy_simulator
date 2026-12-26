@@ -135,19 +135,21 @@ def _show_legacy(sim: Simulator, ctx: UIContext) -> None:
     """Introduce the surviving copy using this world's events and custody records."""
     world, out = sim.world, ctx.out
     out.print_heading(tr("crossroads.legacy.title", year=world.year))
-    visit = next((v for v in archive_visits(sim) if v.recovery_operation), None)
+    visits = [v for v in archive_visits(sim) if v.recovery_operation]
+    visit = visits[0] if visits else None
     if visit is None:
         out.print_dim(tr("crossroads.legacy.other"))
         return
     note = world.get_event_by_id(visit.note_id)
-    student = world.get_character_by_id(visit.student_id)
-    if not note or not student:
+    children = [world.get_character_by_id(v.student_id) for v in visits if v.note_id == visit.note_id]
+    if not note or None in children:
         raise ValueError("Missing family archive participants")
     if not note.primary_actor_id:
         raise ValueError("Missing archive writer")
     print_writer_history(sim, ctx, writer_history(sim, note.primary_actor_id))
     out.print_line(tr("crossroads.legacy.copy", writer=note.render_params["reader"], year=note.year,
-                      student=student.name, site=world.location_name(visit.destination)))
+                      students=", ".join(child.name for child in children if child),
+                      site=world.location_name(visit.destination)))
     out.print_dim(tr("crossroads.legacy.next", study=tr("study.menu"), watch=tr("watch.menu")))
 
 

@@ -162,7 +162,7 @@ TEXT_JA: Dict[str, str] = {
     "crossroads.legacy.entry": "{year}年　{news}",
     "crossroads.legacy.copy": (
         "{year}年に{writer}が残した写しが、今も{site}にある。"
-        "子の{student}は、そこに落とした原物も探せる。写しだけを読んで帰ることもできる。"
+        "{students} は、親が落とした原物も探せる。写しを読むだけで帰ることもできる。"
     ),
     "crossroads.legacy.next": "「{study}」で旅を選び、「{watch}」でその後を追えます。",
     "crossroads.legacy.other": "今、この家族が取りに行ける原物はありません。ここから自由に続けられます。",

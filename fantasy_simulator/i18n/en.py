@@ -169,7 +169,7 @@ TEXT_EN: Dict[str, str] = {
     "crossroads.legacy.entry": "{year}  {news}",
     "crossroads.legacy.copy": (
         "The copy {writer} made in {year} is still at {site}. "
-        "Their child, {student}, can look for the lost original there or just read the copy."
+        "{students} can look for their parent’s lost original there or just read the copy."
     ),
     "crossroads.legacy.next": "Choose a trip in “{study}”, then follow it in “{watch}”.",
     "crossroads.legacy.other": "The family has no original to retrieve today. Continue from here.",

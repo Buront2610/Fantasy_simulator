@@ -1,0 +1,26 @@
+"""Authored starting communities for the standard Aethoria campaign."""
+
+from .cultures import CultureRule
+
+
+_HOMES = {
+    "aethic_heartlanders": (
+        "loc_stormwatch_keep", "loc_eastwatch_tower", "loc_aethoria_capital", "loc_hearthglow_town",
+    ),
+    "aethic_lowlanders": ("loc_silverbrook", "loc_millhaven", "loc_dusty_crossroads"),
+    "high_quenic_courts": ("loc_skyveil_monastery", "loc_elderroot_forest"),
+    "thornwood_sindral_circles": ("loc_thornwood", "loc_ashenvale", "loc_the_verdant_vale"),
+    "northern_khazic_holds": ("loc_frostpeak_summit", "loc_the_grey_pass", "loc_ironvein_mine"),
+    "frontier_steppe_clans": (
+        "loc_goblin_warrens", "loc_mirefen_swamp", "loc_sunbaked_plains", "loc_sandstone_outpost",
+    ),
+    "dragonbone_reaches": ("loc_dragonbone_ridge", "loc_sunken_ruins", "loc_obsidian_crater"),
+    "dawnport_and_saltmarsh_mariners": ("loc_dawnport", "loc_saltmarsh"),
+    "coral_cove_sea_mages": ("loc_coral_cove",),
+}
+
+
+def campaign_customs() -> list[CultureRule]:
+    """New residents use a local custom. A move alone never changes membership."""
+    excluded = ("lineal", "siblings", "avuncular", "first_cousins")
+    return [CultureRule(key, homes, excluded_relations=excluded) for key, homes in _HOMES.items()]

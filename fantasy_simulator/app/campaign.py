@@ -6,6 +6,7 @@ import random
 from typing import Any
 
 from ..character_creator import CharacterCreator
+from ..content.aethoria_customs import campaign_customs
 from ..world import World
 
 REFERENCE_LIFESPAN = 80
@@ -19,6 +20,7 @@ def campaign_world(
     if reference is not None:
         bundle = world.setting_bundle
         bundle.world_definition.lifecycle_reference_lifespan_years = reference
+        bundle.world_definition.culture_rules = campaign_customs()
         world.apply_setting_bundle(bundle)
     if not num_characters:
         return world
