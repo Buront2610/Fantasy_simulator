@@ -3,6 +3,7 @@
 from typing import Any
 
 from ..assets.models import AssetRef
+from ..world_event.queries import recent_record
 from .roadwork import assigned_repair
 
 
@@ -48,7 +49,7 @@ def validate_cargo_shipment(world: Any, run: Any) -> None:
 
 def _validate_order(world: Any, run: Any, cargo: Any) -> None:
     load = world.assets.operations[f"cargo:{run.adventure_id}:load"]
-    record = world.get_event_by_id(load["event_id"])
+    record = recent_record(world.event_records, load["event_id"])
     order = cargo.repair
     if (record is None or record.kind != "adventure_started" or record.primary_actor_id != run.character_id
             or record.render_params.get("repair") != (order.to_dict() if order is not None else None)):
@@ -61,7 +62,7 @@ def _validate_order(world: Any, run: Any, cargo: Any) -> None:
     ):
         raise ValueError("Road repair has invalid route endpoints")
     if order.closure_event_id is not None:
-        closure = world.get_event_by_id(order.closure_event_id)
+        closure = recent_record(world.event_records, order.closure_event_id)
         if (closure is None or closure.kind != "route_blocked" or closure.record_id not in record.cause_event_ids
                 or closure.render_params.get("route_id") != order.route_id):
             raise ValueError("Road repair refers to an unknown closure")

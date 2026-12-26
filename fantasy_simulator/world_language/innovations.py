@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from ..language.grammar import LanguageGrammar
 from ..language.innovation_rules import CONTACT, TRIGGERS, LanguageInnovation
 from ..language.state import LanguageEvolutionRecord
+from ..world_event.queries import recent_record, recent_records
 
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
@@ -148,11 +149,12 @@ def _event_context(
     history = world.language_evolution_history
     if event.year > world.year or (history and event.year < history[-1].year):
         return None
-    stored = world.get_event_by_id(event.record_id)
+    stored = recent_record(world.event_records, event.record_id)
     if stored is None or stored.kind != event.kind or stored.year != event.year:
         return None
     if stored.kind == "route_reopened":
-        return _contact(world._setting_bundle.world_definition, stored, world.get_event_causes(stored.record_id))
+        causes = recent_records(world.event_records, stored.cause_event_ids)
+        return _contact(world._setting_bundle.world_definition, stored, causes)
     return _Context(stored.kind, language_key)
 
 

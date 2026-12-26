@@ -80,6 +80,21 @@ def test_actual_reopening_is_atomic_and_shortens_return_after_load(closure):
     assert restored.to_dict() == sim.to_dict()
 
 
+def test_travel_does_not_rebuild_the_full_report_index(closure, monkeypatch):
+    sim, hero, order = closure
+    run = send(sim, hero, order)
+
+    def fail_signature(_records):
+        raise AssertionError("A travel step should only look up the current repair and its evidence")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("fantasy_simulator.world_event.index._event_signature", fail_signature)
+        finish(sim, run)
+
+    crossing, = sim.world.get_events_by_kind("adventure_repaired_crossing")
+    assert crossing.render_params["route_id"] == "shortcut"
+
+
 def test_reopening_failure_rolls_back_ledger_rng_route_and_effects(closure, monkeypatch):
     sim, hero, order = closure
     run = send(sim, hero, order)

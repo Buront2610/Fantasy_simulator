@@ -13,6 +13,20 @@ from fantasy_simulator.world_event.queries import (
 )
 
 
+def test_recent_evidence_lookups_keep_order_and_see_direct_edits() -> None:
+    from fantasy_simulator.world_event.queries import recent_record, recent_records
+
+    a = WorldEventRecord(record_id="a", kind="battle")
+    b = WorldEventRecord(record_id="b", kind="journey")
+    records = [a, b]
+    assert recent_records(records, []) == []
+    assert recent_records(records, ["b", "a", "gone", "a"]) == [b, a, a]
+    b.record_id = "new"
+    assert recent_record(records, "new") is b
+    assert recent_record(records, "b") is None
+    assert recent_records(records, ["b", "new"]) == [b]
+
+
 def test_event_query_helpers_return_index_snapshots() -> None:
     event_index = EventHistoryIndex()
     records = [

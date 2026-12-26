@@ -41,7 +41,9 @@ def last_patient_events(world: Any, patient_ids: set[str]) -> dict[str, WorldEve
 
 def critical_cause_ids(world: World, patient_id: str) -> list[str]:
     """Only the most recent untreated transition can explain a death or recovery."""
-    for event in reversed(world.get_events_by_actor(patient_id)):
+    for event in reversed(world.event_records):
+        if event.primary_actor_id != patient_id and patient_id not in event.secondary_actor_ids:
+            continue
         params = event.render_params
         if event.kind == "adventure_rescued" and params.get("target_id") == patient_id:
             break

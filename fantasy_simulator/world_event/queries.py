@@ -8,6 +8,26 @@ from .models import WorldEventRecord
 from .index import EventHistoryIndex
 
 
+def recent_record(records: list[WorldEventRecord], record_id: str) -> WorldEventRecord | None:
+    """A write-side lookup, usually for a fact just appended to the history."""
+    return next((r for r in reversed(records) if r.record_id == record_id), None)
+
+
+def recent_records(records: list[WorldEventRecord], ids: list[str]) -> list[WorldEventRecord]:
+    """Resolve a small batch in caller order without rebuilding all read indexes on every write."""
+    pending = set(ids)
+    if not pending:
+        return []
+    found = {}
+    for record in reversed(records):
+        if record.record_id in pending:
+            found[record.record_id] = record
+            pending.remove(record.record_id)
+            if not pending:
+                break
+    return [found[key] for key in ids if key in found]
+
+
 def events_by_location(
     event_index: EventHistoryIndex,
     event_records: List[WorldEventRecord],

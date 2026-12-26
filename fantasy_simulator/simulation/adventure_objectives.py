@@ -7,6 +7,7 @@ from ..adventure.rescue import rescue_dispatch
 from ..adventure.roles import choose_companions
 from ..character_model.life_stages import can_depart
 from ..world_event.injury import injury_patient, last_patient_events
+from ..world_event.queries import recent_record
 
 
 def _report_reaches(world: Any, origin: str, source: str, spread: int) -> bool:
@@ -114,7 +115,7 @@ def rescue_dispatch_params(world: Any, run: Any) -> dict[str, Any]:
               "name": run.character_name, "target": world.get_character_by_id(goal.target_id).name,
               "location": world.location_name(run.destination)}
     if goal.evidence_event_id:
-        event = world.get_event_by_id(goal.evidence_event_id)
+        event = recent_record(world.event_records, goal.evidence_event_id)
         if event is None or injury_patient(event) != goal.target_id or event.location_id != run.destination:
             raise ValueError("Rescue evidence does not identify this patient and site")
         params["cause_event_id"] = event.record_id

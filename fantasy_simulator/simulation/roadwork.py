@@ -10,6 +10,7 @@ from ..adventure.roles import capability
 from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..adventure.schedule import PACE_DURATION
 from ..assets.roadwork import validate_repair_events
+from ..world_event.queries import recent_records
 from .adventure_travel import _leg_days, plan_departure
 
 
@@ -64,17 +65,20 @@ def _alternative_days(network: Any, leg: TravelLeg, interval: int, pace: float, 
 
 
 def _recent_repair(world: Any, run: Any, route_id: str) -> tuple[Any, Any] | None:
-    if not world.get_events_by_kind("adventure_road_repaired"):
+    receipts = {op["event_id"] for op in world.assets.operations.values()
+                if op["kind"] == "road_repair" and op["repair"]["route_id"] == route_id}
+    if not receipts:
         return None
     opened = latest_route_change(world, route_id)
     if opened is None or opened.kind != "route_reopened":
         return None
-    work = next((cause for cause in world.get_event_causes(opened.record_id)
-                 if cause.kind == "adventure_road_repaired"), None)
+    causes = recent_records(world.event_records, opened.cause_event_ids)
+    work = next((cause for cause in causes
+                 if cause.kind == "adventure_road_repaired" and cause.record_id in receipts), None)
     if work is None or work.render_params.get("repair", {}).get("route_id") != route_id:
         return None
     if any(event.kind == "adventure_repaired_crossing" and opened.record_id in event.cause_event_ids
-           for key in run.related_event_ids if (event := world.get_event_by_id(key))):
+           for event in recent_records(world.event_records, run.related_event_ids)):
         return None
     return opened, work
 
