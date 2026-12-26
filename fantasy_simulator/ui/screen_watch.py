@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
@@ -198,7 +198,7 @@ def watch_lines(sim: Simulator, *, number: int | None = None, studies: int | Non
     lines.extend(_field_notices(sim, studies))
     calls = rescue_calls(sim)
     for call in calls[:2]:
-        lines.append(_notice(world, call))
+        lines.append(_notice(world, call, number))
     return lines
 
 
@@ -218,11 +218,13 @@ def _field_notices(sim: Simulator, studies: int | None) -> list[str]:
     return lines
 
 
-def _notice(world: World, call: RescueCall) -> str:
+def _notice(world: World, call: RescueCall, number: int | None = None) -> str:
     target = world.get_character_by_id(call.target_id)
     if target is None:
         raise ValueError("Unknown rescue target")
     message = tr(f"watch.{call.blocked}") if call.blocked else tr("watch.ready", count=len(call.plans))
+    if number is not None and call.plans:
+        message += tr("watch.send_hint", number=number)
     return tr("watch.report", name=target.name, location=world.location_name(call.site_id),
               condition=_condition(target), action=message)
 
@@ -283,8 +285,7 @@ def _pick_target(sim: Simulator, ctx: UIContext, kind: str) -> bool:
     return True
 
 
-def _show_update(sim: Simulator, ctx: UIContext, years: int) -> bool:
-    result = advance_until_watch(sim, sim.world.days_per_year * years)
+def show_watch_update(sim: Simulator, ctx: UIContext, result: dict[str, Any]) -> None:
     labels = [tr("watch.journey_change" if key == "journey" else f"watch.{key}") for key in result["reasons"]]
     ctx.out.print_heading(tr("watch.advanced", days=result["days_advanced"], reasons=" / ".join(labels)))
     # The result menu immediately redraws the current mission and bookmark.
@@ -293,18 +294,27 @@ def _show_update(sim: Simulator, ctx: UIContext, years: int) -> bool:
         event = sim.world.get_event_by_id(key)
         if event and (message := _dated(sim.world, event)) not in header:
             ctx.out.print_wrapped(message, indent=2)
+    for call in result["changed_calls"]:
+        if call["status"] == "closed":
+            actor = sim.world.get_character_by_id(call["target_id"])
+            if actor:
+                ctx.out.print_wrapped(tr("watch.closed", name=actor.name), indent=2)
     for item in result["changed_journeys"]:
         run = sim.world.get_adventure_by_id(item["adventure_id"])
         if run:
             journey = _journey(sim.world, run)
             if not any(journey in line for line in header):
                 ctx.out.print_wrapped(tr("watch.result", journey=journey), indent=2)
-    return bool(result["days_advanced"])
 
 
-def show_watch(sim: Simulator, ctx: UIContext) -> bool:
+def _window(sim: Simulator) -> tuple[int, str]:
     years = 1 if sim.watch_target or tracked_journeys(sim) else 20
-    labels = [tr("watch.next", years=years), tr("watch.choose_actor"), tr("watch.choose_site"),
+    return sim.world.days_per_year * years, tr("watch.one_year") if years == 1 else tr("watch.years", years=years)
+
+
+def show_watch(sim: Simulator, ctx: UIContext, *, updates: list[dict[str, Any]] | None = None) -> bool:
+    days, limit = _window(sim)
+    labels = [tr("watch.next", limit=limit), tr("watch.choose_actor"), tr("watch.choose_site"),
               tr("watch.clear"), tr("advance_auto")]
     calls = rescue_calls(sim)
     labels.append(tr("watch.send" if calls else "watch.no_reports"))
@@ -316,7 +326,12 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
         ctx.out.print_line(f"  {i}. {label}")
     choice = _get_numeric_choice(tr("watch.pick"), len(labels), ctx=ctx, retry=True)
     if choice == 0:
-        return _show_update(sim, ctx, years)
+        result = advance_until_watch(sim, days)
+        if updates is None:
+            show_watch_update(sim, ctx, result)
+        else:
+            updates.append(result)
+        return bool(result["days_advanced"])
     if choice in (1, 2):
         return _pick_target(sim, ctx, "character" if choice == 1 else "location")
     if choice == 3 and sim.watch_target is not None:
@@ -337,8 +352,12 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
 
 def show_watch_header(sim: Simulator, ctx: UIContext, number: int, studies: int | None = None) -> None:
     date = _simulation_date_label(sim, sim.world.year, sim.current_month, sim.current_day)
-    ctx.out.print_dim(tr("watch.hint", date=date, number=number))
-    if sim.elapsed_days == 0 and sim.adventure_steps_per_year > 0 and not sim.world.active_adventures:
-        ctx.out.print_dim(tr("search.day_one", number=number))
-    for line in watch_lines(sim, number=number, studies=studies):
+    paused = bool(sim.get_pending_adventure_choices())
+    if not paused:
+        _, limit = _window(sim)
+        ctx.out.print_dim(tr("watch.hint", date=date, number=number, limit=limit))
+        ctx.out.print_dim(tr("watch.focus", number=number))
+        if sim.elapsed_days == 0 and sim.adventure_steps_per_year > 0 and not sim.world.active_adventures:
+            ctx.out.print_dim(tr("search.day_one", number=number))
+    for line in watch_lines(sim, number=None if paused else number, studies=studies):
         ctx.out.print_wrapped(line, indent=2)

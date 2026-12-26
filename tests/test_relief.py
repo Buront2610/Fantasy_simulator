@@ -14,8 +14,11 @@ from fantasy_simulator.app.crossroads import new_crossroads
 from fantasy_simulator.app.relief import rescue_calls, start_rescue
 from fantasy_simulator.app.watch import advance_until_watch, tracked_journeys
 from fantasy_simulator.ui.screen_crossroads import play_opening
+from fantasy_simulator.ui.screen_results import _result_menu_options, _show_result_context, _show_results
 from fantasy_simulator.ui.screen_watch import show_watch, watch_lines
+from fantasy_simulator.ui.ui_context import UIContext
 from fantasy_simulator.world_history.retention import compact_world_history
+from tests.support.ui_doubles import RecordingRenderBackend, ScriptedInputBackend
 from tests.test_adventure_decisions import _ctx
 
 
@@ -388,3 +391,34 @@ def test_losing_one_of_two_rescuers_does_not_stop_the_clock(sim, monkeypatch):
     assert result["days_advanced"] == 2 and result["reasons"] == ["limit"]
     assert result["changed_calls"] == [] and result["event_ids"] == []
     assert [p.leader_id for p in rescue_calls(sim)[0].plans] == ["tess"]
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_dispatch_directions_belong_to_the_results_prompt_not_the_party_picker(sim, locale):
+    with use_locale(locale):
+        menu = _result_menu_options()[1:]
+        number = next(n for n, (key, _) in enumerate(menu, 1) if key == "advance_auto")
+        ctx = _ctx()
+        _show_result_context(sim, menu, ctx)
+        assert tr("watch.send_hint", number=number) in ctx.out.text
+        assert f"[{number}] → [1]" in ctx.out.text and tr("watch.years", years=20) in ctx.out.text
+        picker = _ctx("6", "")
+        assert not show_watch(sim, picker)
+        assert tr("watch.ready", count=2) in picker.out.text and "→ [6]" not in picker.out.text
+        assert "watch." not in picker.out.text and "watch." not in ctx.out.text
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_the_worlds_reply_is_visible_after_the_menu_and_disappears_on_next_redraw(sim, locale):
+    with use_locale(locale):
+        inp = ScriptedInputBackend(answers=["1", ""],
+                                   menu_keys=["advance_auto", "advance_auto", "back_to_main", "exit"])
+        out = RecordingRenderBackend()
+        _show_results(sim, UIContext(inp, out), has_unsaved_changes=False)
+        assert sim.elapsed_days == 280
+        start, after, cancel = [i for i, text in enumerate(out.lines) if text == tr("what_to_view")]
+        notice = tr("watch.closed", name=sim.world.get_character_by_id("ivo").name)
+        assert tr("watch.send_hint", number=5) in "\n".join(out.lines[start:after])
+        assert out.lines.count(notice) == 1 and after < out.lines.index(notice) < cancel
+        assert "Ironvein Mine" in "\n".join(out.lines[after:cancel])
+        assert tr("unsaved_leave_prompt") in out.lines[cancel:]

@@ -31,7 +31,7 @@ from .screen_persistence import _save_simulation_snapshot
 from .screen_roster import _show_roster
 from .screen_rumors import _show_rumor_board
 from .screen_simulation import Simulator, _advance_daily_live, _advance_days, _advance_simulation
-from .screen_watch import show_watch, show_watch_header
+from .screen_watch import show_watch, show_watch_header, show_watch_update
 from .ui_context import UIContext, _default_ctx
 
 
@@ -104,7 +104,9 @@ def _show_event_log(sim: Any, ctx: UIContext, last_n: int | None = None) -> None
     ctx.inp.pause()
 
 
-def _update_dirty_state_for_action(action: str, sim: Any, ctx: UIContext, current_dirty: bool = False) -> bool | None:
+def _update_dirty_state_for_action(
+    action: str, sim: Any, ctx: UIContext, current_dirty: bool = False, *, updates: list[dict[str, Any]] | None = None,
+) -> bool | None:
     if action in {"advance_1_day", "advance_daily_live", "advance_1_year", "advance_5_years", "advance_auto"}:
         if sim.get_pending_adventure_choices():
             ctx.out.print_warning(tr("auto_pause_pending_decision"))
@@ -126,7 +128,7 @@ def _update_dirty_state_for_action(action: str, sim: Any, ctx: UIContext, curren
         _advance_simulation(sim, 5, ctx=ctx)
         return True
     if action == "advance_auto":
-        return show_watch(sim, ctx) or current_dirty
+        return show_watch(sim, ctx, updates=updates) or current_dirty
     if action == "resolve_pending_choice":
         return _resolve_pending_adventure_choice(sim, ctx=ctx) or current_dirty
     if action == "save_snapshot":
@@ -195,6 +197,7 @@ def _show_result_context(sim: Any, options: list[tuple[str, str]], ctx: UIContex
 def _show_results(sim: Any, ctx: UIContext | None = None, *, has_unsaved_changes: bool = True) -> None:
     ctx = _default_ctx(ctx)
     out = ctx.out
+    updates: list[dict[str, Any]] = []
 
     while True:
         out.print_line()
@@ -202,10 +205,15 @@ def _show_results(sim: Any, ctx: UIContext | None = None, *, has_unsaved_changes
         out.print_heading(f"  {tr('post_results')}")
         out.print_separator("=")
         options = _result_menu_options()
+        # Keep the most recent news and valid next actions in view even on a 24-line terminal.
+        out.print_menu(tr("what_to_view"), options)
+        for result in updates:
+            show_watch_update(sim, ctx, result)
+        updates.clear()
         _show_result_context(sim, options, ctx)
-        action = ctx.choose_key(tr("what_to_view"), options)
+        action = ctx.inp.read_menu_key(options)
 
-        dirty_state = _update_dirty_state_for_action(action, sim, ctx, has_unsaved_changes)
+        dirty_state = _update_dirty_state_for_action(action, sim, ctx, has_unsaved_changes, updates=updates)
         if dirty_state is not None:
             has_unsaved_changes = dirty_state
             continue

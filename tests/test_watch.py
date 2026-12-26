@@ -240,3 +240,15 @@ def test_watch_keeps_the_destination_named_on_departure_after_rename_and_reload(
         assert changed["destination_at_departure"] == old
         assert changed["destination_now"] == game.world.location_name(run.destination)
         assert game.world.get_event_by_id(run.related_event_ids[0]).to_dict() == order
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_a_pending_choice_replaces_directions_that_would_only_report_a_pause(simulation, locale):  # noqa: F811
+    with use_locale(locale):
+        game, run, _ = simulation
+        waiting(run)
+        ctx = _ctx()
+        _show_result_context(game, _result_menu_options(), ctx)
+        assert "[5] →" not in ctx.out.text
+        assert tr("choice.prompt_now", year=game.world.year, month=game.current_month,
+                  day=game.current_day, count=1, number=18) in ctx.out.text
