@@ -104,6 +104,22 @@ TEXT_JA: Dict[str, str] = {
     "summary_adventure_study_returned": "{name}が{destination}の写しを読んで帰った。",
     "events.adventure_study_returned.summary": "{name}が{destination}の写しを読んで帰った。",
     "study.plan": "目当ての語は「{word}」。出典は{year}年{month}月{day}日の{reader}の写し。",
+    "writer.review": "写しを残した人の年譜を開く（見るだけなら時間は進みません）",
+    "writer.pick": "誰の記録をたどる？　空欄で戻る > ",
+    "writer.alive": "{name}（存命）",
+    "writer.dead": "{name}（故人）",
+    "writer.title": "{year}年現在　{name}と写しにまつわる記録",
+    "writer.children": "記録で確認できる存命の子　{names}",
+    "writer.no_children": "記録からは存命の子を確認できません。",
+    "writer.readers": "今この写しを訪ねられるのは、子が{family}人、ほかに{others}人です。",
+    "writer.none": "今この写しを訪ねて学んだり、原物を探したりできる人はいません。",
+    "writer.risk": (
+        "この世界の時間を進めます。今後の判断は期限が来ると自動で決まり、救助は住民に任せます。"
+        "旅の途中で命を落とすこともあります。"
+    ),
+    "writer.limit": "{name}の最期まで最長何年見届ける？　1〜{years}、空欄なら進めず戻る > ",
+    "writer.tracking": "書き手のその後を追っています（最長{years}年）……",
+    "writer.elapsed": "{days}日後に残っていた記録",
     "study.browse": "各地の写しを訪ねる（候補を見るのは無料）",
     "events.archive_revisited.summary": "{name}は{destination}で{reader}の写しを確かめ、原物を探した。",
     "study.no_lesson": "写しで読める語はすべて習得済み。",

@@ -17,6 +17,7 @@ from .relief import rescue_calls, start_rescue
 from .transport_plans import cargo_destinations, cargo_options
 from ..world_event.watch import WatchTarget
 from .watch import advance_until_watch, watch_summary
+from .writers import follow_writer, writer_history
 from ..world_event.models import WorldEventRecord
 from ..world_history.repairs import repair_history
 from .contracts import AppCommandResult, EventSummaryView, WorldDashboardSnapshot
@@ -93,6 +94,8 @@ class FantasyAppService:
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
         if command_name in ("get_inscription_studies", "study_inscription", "consult_copy"):
             return self._result(command_name, self._studies(command_name, command))
+        if command_name in ("get_writer_history", "follow_writer"):
+            return self._result(command_name, self._writer(command_name, command))
         if command_name == "get_road_history":
             return self._result(command_name, {"repairs": [r.to_dict() for r in repair_history(self._simulator.world)]})
         if command_name == "get_event_causes":
@@ -147,6 +150,17 @@ class FantasyAppService:
         if name == "clear_watch":
             sim.watch_target = None
         return watch_summary(sim)
+
+    def _writer(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
+        sim = self._simulator
+        key = _required_string(command, "writer_id")
+        days = 0
+        if name == "follow_writer":
+            if set(command) != {"command", "writer_id", "max_years", "automatic"} or command["automatic"] is not True:
+                raise ValueError("Following a writer requires explicit automatic progression")
+            days = follow_writer(sim, key, _required_non_negative_int(command, "max_years"))
+        return {"days_advanced": days, "year": sim.world.year, "choices": sim.get_pending_adventure_choices(),
+                **writer_history(sim, key).to_dict()}
 
     def _studies(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
         sim = self._simulator

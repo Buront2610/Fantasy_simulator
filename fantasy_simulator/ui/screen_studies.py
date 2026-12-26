@@ -6,6 +6,7 @@ from ..i18n import get_locale, tr
 from .screen_simulation import Simulator
 from ..app.archive_visits import ArchiveVisit, archive_visits, consult_copy
 from ..app.inscription_studies import StudyOption, study_inscription, study_options
+from ..app.writers import MAX_FOLLOW_YEARS, WriterHistory, follow_writer, writer_history, writers
 from ..world import World
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
@@ -148,6 +149,60 @@ def _choose_visit(sim: Simulator, ctx: UIContext, visits: list[ArchiveVisit]) ->
     return True
 
 
+def print_writer_history(
+    sim: Simulator, ctx: UIContext, history: WriterHistory, *, since: int | None = None,
+) -> None:
+    out, world = ctx.out, sim.world
+    out.print_heading(tr("writer.title", name=history.writer.name, year=world.year))
+    for event in history.events:
+        if since is None or event.absolute_day > since:
+            out.print_line(tr("crossroads.legacy.entry", year=event.year, news=render_event_record(event, world=world)))
+    if history.living_children:
+        names = [c.name for k in history.living_children if (c := world.get_character_by_id(k))]
+        out.print_line(tr("writer.children", names=", ".join(names)))
+    else:
+        out.print_dim(tr("writer.no_children"))
+    pupils = {v.student_id for v in history.visits}
+    children = pupils.intersection(history.living_children)
+    if sim.get_pending_adventure_choices():
+        out.print_warning(tr("auto_pause_pending_decision"))
+    elif pupils:
+        out.print_line(tr("writer.readers", family=len(children), others=len(pupils - children)))
+    else:
+        out.print_dim(tr("writer.none"))
+
+
+def _follow_writer(sim: Simulator, ctx: UIContext, authors: list[str]) -> bool:
+    for i, key in enumerate(authors, 1):
+        actor = sim.world.get_character_by_id(key)
+        if not actor:
+            raise ValueError("Unknown archive writer")
+        label = tr("writer.alive" if actor.alive else "writer.dead", name=actor.name)
+        ctx.out.print_line(f"{i}. {label}")
+    choice = _get_numeric_choice(tr("writer.pick"), len(authors), ctx, retry=True)
+    if choice is None:
+        return False
+    key = authors[choice]
+    history = writer_history(sim, key)
+    print_writer_history(sim, ctx, history)
+    before = sim.elapsed_days
+    if history.writer.alive:
+        ctx.out.print_warning(tr("writer.risk"))
+        prompt = tr("writer.limit", name=history.writer.name, years=MAX_FOLLOW_YEARS)
+        years = _get_numeric_choice(prompt, MAX_FOLLOW_YEARS, ctx, retry=True)
+        if years is None:
+            return False
+        ctx.out.print_dim(tr("writer.tracking", years=years + 1))
+        days = follow_writer(sim, key, years + 1)
+        history = writer_history(sim, key)
+        ctx.out.print_heading(tr("writer.elapsed", days=days))
+        print_writer_history(sim, ctx, history, since=before)
+    if not history.writer.alive and history.visits:
+        if _choose_visit(sim, ctx, list(history.visits)):
+            return True
+    return sim.elapsed_days != before
+
+
 def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     out = ctx.out
     out.print_heading(tr("study.menu"))
@@ -157,9 +212,11 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
         return False
     options = study_options(sim)
     visits = archive_visits(sim)
+    authors = list(writers(sim))
     if not options and not visits:
         out.print_dim(tr("study.none"))
-        return False
+        if not authors:
+            return False
     if options:
         out.print_line(tr("study.cost"))
     for index, option in enumerate(options, 1):
@@ -167,9 +224,14 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
         out.print_dim(f"   {option.reading.text.surface}   {_gloss(option.reading)}")
     if visits:
         out.print_line(f"{len(options) + 1}. " + tr("study.browse"))
-    selected = _get_numeric_choice(tr("study.prompt"), len(options) + bool(visits), ctx=ctx, retry=True)
+    history_index = len(options) + bool(visits)
+    if authors:
+        out.print_line(f"{history_index + 1}. " + tr("writer.review"))
+    selected = _get_numeric_choice(tr("study.prompt"), history_index + bool(authors), ctx=ctx, retry=True)
     if selected is None:
         return False
+    if selected == history_index:
+        return _follow_writer(sim, ctx, authors)
     if selected == len(options):
         return _choose_visit(sim, ctx, visits)
     note = study_inscription(sim, options[selected])

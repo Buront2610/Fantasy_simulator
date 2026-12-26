@@ -15,11 +15,13 @@ from ..app.crossroads import (
 )
 from ..app.inscription_studies import study_inscription
 from ..app.transport_plans import RepairForecast
+from ..app.writers import writer_history
 from ..world_event.rendering import render_event_record
 from .inscription_presenter import inscription_lines, repair_loan_lines
 from .screen_adventures import prompt_adventure_option
 from .screen_cargo import repair_lines
 from .screen_input import _get_numeric_choice
+from .screen_studies import print_writer_history
 from .ui_context import UIContext
 
 
@@ -141,19 +143,9 @@ def _show_legacy(sim: Simulator, ctx: UIContext) -> None:
     student = world.get_character_by_id(visit.student_id)
     if not note or not student:
         raise ValueError("Missing family archive participants")
-    writer = note.primary_actor_id
-    seen = set()
-    for event in world.event_records:
-        key = (event.kind, event.primary_actor_id)
-        if key in seen:
-            continue
-        if (key == ("adventure_road_repaired", "mira")
-                or key == ("adventure_rescued", "tess") and writer in event.secondary_actor_ids
-                or key == ("adventure_rescued", writer) and "mira" in event.secondary_actor_ids
-                or key == ("marriage", writer) or key == ("birth", student.char_id)
-                or key in (("death", writer), ("adventure_death", writer))):
-            seen.add(key)
-            out.print_line(tr("crossroads.legacy.entry", year=event.year, news=render_event_record(event, world=world)))
+    if not note.primary_actor_id:
+        raise ValueError("Missing archive writer")
+    print_writer_history(sim, ctx, writer_history(sim, note.primary_actor_id))
     out.print_line(tr("crossroads.legacy.copy", writer=note.render_params["reader"], year=note.year,
                       student=student.name, site=world.location_name(visit.destination)))
     out.print_dim(tr("crossroads.legacy.next", study=tr("study.menu"), watch=tr("watch.menu")))

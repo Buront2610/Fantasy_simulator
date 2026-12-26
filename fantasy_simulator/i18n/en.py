@@ -111,6 +111,22 @@ TEXT_EN: Dict[str, str] = {
     "summary_adventure_study_returned": "{name} returned from studying the copy at {destination}.",
     "events.adventure_study_returned.summary": "{name} returned from studying the copy at {destination}.",
     "study.plan": "Seeking “{word}” in {reader}’s copy from year {year}, month {month}, day {day}.",
+    "writer.review": "Follow a writer's story (viewing the record takes no time)",
+    "writer.pick": "Whose story? Leave blank to go back > ",
+    "writer.alive": "{name} (living)",
+    "writer.dead": "{name} (deceased)",
+    "writer.title": "Records of {name} and their copies, as of {year}",
+    "writer.children": "Known living children — {names}",
+    "writer.no_children": "There are no living children on record.",
+    "writer.readers": "Who can visit these copies today? Children — {family}. Other readers — {others}.",
+    "writer.none": "No one can visit these copies for a new lesson or to seek an original today.",
+    "writer.risk": (
+        "This advances your world. Future decisions resolve automatically at their deadlines. "
+        "Residents handle rescues on their own. Travellers can die."
+    ),
+    "writer.limit": "Follow {name} until death for up to how many years? 1–{years}, blank to cancel > ",
+    "writer.tracking": "Following the writer for up to {years} years…",
+    "writer.elapsed": "Surviving records after {days} days",
     "study.browse": "Visit a copy (browse possible visits for free)",
     "events.archive_revisited.summary": "{name} checked {reader}’s copy at {destination} and sought the original.",
     "study.no_lesson": "All legible words in the copy are already known.",

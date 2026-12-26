@@ -1,0 +1,113 @@
+"""Follow the same witnesses in ordinary play, on screen and through the headless service."""
+
+from copy import deepcopy
+
+import pytest
+
+from fantasy_simulator.app import FantasyAppService
+from fantasy_simulator.app.archive_visits import archive_visits
+from fantasy_simulator.app.crossroads import new_crossroads
+from fantasy_simulator.app.inscription_studies import study_options
+from fantasy_simulator.app.writers import follow_writer, writer_history, writers
+from fantasy_simulator.i18n import tr, use_locale
+from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.ui.screen_crossroads import play_opening
+from fantasy_simulator.ui.screen_studies import show_studies
+from tests.test_adventure_decisions import _ctx
+
+
+def _history_slot(sim):
+    return str(len(study_options(sim)) + bool(archive_visits(sim)) + 1)
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_watching_an_author_requires_explicit_time_and_matches_the_same_unattended_days(locale):
+    with use_locale(locale):
+        sim = new_crossroads()
+        play_opening(sim, _ctx("1", "4"))
+        before = deepcopy(sim.to_dict())
+        slot = _history_slot(sim)
+        assert list(writers(sim)) == ["tess", "ivo"]
+        ctx = _ctx(slot, "1", "101", "x", "")
+        assert not show_studies(sim, ctx)
+        assert tr("invalid_input") in ctx.out.text
+        assert tr("writer.risk") in ctx.out.text
+        assert sim.to_dict() == before
+
+        history = writer_history(sim, "tess")
+        assert {"adventure_repaired_crossing", "adventure_road_repaired"} <= {e.kind for e in history.events}
+        assert not any(e.kind == "adventure_road_repaired" for e in writer_history(sim, "ivo").events)
+        api = FantasyAppService(sim)
+        query = api.handle_command({"command": "get_writer_history", "writer_id": "tess"})
+        assert query.data["record_ids"] == [e.record_id for e in history.events]
+        assert query.data["days_advanced"] == 0
+        query.data["record_ids"].clear()
+        assert sim.to_dict() == before
+
+        screen = Simulator.from_dict(deepcopy(before))
+        control = Simulator.from_dict(deepcopy(before))
+        assert show_studies(screen, _ctx(slot, "1", "1"))
+        data = api.handle_command({
+            "command": "follow_writer", "writer_id": "tess", "max_years": 1, "automatic": True,
+        }).data
+        assert data["days_advanced"] == sim.world.days_per_year
+        control.advance_years(1)
+        assert screen.to_dict() == sim.to_dict() == control.to_dict()
+
+
+@pytest.mark.parametrize("invalid", [
+    {"max_years": 0}, {"max_years": 101}, {"max_years": True}, {"max_years": 1.0},
+    {"writer_id": "mira"}, {"automatic": False}, {"automatic": 1}, {"extra": 0},
+])
+def test_invalid_writer_or_consent_is_side_effect_free(invalid):
+    sim = new_crossroads()
+    before = deepcopy(sim.to_dict())
+    api = FantasyAppService(sim)
+    with pytest.raises(ValueError):
+        api.handle_command({"command": "follow_writer", "writer_id": "ivo", "max_years": 1,
+                            "automatic": True, **invalid})
+    assert sim.to_dict() == before
+
+
+def test_already_pending_choice_cannot_be_bypassed_by_following_a_writer():
+    sim = new_crossroads()
+    play_opening(sim, _ctx("1", ""))
+    assert sim.get_pending_adventure_choices()
+    before = deepcopy(sim.to_dict())
+    assert not show_studies(sim, _ctx("1", "1", "1"))
+    with pytest.raises(ValueError):
+        follow_writer(sim, "tess", 1)
+    assert sim.to_dict() == before
+
+
+def test_stop_on_the_day_of_death_and_do_not_grant_a_visit_or_invent_a_child(monkeypatch):
+    sim = new_crossroads()
+    play_opening(sim, _ctx("1", "4"))
+    original = sim._run_day
+    day = sim.elapsed_days + 3
+
+    def with_loss(month, date):
+        original(month, date)
+        if sim.elapsed_days + 1 == day:
+            from fantasy_simulator.character_model.death_resolution import mark_character_dead
+
+            actor = sim.world.get_character_by_id("tess")
+            mark_character_dead(actor, sim.world)
+            sim._record_world_event("death", kind="death", primary_actor_id="tess", location_id=actor.location_id)
+
+    monkeypatch.setattr(sim, "_run_day", with_loss)
+    assert follow_writer(sim, "tess", 5) == 3
+    assert sim.elapsed_days == day
+    sim = Simulator.from_dict(sim.to_dict())
+    before = deepcopy(sim.to_dict())
+    history = writer_history(sim, "tess")
+    assert not history.writer.alive and not history.living_children
+    assert history.events[-1].kind == "death"
+    assert all(sim.world.get_event_by_id(v.note_id).primary_actor_id == "tess" for v in history.visits)
+    assert not sim.world.get_events_by_kind("archive_consulted")
+    ctx = _ctx(_history_slot(sim), "1", "")
+    assert not show_studies(sim, ctx)
+    assert tr("writer.no_children") in ctx.out.text
+    with pytest.raises(ValueError):
+        follow_writer(sim, "tess", 5)
+    assert sim.to_dict() == before
