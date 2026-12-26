@@ -115,7 +115,10 @@ def _hydrate_event_records(world: Any, data: Dict[str, Any], world_event_record_
 def _hydrate_world_arcs(world: Any, data: Dict[str, Any]) -> None:
     """Restore durable long-running world process state."""
     world.world_arcs = []
-    for item in data.get("world_arcs", []):
+    payload = data.get("world_arcs", [])
+    if not isinstance(payload, list):
+        raise ValueError("world_arcs must be a list")
+    for item in payload:
         arc = WorldArc.from_dict(item)
         arc.location_ids = tuple(
             normalized

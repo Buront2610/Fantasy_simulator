@@ -57,27 +57,7 @@ def create_war_arc_from_record(world: Any, record: WorldEventRecord) -> WorldArc
         existing.touch(year=record.year, month=record.month, day=record.day, record_id=record.record_id)
         return existing
 
-    arc = WorldArc(
-        arc_id=f"arc_war_{record.record_id}",
-        kind="war",
-        phase="active",
-        start_year=record.year,
-        start_month=record.month,
-        start_day=record.day,
-        last_year=record.year,
-        last_month=record.month,
-        last_day=record.day,
-        cause_event_id=record.record_id,
-        related_event_ids=[record.record_id],
-        location_ids=tuple(_string_values(params.get("location_ids", []))),
-        participant_faction_ids=(aggressor, target),
-        metadata={
-            "aggressor_faction_id": aggressor,
-            "target_faction_id": target,
-            "declaration_record_id": record.record_id,
-            "cause_key": str(params.get("cause_key", "")),
-        },
-    )
+    arc = _war_arc_from_declaration_record(record)
     world.world_arcs.append(arc)
     return arc
 
@@ -121,9 +101,13 @@ def reconstruct_world_arcs_from_records(records: Iterable[dict[str, Any] | World
             target = str(params.get("target_faction_id", ""))
             if not aggressor or not target or aggressor == target:
                 continue
+            pair = war_pair(aggressor, target)
+            if pair in active_by_pair:
+                attach_record_to_arc(active_by_pair[pair], record)
+                continue
             declared_arc = _war_arc_from_declaration_record(record)
             arcs.append(declared_arc)
-            active_by_pair[war_pair(aggressor, target)] = declared_arc
+            active_by_pair[pair] = declared_arc
             continue
         if record.kind == "war_ended":
             aggressor = str(params.get("aggressor_faction_id", ""))

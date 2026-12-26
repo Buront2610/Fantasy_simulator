@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from fantasy_simulator.world_event.models import WorldEventRecord
 from fantasy_simulator.persistence.migrations import _migrate_v8_to_v9
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
@@ -175,3 +177,79 @@ def test_v8_to_v9_migration_does_not_attach_unrelated_same_location_events_to_wa
     arc = migrated["world"]["world_arcs"][0]
     assert arc["related_event_ids"] == [declared.record_id, battle.record_id, ended.record_id]
     assert birth.record_id not in arc["related_event_ids"]
+
+
+def _war_world() -> World:
+    world = World()
+    world.apply_war_declaration(
+        "stormwatch_wardens", "silverbrook_merchant_league", location_ids=("loc_silverbrook",),
+    )
+    return world
+
+
+@pytest.mark.parametrize("bad", [
+    {"participant_faction_ids": []},
+    {"participant_faction_ids": ["stormwatch_wardens"]},
+    {"participant_faction_ids": ["stormwatch_wardens", "stormwatch_wardens"]},
+    {"participant_faction_ids": ["silverbrook_merchant_league", "stormwatch_wardens"]},
+    {"cause_event_id": "missing"},
+    {"location_ids": ["loc_aethoria_capital"]},
+    {"phase": "resolved"},
+    {"phase": "unknown"},
+    {"related_event_ids": ["missing"]},
+    {"metadata": {"resolution_record_id": "orphan"}},
+    {"start_year": True}, {"start_month": 1.1}, {"start_day": 0},
+    {"last_year": 1001}, {"last_month": 2}, {"last_day": 3},
+])
+def test_war_arc_rejects_corrupt_progress_before_next_war_tick(bad) -> None:
+    saved = _war_world().to_dict()
+    saved["world_arcs"][0].update(bad)
+    with pytest.raises(ValueError):
+        World.from_dict(saved)
+
+
+def test_war_arc_checks_duplicate_ids_active_pairs_and_shape() -> None:
+    saved = _war_world().to_dict()
+    arc, = saved["world_arcs"]
+    for broken in ({}, [arc, arc], [arc, dict(arc, arc_id="other")]):
+        with pytest.raises(ValueError):
+            World.from_dict({**saved, "world_arcs": broken})
+    arc["related_event_ids"] *= 2
+    with pytest.raises(ValueError, match="duplicate"):
+        World.from_dict(saved)
+
+
+def test_war_arc_evidence_checked_on_world_and_simulator_write(tmp_path) -> None:
+    world = _war_world()
+    game = Simulator(world, seed=19)
+    path = tmp_path / "war.json"
+    assert save_simulation(game, str(path))
+    original = path.read_bytes()
+    world.world_arcs[0].participant_faction_ids = ("stormwatch_wardens",)
+    with pytest.raises(ValueError, match="participants"):
+        world.to_dict()
+    with pytest.raises(ValueError, match="participants"):
+        game.to_dict()
+    assert not save_simulation(game, str(path))
+    assert path.read_bytes() == original
+
+
+def test_migration_reuses_one_war_until_peace_and_starts_a_fresh_one_afterwards() -> None:
+    world = _war_world()
+    a, b = world.world_arcs[0].participant_faction_ids
+    renewed = world.apply_war_declaration(b, a, month=3)
+    peace = world.apply_war_ended(a, b, month=4)
+    again = world.apply_war_declaration(a, b, month=6)
+    saved = world.to_dict()
+    saved.pop("world_arcs")
+    migrated = _migrate_v8_to_v9({"schema_version": 8, "world": saved, "characters": []})
+    game = World.from_dict(migrated["world"])
+    past, active = game.world_arcs
+    assert past.related_event_ids == [past.cause_event_id, renewed.record_id, peace.record_id]
+    assert past.phase == "resolved"
+    assert active.phase == "active" and active.related_event_ids == [again.record_id]
+    assert game.to_dict()["world_arcs"] == migrated["world"]["world_arcs"]
+    bad = game.to_dict()
+    bad["world_arcs"][0]["metadata"]["resolution_record_id"] = renewed.record_id
+    with pytest.raises(ValueError, match="resolution"):
+        World.from_dict(bad)

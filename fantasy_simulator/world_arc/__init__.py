@@ -6,6 +6,8 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..world_core.schema import saved_integer
+
 
 @dataclass(slots=True)
 class WorldArc:
@@ -82,22 +84,24 @@ class WorldArc:
     def from_dict(cls, data: Dict[str, Any]) -> "WorldArc":
         if not isinstance(data, dict):
             raise ValueError("world arc payload must be a dict")
-        start_year = data.get("start_year", 0)
-        start_month = data.get("start_month", 1)
-        start_day = data.get("start_day", 1)
-        last_year = data.get("last_year", start_year if start_year is not None else 0)
-        last_month = data.get("last_month", start_month if start_month is not None else 1)
-        last_day = data.get("last_day", start_day if start_day is not None else 1)
+        start_year = saved_integer(data.get("start_year", 0), "start_year")
+        start_month = saved_integer(data.get("start_month", 1), "start_month")
+        start_day = saved_integer(data.get("start_day", 1), "start_day")
+        last_year = saved_integer(data.get("last_year", start_year), "last_year")
+        last_month = saved_integer(data.get("last_month", start_month), "last_month")
+        last_day = saved_integer(data.get("last_day", start_day), "last_day")
+        if min(start_month, start_day, last_month, last_day) < 1:
+            raise ValueError("World arc months and days must be positive")
         return cls(
             arc_id=cls._require_string(data.get("arc_id"), "arc_id"),
             kind=cls._require_string(data.get("kind"), "kind"),
             phase=cls._require_string(data.get("phase", "active"), "phase"),
-            start_year=int(start_year if start_year is not None else 0),
-            start_month=int(start_month if start_month is not None else 1),
-            start_day=int(start_day if start_day is not None else 1),
-            last_year=int(last_year if last_year is not None else 0),
-            last_month=int(last_month if last_month is not None else 1),
-            last_day=int(last_day if last_day is not None else 1),
+            start_year=start_year,
+            start_month=start_month,
+            start_day=start_day,
+            last_year=last_year,
+            last_month=last_month,
+            last_day=last_day,
             cause_event_id=cls._optional_string(data.get("cause_event_id"), "cause_event_id"),
             related_event_ids=cls._string_list(data.get("related_event_ids", []), "related_event_ids"),
             location_ids=tuple(cls._string_list(data.get("location_ids", []), "location_ids")),
@@ -110,7 +114,7 @@ class WorldArc:
 
     @staticmethod
     def _require_string(value: Any, field_name: str) -> str:
-        if not isinstance(value, str) or not value:
+        if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{field_name} must be a non-empty string")
         return value
 
@@ -126,6 +130,8 @@ class WorldArc:
     def _string_list(value: Any, field_name: str) -> List[str]:
         if isinstance(value, tuple):
             value = list(value)
-        if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+        if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
             raise ValueError(f"{field_name} must be a list of strings")
+        if len(set(value)) != len(value):
+            raise ValueError(f"{field_name} contains duplicate IDs")
         return list(value)
