@@ -168,6 +168,12 @@ list is mirrored by `scripts/quality_gate.py` and guarded by
 `tests/test_quality_gate.py`; workflow
 coverage should be reviewed against the same list when CI changes are in scope.
 
+For a broader local type check, run `python -m mypy fantasy_simulator`.
+Run `python -m scripts.package_audit` to see import cycles with example
+source locations. The report distinguishes top-level imports from imports
+inside functions and can include the modules in the package root.
+Neither command changes the CI targets.
+
 ## Crossroads
 
 ```bash
@@ -183,6 +189,8 @@ to investigate a letter costs a day and may reveal a different road.
 - Try **1 → 4** to repair Tess's road and delegate the choice on the journey.
   In the results menu, **5 → 6 → 2** sends Tess to help Ivo. Use **5 → 1**
   for the next update, then repeat to see who comes home.
+  Mira could reach Ivo six days sooner. Tess has two missing words he can
+  teach her. When they get back, **25 → 4** lets them spend a day on one word.
 - Use **25** to study a text, visit a copy or follow its writer's life.
   With an explicit year limit you can let decisions run automatically until
   the writer dies. The people who can visit the copy depend on that history.
@@ -190,16 +198,34 @@ to investigate a letter costs a day and may reveal a different road.
   time for simulation. **25 → 2 → 1 → 1** lets Elmis read Ivo's copy.
   Use **25 → 2 → 2 → 1** instead to take custody of the original as well.
   Then **25 → 2** combines one word with a visit twenty years earlier to
-  investigate the road to Ironvein Mine. To try a longer journey from the
-  same starting point, choose **25 → 2 → 5 → 1** and follow with **5 → 1**.
+  investigate the road to Ironvein Mine. **25 → 4 → 1 → 1** asks her
+  brother Queloon to take his own silver to the site. Press Enter to return.
+  Use **5 → 1** to reach his decision and **18** to resolve it. Once he is
+  home, **5 → 8** lets Elmis take the road herself. See the
+  [full walkthrough in Japanese](docs/review_2026-12-26.md#父を足止めした道を娘が渡る).
+  To try a longer journey from the same starting point, choose
+  **25 → 2 → 5 → 1** and follow with **5 → 1**.
 - If a finder dies with an inscribed original, **25** can also offer a trip
   to examine it at the place of death. Nothing is copied before arrival.
-  The original stays in the estate.
+  Compare travel times and reading scores to see who could translate the
+  full inscription. The original stays in the estate.
 
 These openings continue in the standard simulation. For a fresh campaign,
 start with **0** elapsed years and use **5 → 7** to send out an explorer.
 If two parties seek the same original, compare their expected working dates.
-The first to find it takes it. Standard new campaigns use lifespan-scaled
+The first to find it takes it. The destination list includes dated reports of
+closed roads by sites with local texts. If a finder can read a road clue,
+use **25** on the day of discovery to delay the return by one day and survey
+the site. When someone can supply three moon silver, compare the opening
+dates and injury risks of eligible builders under **25**.
+
+After a repair, **5 → 8** appears if another explorer could benefit from the
+road and nobody else has a recorded benefit yet. Compare the earliest arrival
+with a lower risk at the site when available. Choose a find to depart or leave
+the prompt blank. The preview compares the full outward trip. The crossing
+record compares the stretch between the two ends of the repaired road.
+
+Standard new campaigns use lifespan-scaled
 maturity, local marriage and sparring customs, and rules for language change.
 Loaded worlds keep their saved rules. See the [play report and findings](docs/review_2026-12-26.md)
 (in Japanese) for conditions, failure cases and reproducible comparisons.

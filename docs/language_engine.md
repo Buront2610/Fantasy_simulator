@@ -100,6 +100,41 @@ can trigger prestige shifts. The selected law is stored as a normal
 `LanguageEvolutionRecord`, so `rule_key`, `rule_description`, `cause_key`, and
 `cause_event_id` remain visible through history replay and `world.language_status()`.
 
+## Tracing one word
+
+```sh
+python -m fantasy_simulator.content trace-sound-changes --language quenic --text dor
+python -m fantasy_simulator.content trace-sound-changes --grey-pass --language khazic_valley --year 1110 --root gate
+python -m fantasy_simulator.content trace-sound-changes --grey-pass --language khazic_valley --year 1110 --root toll_gate
+```
+
+Use `--text` to follow a hypothetical ancestral form through all applicable
+stages. For example, `dor` passes through `ndor` to become `nor`. Use `--root`
+to start at the actual introduction of a dictionary entry. The older gate
+changes from `bar` through `par` to `pal`. The toll gate enters the language
+as `war` in 1110, after the change to final r. Trying `--text war` gives
+`wal` because it assumes the form was present for that change.
+
+Each step reports the input and output segments and zero-based positions
+in **that step's input**. A rule can have both matched and blocked sites.
+A blocked site records the first failed condition. An identity rule can
+match without changing the surface. The trace uses the same matcher as
+normal generation. Neither a preview nor a trace advances the world.
+
+For a campaign, use the setting bundle file as the positional argument and
+pass the array of evolution records via `--history` in place of `--grey-pass`.
+For example, run the following from the directory containing both files.
+
+```sh
+python -m fantasy_simulator.content trace-sound-changes campaign.json --history history.json --language quenic --root road
+```
+
+Preserve the key order in legacy `sound_shifts` objects. Sorting those keys can
+reorder laws, invalidate stage IDs and break references to donor forms.
+Use the ordered `sound_change_rules` array for new content. All records
+are validated before showing a prefix with `--year`. Before a split,
+a preview omits the daughter language and an explicit request for it fails.
+
 ## Giving a word a history in play
 
 The Aethoria bundle includes one rule in `world_definition.language_innovations`.

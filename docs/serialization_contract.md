@@ -8,7 +8,17 @@ the world model is split across typed helpers and compatibility adapters.
 - Save payloads are JSON and are versioned by top-level `schema_version`.
 - `fantasy_simulator.persistence.migrations.CURRENT_VERSION` is the code source
   of truth for the current save schema.
-- `Simulator.to_dict()` and `World.to_dict()` own new saves.
+- `Simulator.to_dict()` writes the roster alongside `World.to_dict(validate_characters=True)`.
+  Hydration passes the roster to `World.from_dict(..., character_data=...)` before
+  final normalization. An empty list means there are no characters. A standalone
+  world omits the roster and validates its own evidence, including repair and
+  study receipts, without requiring those characters.
+- New games seeded with `0` remain deterministic. An omitted seed initializes
+  both random streams independently. If a legacy state is missing or unusable,
+  restore a reproducible fallback for that stream alone. This cannot recover a
+  lost sequence. Keep the iteration order of legacy `sound_shifts` when
+  rewriting JSON. Skill choices use primary job skills in the order declared
+  followed by remaining skills in lexical order.
 - `load_simulation()` applies migrations before hydrating `Simulator` and
   `World`.
 - The top-level `locale` is a display preference, not world state.
@@ -75,8 +85,10 @@ this precedence:
   the current state, they do not append a canonical `world_change` record.
 - World-change runtime mutations are transactional with canonical recording:
   if recording the `WorldEventRecord` fails, route state and location
-  rename/control/terrain runtime state plus derived event indexes must remain
-  unchanged.
+  rename/control/terrain runtime state must be restored along with event order,
+  per-location recent IDs and the ability to retry the same record ID.
+  The ID lookup for batches of causes can be discarded. Queries must immediately
+  see the restored history, even after direct edits to earlier records.
 - `render_params` values must be JSON-compatible scalars, lists, or dicts with
   string keys. Store semantic values such as IDs or `null`, not translated
   surface strings, so records can render cleanly in another locale. If a record
@@ -143,9 +155,12 @@ this precedence:
   save shape; the route blocked flag remains route state, and the local pressure
   is preserved through the existing location-state serialization contract.
 - War declaration/end records may project local pressure into ordinary saved
-  `LocationState` fields and live traces. Active faction-war state remains a
-  read model derived from canonical `war_declared` / `war_ended` records rather
-  than a durable runtime save field.
+  `LocationState` fields and live traces. The map derives active wars
+  from declarations and treaties. The durable `world_arcs` entries track
+  ongoing and resolved conflicts. On both load and save, check the participants,
+  dates, phase, ownership and ordering of the linked declarations, battles
+  and treaties. A setting can already be at war before the event log starts.
+  Repeated declarations for the same active pair continue one process.
 - Location rename records may project local attention pressure into ordinary
   saved `LocationState` fields and live traces. The canonical name and aliases
   remain the durable identity state; the projected attention pressure uses the
@@ -190,6 +205,111 @@ this precedence:
   public name. Validate all names together before rebuilding lookups. Legacy
   migrations supply missing event IDs. A current event with no ID or a
   duplicate ID is invalid on input and output.
+- If present, `active_seasonal_deltas` must be a list. Saving and loading
+  both check that each entry binds to a live location and a seasonal
+  attribute, with at most one entry per pair. Store the actual change after
+  clamping as an integer between -100 and 100. A missing list in an older
+  save means there is nothing to reverse.
+
+## From a find to a witnessed crossing
+
+Exploration, rescue, study, copy and repair commands recheck the exact offer.
+Send the selected object back unchanged, including its numeric types. JSON
+object key order can change. A boolean or a float cannot replace an integer.
+
+1. `get_exploration_options` with `leader_id` returns `plans` and, when
+   available, `closure_reports` keyed by search site. The latter describe
+   current public records, with a date, route ID, closure event ID and the
+   far end of the road. Send only the selected plan and the target to
+   `start_exploration`. A report does not disclose the unclaimed text.
+2. A same-day field survey in `get_inscription_studies.options` includes
+   `departure_id` and `delay_days` of 1. Send the whole option as `option` to
+   `study_inscription`. A finder needs the original, the recovery receipt,
+   a leg just scheduled to leave the discovery site, time and supplies.
+   The first return leg is replanned after a real simulation day. The
+   source, the clue, a prior arrival when required, and the exact closure
+   are recorded in the study. Reading a copy alone does not grant custody.
+3. `get_inscription_studies.repairs` contains the carrier, source of funds,
+   `survey_id`, forecast and `hazard_percent` for uninterrupted work and
+   each work choice. Send the whole selected object as `offer` to
+   `start_survey_repair`. The forecasts use current conditions. Acceptance
+   reserves the silver in transit and does not advance the clock.
+4. The optional `cargo.survey_id` links an authorized repair to the actual
+   survey for this closure. A direct cargo order never acquires this
+   credit retroactively. Reclosing the road invalidates the old authority.
+   Inspect `get_road_history.repairs` for the survey, work, reopening and
+   first independent crossing. The crossing records the benefit on that
+   segment. A new trip offered by `get_exploration_options.repair_outings`
+   also requires a benefit over its entire outward route. Include the
+   selected `reopening_id` alongside its plan and target when booking it.
+
+5. `get_rescue_calls` returns injury reports in `calls`. Send one of the
+   returned `plans` as `plan` to `start_rescue`. The day numbers include
+   dispatch and assume uninterrupted travel, treatment and a return with the
+   patient. A stop to decide or a change en route can move these dates.
+   `possible_words` counts gaps in the leader's own readings that the patient
+   could explain. No lesson is booked. `last_crossing_id` refers to a dated
+   arrival here over a repaired road. An optional `road` describes the
+   proposed outward journey. Its `outbound_days_saved` compares the entire
+   trip to the same network without that repair. A null saving on a non-null
+   road means there is no other way through. The plan is recomputed at
+   dispatch and is not a new save field.
+
+## Retrying a decision
+
+A pending choice returned by `FantasyAppService.handle_command` includes
+`adventure_id`, `choice_id` and `expected_revision`. Copy all three values
+from a single observation. The same question can recur on another day.
+The adventure revision identifies a particular choice. The simulator revision
+also changes as days pass and expeditions start or advance. It does not
+provide locking for concurrent writes or for unrelated world edits.
+
+```python
+from uuid import uuid4
+
+pending = service.handle_command({"command": "get_pending_adventure_choices"})
+if pending.data["choices"]:
+    item = pending.data["choices"][0]
+    request = {
+        "command": "resolve_adventure_choice",
+        "command_id": uuid4().hex,
+        "adventure_id": item["adventure_id"],
+        "choice_id": item["choice_id"],
+        "expected_revision": item["expected_revision"],
+        "option": item["default_option"],
+    }
+    answer = service.handle_command(request)
+```
+
+This selects the displayed default explicitly. To let the party decide, use
+`delegate_choice` with the adventure ID and the two observation fields.
+The short commands `resolve_choice` and `delegate_choice` still accept calls
+without those two fields. They do not issue retry receipts.
+
+- Use the exact fields shown. Each ID and the option must be a nonblank
+  string of at most 128 characters. The revision must be a nonnegative integer.
+- On success, `status` is `ok`. Keep the entire accepted request to retry.
+  An identical retry returns the original `revision` and `data["record_ids"]`
+  even after reload or removal of the completed adventure. A different
+  request with a used ID conflicts. Use a new ID for each new answer.
+- A `conflict` can also indicate stale observations. Read again before
+  choosing. A `rejected` request has invalid input or no eligible target.
+  Neither consumes the pending decision. Check `error` for the reason.
+- An absent `AdventureRun.revision` means zero. A missing top-level
+  `command_state` means revision zero and no receipts. At positive revision
+  this object stores `revision` and `choice_receipts`. Each receipt has the
+  request without `command`, its accepted revision and a single record ID.
+  Saving and loading verify both directions of the receipt to event link.
+  Retention protects the decision event. The receipt list grows with the
+  number of distinct accepted retryable answers.
+
+## Names in journey reports
+
+`get_watch.journeys` and `advance_until_watch.changed_journeys` give the
+stable `destination` ID, its `destination_now` and `destination_at_departure`.
+The latter comes from the journey's own departure record and can be null.
+An old name or alias by itself is not proof that a particular order used it.
+Event summaries retain their historical names.
 
 ## Guardrails
 

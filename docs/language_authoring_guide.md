@@ -66,6 +66,17 @@ Effective sound-change order is:
 2. Structured bundle `sound_change_rules`
 3. Runtime `applied_rules`
 
+Keep the original key order when round-tripping legacy `sound_shifts`.
+Use the ordered `sound_change_rules` list for new content. Write `source` and
+`target` as strings. An empty or omitted `target` means deletion. A spelling
+such as `"b"` must be explicit when a change preserves a segment.
+
+This reader supports version 1 of the phonology and lexicon fields. It
+rejects version 2, nonempty `segment_spellings` or `lexemes`, and rules with
+`source_segments` or `target_segments`. Removing a version tag alone can
+change the meaning of a rule. Check a word and a late borrowing with
+[Tracing one word](language_engine.md#tracing-one-word).
+
 Do not add a second copy of a parent's rules to the child. History is
 chronological, not a request to iterate until all spellings stabilize.
 For example, `dor → ndor` in Proto Quenic followed by `nd → n` in Quenic
