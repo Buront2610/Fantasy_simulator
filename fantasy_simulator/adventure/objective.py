@@ -37,12 +37,11 @@ class AdventureObjective:
             raise ValueError("Rescue requires a real target; exploration has no target")
         if (self.purpose == "transport") != (self.cargo is not None):
             raise ValueError("Transport requires a real cargo manifest")
-        if (self.purpose == "study") != (self.study_root is not None):
-            raise ValueError("A study trip must specify one word")
-        if self.study_root and (not self.evidence_event_id or self.source_adventure_id or self.status == "rescued"):
+        study = self.purpose == "study"
+        if study != bool(self.study_root or self.study_recovery):
+            raise ValueError("A study trip needs a word or an original to retrieve")
+        if study and (not self.evidence_event_id or self.source_adventure_id or self.status == "rescued"):
             raise ValueError("A study trip needs a dated source")
-        if self.study_recovery and not self.study_root:
-            raise ValueError("Recovering a family inscription requires a study visit")
         self._validate_search()
         self._validate_manifest()
 

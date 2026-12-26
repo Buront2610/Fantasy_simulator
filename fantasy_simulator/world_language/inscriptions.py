@@ -152,6 +152,7 @@ def learned_words(world: World, item: Artifact, reader: Character) -> frozenset[
     taught |= frozenset(
         entry.render_params["taught_root"] for entry in world.get_events_by_kind("archive_consulted")
         if entry.primary_actor_id == reader.char_id and entry.render_params["artifact_id"] == item.artifact_id
+        and entry.render_params["taught_root"] is not None
     )
     return taught
 

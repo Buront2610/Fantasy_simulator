@@ -185,6 +185,64 @@ def test_false_receipts_and_unrequested_recoveries_fail_load(family, field):
         Simulator.from_dict(data)
 
 
+@pytest.mark.parametrize("local", [True, False])
+def test_reading_without_collecting_never_locks_a_child_out_of_the_archive(family, local):
+    first = _offer(family, local=local, take=False)
+    consult_copy(family, first, "close")
+    if not local:
+        family.advance_days(100)
+    sim = Simulator.from_dict(family.to_dict())
+    revisit, = [v for v in archive_visits(sim) if v.recovery_operation and v.student_id == "mira"]
+    assert not revisit.words and revisit.note_id == first.note_id
+    original = _item(sim)
+    student = sim.world.get_character_by_id("mira")
+    assert learned_words(sim.world, original, student) == {"close"}
+    with pytest.raises(ValueError):
+        consult_copy(sim, revisit, "close")
+    result = consult_copy(sim, revisit, None)
+    if not local:
+        assert result.objective.study_recovery and not result.objective.study_root
+        sim = Simulator.from_dict(sim.to_dict())
+        assert _item(sim) == original
+        sim.advance_days(100)
+    student = sim.world.get_character_by_id("mira")
+    lesson, pickup = sim.world.get_events_by_kind("archive_consulted")
+    assert lesson.render_params["taught_root"] == "close"
+    assert pickup.render_params["taught_root"] is None and pickup.render_params["recovered_original"] is True
+    assert _item(sim).custodian == AssetRef("character", student.char_id)
+    assert learned_words(sim.world, _item(sim), student) == {"close"}
+    assert not any(v.recovery_operation for v in archive_visits(sim))
+    assert Simulator.from_dict(sim.to_dict()).to_dict() == sim.to_dict()
+
+
+@pytest.mark.parametrize("channel", ["ja", "en", "api"])
+def test_known_words_do_not_count_as_a_second_lesson_on_pickup(family, channel):
+    sim = family
+    consult_copy(sim, _offer(sim, local=True, take=False), "close")
+    visit = next(v for v in archive_visits(sim) if v.recovery_operation and not v.words)
+    service = FantasyAppService(sim)
+    if channel == "api":
+        reply = service.handle_command({"command": "consult_copy", "visit": visit.to_dict(), "word": None})
+        assert reply.data["days_advanced"] == 1
+    else:
+        with use_locale(channel):
+            args = str(len(study_options(sim)) + 1), str(archive_visits(sim).index(visit) + 1)
+            before = sim.to_dict()
+            assert not show_studies(sim, _ctx(*args, ""))
+            assert sim.to_dict() == before
+            ctx = _ctx(*args, "1")
+            assert show_studies(sim, ctx)
+            assert tr("study.recovered") in ctx.out.text and tr("study.no_lesson") in ctx.out.text
+    reply = service.handle_command({"command": "get_inscription_studies"})
+    assert len(reply.data["learned"]) == 1
+    assert reply.data["revisits"][0]["recovered_original"] is True
+    data = sim.to_dict()
+    record = next(e for e in data["world"]["event_records"] if e["kind"] == "archive_consulted")
+    record["render_params"]["taught_root"] = None
+    with pytest.raises(ValueError):
+        Simulator.from_dict(data)
+
+
 def test_recovery_is_only_valid_on_an_actual_study_trip(family):
     with pytest.raises(ValueError):
         AdventureObjective(purpose="explore", study_recovery="missing").validate()

@@ -63,15 +63,31 @@ def archive_visits(sim: Simulator) -> list[ArchiveVisit]:
     return sorted(visits, key=lambda v: (v.travel.outbound if v.travel else 0, v.student_id, v.note_id))
 
 
+def _known_words(sim: Simulator, actor: Character, key: str) -> frozenset[str]:
+    item = sim.world.assets.artifacts[key]
+    reading = reading_for(sim.world, item, actor)
+    return reading.words if reading else learned_words(sim.world, item, actor)
+
+
+def _travel_to_archive(
+    sim: Simulator, actor: Character, origin: str, site: str, network: dict[str, tuple[TravelLeg, ...]],
+) -> TransportEstimate | None:
+    if sim.adventure_steps_per_year <= 0 or not can_depart(actor, sim.world, leader=True, purpose="study"):
+        return None
+    if not shortest_itinerary(network, origin, site) or not shortest_itinerary(network, site, origin):
+        return None
+    return estimate_transport(sim.world, actor, site, sim._adventure_interval(), purpose="study", network=network)
+
+
 def _for_student(
     sim: Simulator, actor: Character, origin: str, notes: list[WorldEventRecord],
     network: dict[str, tuple[TravelLeg, ...]],
 ) -> list[ArchiveVisit]:
     seen: dict[tuple[str, str, str], set[str]] = {}
+    offered_drops: set[str] = set()
     known: dict[str, frozenset[str]] = {}
     travel: dict[str, TransportEstimate | None] = {origin: None}
     world = sim.world
-    mobile = sim.adventure_steps_per_year > 0 and can_depart(actor, world, leader=True, purpose="study")
     visits = []
     for note in reversed(notes):
         site = note.location_id
@@ -79,31 +95,29 @@ def _for_student(
             continue
         key = note.render_params["artifact_id"]
         if key not in known:
-            item = world.assets.artifacts[key]
-            reading = reading_for(world, item, actor)
-            known[key] = reading.words if reading else learned_words(world, item, actor)
+            known[key] = _known_words(sim, actor, key)
         used = seen.setdefault((site, key, note.primary_actor_id), set())
         words = tuple(sorted(set(note.render_params["words"]) - known[key] - used))
-        if not words:
+        drop = family_recovery(world, note, actor.char_id, sim.elapsed_days + 1)
+        if not words and (not drop or drop in offered_drops):
             continue
         if site not in travel:
-            if (not mobile or not shortest_itinerary(network, origin, site)
-                    or not shortest_itinerary(network, site, origin)):
-                continue
-            travel[site] = estimate_transport(world, actor, site, sim._adventure_interval(),
-                                              purpose="study", network=network)
+            travel[site] = _travel_to_archive(sim, actor, origin, site, network)
+        if site != origin and travel[site] is None:
+            continue
         visit = ArchiveVisit(note.record_id, actor.char_id, origin, site, words, travel[site])
-        visits.append(visit)
-        drop = family_recovery(world, note, actor.char_id, sim.elapsed_days + 1)
+        if words:
+            visits.append(visit)
         if drop:
             visits.append(replace(visit, recovery_operation=drop))
+            offered_drops.add(drop)
         used.update(words)
     return visits
 
 
-def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str) -> AdventureRun | WorldEventRecord:
+def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str | None) -> AdventureRun | WorldEventRecord:
     """Spend the day here, or dispatch one visitor. A distant visit teaches nothing until arrival."""
-    if visit not in archive_visits(sim) or word not in visit.words:
+    if visit not in archive_visits(sim) or (word not in visit.words if visit.words else word is not None):
         raise ValueError("Unavailable archive visit or word")
     if visit.travel:
         return _depart(sim, visit, word)
@@ -112,14 +126,13 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str) -> AdventureRun
     if student is None:
         raise ValueError("Missing student")
     source = world.get_event_by_id(visit.note_id)
-    params: dict[str, Any] = dict(archive_reference(source, word, visit.student_id), name=student.name,
-                                  player_action=True, destination=world.location_name(visit.destination))
+    reference = archive_reference(source, word, visit.student_id, visit.recovery_operation)
+    params = dict(reference, name=student.name, player_action=True, destination=world.location_name(visit.destination))
     ledger = None
     if visit.recovery_operation:
         ledger = deepcopy(world.assets)
-        params["recovery_operation"] = visit.recovery_operation
         recover_original(ledger, params, visit.student_id, visit.destination, sim.elapsed_days + 1)
-    key = "events.archive_consulted.summary"
+    key = "events.archive_consulted.summary" if word else "events.archive_revisited.summary"
     recorder = WorldEventRecorderPort(world)
     snapshot = recorder.snapshot(include_index=False)
     notifications = list(sim.pending_notifications)
@@ -142,7 +155,7 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str) -> AdventureRun
 
 
 @restore_start_rng_on_failure
-def _depart(sim: Simulator, visit: ArchiveVisit, word: str) -> AdventureRun:
+def _depart(sim: Simulator, visit: ArchiveVisit, word: str | None) -> AdventureRun:
     actor = sim.world.get_character_by_id(visit.student_id)
     site = sim.world.get_location_by_id(visit.destination)
     note = sim.world.get_event_by_id(visit.note_id)

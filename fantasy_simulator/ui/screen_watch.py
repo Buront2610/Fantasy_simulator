@@ -86,7 +86,7 @@ def _dated(world: World, event: WorldEventRecord) -> str:
     text = render_event_record(event, world=world)
     if event.kind == "archive_consulted":
         source = world.get_event_by_id(event.render_params["note_id"])
-        if source is not None:
+        if source is not None and event.render_params["taught_root"]:
             word = lesson_word(saved_reading(source), event.render_params["taught_root"])
             text = tr("watch.study", name=event.render_params["name"], reader=source.render_params["reader"], word=word)
         if "recovered_original" in event.render_params:
@@ -98,7 +98,7 @@ def _dated(world: World, event: WorldEventRecord) -> str:
 def _consequence(world: World, run: AdventureRun) -> WorldEventRecord | None:
     if not run.objective:
         return None
-    if run.objective.study_root:
+    if run.objective.purpose == "study":
         return next((e for key in reversed(run.related_event_ids) if (e := world.get_event_by_id(key))
                      and e.kind == "archive_consulted"), None)
     if run.objective.cargo and run.objective.cargo.repair:

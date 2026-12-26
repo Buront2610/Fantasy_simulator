@@ -177,7 +177,7 @@ def validate_asset_references(world: Any, *, characters: bool = True) -> None:
     records = {record.record_id: record for record in world.event_records}
     if (any(record.kind in ("inscription_studied", "archive_consulted")
             or "archive" in record.render_params for record in records.values())
-            or any(run.objective and run.objective.study_root
+            or any(run.objective and run.objective.purpose == "study"
                    for run in (*world.active_adventures, *world.completed_adventures))):
         validate_studies(world, records, characters=characters)
     for key, operation in ledger.operations.items():

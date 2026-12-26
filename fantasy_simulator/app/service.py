@@ -154,7 +154,8 @@ class FantasyAppService:
             visit = next((v for v in archive_visits(sim) if v.to_dict() == command["visit"]), None)
             if visit is None:
                 raise ValueError("Unknown or stale archive visit")
-            result = consult_copy(sim, visit, _required_string(command, "word"))
+            word = None if command["word"] is None else _required_string(command, "word")
+            result = consult_copy(sim, visit, word)
             if isinstance(result, WorldEventRecord):
                 return {"record_id": result.record_id, "days_advanced": 1,
                         "choices": sim.get_pending_adventure_choices()}
@@ -173,14 +174,8 @@ class FantasyAppService:
                     "survey": dict(params["survey"]) if params["survey"] else None,
                     "causes": list(note.cause_event_ids),
                 })
-            learned = [
-                {"record_id": r.record_id, "note_id": r.render_params["note_id"],
-                 "student_id": r.primary_actor_id, "taught_root": r.render_params["taught_root"],
-                 "recovered_original": r.render_params.get("recovered_original")}
-                for r in sim.world.get_events_by_kind("archive_consulted")
-            ]
             return {"notes": notes, "options": [o.to_dict() for o in options], "cost_days": 1,
-                    "visits": [v.to_dict() for v in archive_visits(sim)], "learned": learned}
+                    "visits": [v.to_dict() for v in archive_visits(sim)], **_archive_history(sim)}
         if set(command) != {"command", "option"}:
             raise ValueError("Expected a single study option")
         selected = next((o for o in options if o.to_dict() == command["option"]), None)
@@ -228,6 +223,17 @@ class FantasyAppService:
         result = AppCommandResult(ok=True, command=command_name, data=data)
         _assert_json_safe(result.to_dict())
         return result
+
+
+def _archive_history(sim: Simulator) -> dict[str, Any]:
+    visits = [
+        {"record_id": r.record_id, "note_id": r.render_params["note_id"],
+         "student_id": r.primary_actor_id, "taught_root": r.render_params["taught_root"],
+         "recovered_original": r.render_params.get("recovered_original")}
+        for r in sim.world.get_events_by_kind("archive_consulted")
+    ]
+    return {"learned": [v for v in visits if v["taught_root"] is not None],
+            "revisits": [v for v in visits if v["taught_root"] is None]}
 
 
 def _event_summary(record: WorldEventRecord) -> EventSummaryView:

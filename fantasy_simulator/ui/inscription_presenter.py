@@ -24,10 +24,12 @@ def lesson_word(reading: InscriptionReading, root: str) -> str:
     raise ValueError("Missing lesson word")
 
 
-def study_plan(world: World, note_id: str, root: str) -> str:
+def study_plan(world: World, note_id: str, root: str | None) -> str:
     note = world.get_event_by_id(note_id)
     if not note:
         raise ValueError("Missing study source")
+    if root is None:
+        return tr("study.seek_original")
     word = lesson_word(saved_reading(note), root)
     return tr("study.plan", reader=note.render_params["reader"], word=word,
               year=note.year, month=note.month, day=note.day)

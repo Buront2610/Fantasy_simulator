@@ -122,10 +122,11 @@ def _validate_visits(world: Any, records: dict[str, WorldEventRecord], character
         if event.kind != "archive_consulted":
             continue
         _validate_visit_evidence(world, event, params, notes, characters)
-        lesson = (event.primary_actor_id or "", params["artifact_id"], params["taught_root"])
-        if lesson in learned:
-            raise ValueError("Repeated archive lesson")
-        learned.add(lesson)
+        if params["taught_root"] is not None:
+            lesson = (event.primary_actor_id or "", params["artifact_id"], params["taught_root"])
+            if lesson in learned:
+                raise ValueError("Repeated archive lesson")
+            learned.add(lesson)
         if "adventure_id" not in params:
             continue
         _match_departure(event, starts, finished)
@@ -169,9 +170,11 @@ def _validate_visit_evidence(
             or event.secondary_actor_ids
             or ("adventure_id" not in event.render_params and event.cause_event_ids != [key])):
         raise ValueError("Missing earlier archive note")
-    root = identifier(params.get("taught_root"), "study root")
-    reference = archive_reference(note, root, student)
-    if (any(params.get(k) != v for k, v in reference.items())
+    root = params.get("taught_root")
+    reference = archive_reference(note, root, student, params.get("recovery_operation"))
+    expected = "events.archive_consulted.summary" if root else "events.archive_revisited.summary"
+    if ("taught_root" not in params or any(params.get(k) != v for k, v in reference.items())
+            or (event.kind == "archive_consulted" and event.summary_key != expected)
             or (characters and world.get_character_by_id(student) is None)
             or (event.kind == "archive_consulted" and note.location_id != event.location_id)):
         raise ValueError("Wrong witness, student or archive")

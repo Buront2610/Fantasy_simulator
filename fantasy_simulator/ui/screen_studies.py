@@ -56,9 +56,10 @@ def _print_lesson(world: World, ctx: UIContext, note: WorldEventRecord, lesson: 
     student = world.get_character_by_id(lesson.primary_actor_id or "")
     if student is None:
         raise ValueError("Missing student")
-    meaning = lesson_word(saved_reading(note), lesson.render_params["taught_root"])
-    ctx.out.print_line(tr("study.learned", year=lesson.year, month=lesson.month, day=lesson.day,
-                          name=student.name, word=meaning))
+    root = lesson.render_params["taught_root"]
+    key = "study.learned" if root else "study.revisited"
+    meaning = lesson_word(saved_reading(note), root) if root else ""
+    ctx.out.print_line(tr(key, year=lesson.year, month=lesson.month, day=lesson.day, name=student.name, word=meaning))
     if "recovered_original" in lesson.render_params:
         key = "study.recovered" if lesson.render_params["recovered_original"] else "study.already_taken"
         ctx.out.print_dim(tr(key))
@@ -97,7 +98,7 @@ def _visit_summary(world: World, visit: ArchiveVisit, ctx: UIContext, index: int
         ctx.out.print_line("   " + tr("study.seek_original"))
     reading = saved_reading(note)
     meanings = " / ".join(lesson_word(reading, word) for word in visit.words)
-    ctx.out.print_dim(f"   {reading.text.surface}   {meanings}")
+    ctx.out.print_dim(f"   {reading.text.surface}   {meanings or tr('study.no_lesson')}")
     travel = visit.travel
     cost = tr("study.local")
     if travel:
@@ -119,14 +120,17 @@ def _choose_visit(sim: Simulator, ctx: UIContext, visits: list[ArchiveVisit]) ->
         raise ValueError("Missing archive note")
     reading = saved_reading(note)
     if visit.travel:
-        ctx.out.print_warning(tr("study.risk"))
-    for index, word in enumerate(visit.words, 1):
-        ctx.out.print_line(f"{index}. {lesson_word(reading, word)}")
-    prompt = tr("study.travel_prompt" if visit.travel else "study.learn_prompt")
-    chosen = _get_numeric_choice(prompt, len(visit.words), ctx=ctx, retry=True)
+        ctx.out.print_warning(tr("study.risk" if visit.words else "study.pickup_risk"))
+    if visit.words:
+        for index, word in enumerate(visit.words, 1):
+            ctx.out.print_line(f"{index}. {lesson_word(reading, word)}")
+        prompt = tr("study.travel_prompt" if visit.travel else "study.learn_prompt")
+    else:
+        prompt = tr("study.pickup_confirm")
+    chosen = _get_numeric_choice(prompt, len(visit.words) or 1, ctx=ctx, retry=True)
     if chosen is None:
         return False
-    result = consult_copy(sim, visit, visit.words[chosen])
+    result = consult_copy(sim, visit, visit.words[chosen] if visit.words else None)
     if isinstance(result, WorldEventRecord):
         _print_lesson(sim.world, ctx, note, result)
     else:

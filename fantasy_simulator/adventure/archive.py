@@ -9,26 +9,28 @@ from .archive_recovery import recover_original
 from .results import AdventureStepResult, step_fact_result
 
 
-def archive_reference(note: Any, root: str, student_id: str) -> dict[str, str]:
-    if (not note or note.kind != "inscription_studied" or not isinstance(root, str)
-            or root not in note.render_params["words"] or student_id == note.primary_actor_id):
-        raise ValueError("A study visit needs an attested word in another reader's note")
+def archive_reference(
+    note: Any, root: str | None, student_id: str, recovery: str | None = None,
+) -> dict[str, Any]:
+    if (not note or note.kind != "inscription_studied" or student_id == note.primary_actor_id
+            or (root is None and not recovery)
+            or (root is not None and (not isinstance(root, str) or root not in note.render_params["words"]))):
+        raise ValueError("A study visit needs an attested word or a family original")
     return {
         "note_id": note.record_id, "artifact_id": note.render_params["artifact_id"],
         "taught_root": root, "reader": note.render_params["reader"],
+        **({"recovery_operation": recovery} if recovery else {}),
     }
 
 
-def visit_source(world: Any, run: Any) -> dict[str, str] | None:
+def visit_source(world: Any, run: Any) -> dict[str, Any] | None:
     goal = run.objective
     if goal is None or goal.purpose != "study":
         return None
     note = world.get_event_by_id(goal.evidence_event_id)
-    evidence = archive_reference(note, goal.study_root, run.character_id)
+    evidence = archive_reference(note, goal.study_root, run.character_id, goal.study_recovery)
     if run.destination != note.location_id or not run.itinerary or run.member_ids != [run.character_id]:
         raise ValueError("Visit must take the named student to the archive")
-    if goal.study_recovery:
-        evidence["recovery_operation"] = goal.study_recovery
     return evidence
 
 
@@ -43,7 +45,8 @@ def consult_archive(world: Any, run: Any) -> AdventureStepResult | None:
                                   destination=world.location_name(run.destination))
     recover_original(world.assets, params, run.character_id, run.destination, world.tick)
     goal.status, run.state = "completed", "returning"
-    result = step_fact_result(run, "archive_consulted", "summary_archive_consulted", params, severity=2)
+    key = "summary_archive_consulted" if goal.study_root else "summary_archive_revisited"
+    result = step_fact_result(run, "archive_consulted", key, params, severity=2)
     fact, = result.facts
     run._record(fact.description, fact.description)
     return replace(result, facts=(replace(fact, cause_event_ids=(*fact.cause_event_ids, goal.evidence_event_id)),))
