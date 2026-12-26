@@ -8,8 +8,7 @@ from ..character_model.culture import validate_memberships
 from ..character_model.life_stages import compile_life_stages
 from ..content.setting_bundle import SettingBundle, validate_setting_bundle
 from ..language.forks import registration_keys
-from ..language.history_validation import validate_language_history
-from ..world_language.innovations import validate_innovation_origins
+from ..world_language.innovations import validate_world_language_history
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
     resolve_propagation_rule_overrides,
@@ -107,8 +106,7 @@ def apply_setting_bundle(
     ):
         raise ValueError("Cannot replace the founding language definitions of registered daughter languages")
     if previous_language_signature == next_language_signature:
-        validate_language_history(next_definition, world.language_evolution_history, world.year)
-        validate_innovation_origins(world, next_definition)
+        validate_world_language_history(world, next_definition)
     previous_locations = list(getattr(world, "grid", {}).values())
     previous_site_names = {
         seed.location_id: (seed.language_key, seed.native_name, tuple(seed.toponym_roots))

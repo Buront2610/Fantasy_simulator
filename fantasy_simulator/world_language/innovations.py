@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..language.grammar import LanguageGrammar
+from ..language.history_validation import validate_language_history
 from ..language.innovation_rules import CONTACT, FIELDS, TRIGGERS, LanguageInnovation
 from ..language.state import LanguageEvolutionRecord
 from ..world_event.queries import recent_record, recent_records
@@ -91,9 +92,12 @@ def _verify_result(
         raise ValueError("Language innovation cannot be derived from the recorded contact or stage")
 
 
-def validate_innovation_origins(world: World, definition: WorldDefinition) -> None:
-    """World-triggered grammar entries must still cite the event that explains them."""
+def validate_world_language_history(world: World, definition: WorldDefinition) -> None:
+    """Check the history and its event sources against the same grammar snapshot."""
     history = world.language_evolution_history
+    grammar = validate_language_history(definition, history, world.year)
+    if grammar is None:
+        return
     changes = [(i, c) for i, c in enumerate(history)
                if c.kind != "sound" and (c.cause_key in TRIGGERS or c.cause_event_id)]
     if not changes:
@@ -101,7 +105,6 @@ def validate_innovation_origins(world: World, definition: WorldDefinition) -> No
     # Imported sound changes predate event-backed innovations. A user-authored
     # grammar history can also be independent of this world's event stream.
     events = {record.record_id: record for record in world.event_records}
-    grammar = LanguageGrammar(definition, history)
     seen = set()
     for index, change in changes:
         event = events.get(change.cause_event_id)

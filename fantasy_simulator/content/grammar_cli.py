@@ -55,7 +55,10 @@ def _load(args: argparse.Namespace) -> LanguageGrammar:
             raise ValueError("--history requires an array of change records")
         history = [LanguageEvolutionRecord.from_dict(row) for row in rows]
         # Validate the entire source. A preview year only changes the displayed prefix.
-        validate_language_history(world, history, max((r.year for r in history), default=args.base_year))
+        last_year = max((r.year for r in history), default=args.base_year)
+        validated = validate_language_history(world, history, last_year)
+        if validated is not None:
+            return validated
     return LanguageGrammar(world, history)
 
 

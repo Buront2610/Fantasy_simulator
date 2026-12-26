@@ -274,3 +274,18 @@ def test_replaying_a_whole_save_only_copies_the_final_runtime_state(monkeypatch)
     assert sum(copied) <= len(changes)
     assert restored.language_engine.apply_evolution_record(_voice())
     assert len(states["khazic"].applied_rules) == len(changes)
+
+
+@pytest.mark.parametrize("api", ["names", "dictionary", "with_engine"])
+@pytest.mark.parametrize("problem", ["chronological", "Unknown language"])
+def test_reconstruction_requires_complete_ordered_prefixes(api, problem):
+    definition = World().setting_bundle.world_definition
+    history = [_voice(1000), _voice(999, rule_key="stop", source_token="b", target_token="v")]
+    if problem == "Unknown language":
+        history = [_voice(language_key="missing")]
+    with pytest.raises(ValueError, match=problem):
+        if api == "names":
+            LanguageEngine(definition, evolution_history=history)
+        else:
+            engine = LanguageEngine(definition) if api == "with_engine" else None
+            LanguageGrammar(definition, history, engine=engine)

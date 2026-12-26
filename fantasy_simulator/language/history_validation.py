@@ -44,10 +44,10 @@ def _validate_lexeme(grammar: LanguageGrammar, record: LanguageEvolutionRecord, 
 
 def validate_language_history(
     definition: WorldDefinition, history: Sequence[LanguageEvolutionRecord], year: int,
-) -> None:
-    """Validate raw fields, references and causality before writing or using a save."""
+) -> LanguageGrammar | None:
+    """Return the grammar built during validation, if the log needed one."""
     if not history:
-        return
+        return None
     for record in history:
         record.validate()
     if all(record.kind == "sound" for record in history):
@@ -58,14 +58,12 @@ def validate_language_history(
         languages = {language.language_key for language in definition.languages}
         if any(record.language_key not in languages for record in history):
             raise ValueError("Unknown language in language history")
-        return
+        return None
 
     validate_branch_dates(history, year)
     grammar = LanguageGrammar(definition, history)
     for index, record in enumerate(history):
         key = record.language_key
-        if key not in grammar.lexicon.languages:
-            raise ValueError(f"Unknown language in language history: {key}")
         if record.kind == "split":
             grammar.history.stage(key, cursor=index + 1)
         elif record.kind == "syntax":
@@ -74,6 +72,7 @@ def validate_language_history(
             grammar.morphology(key, cursor=index + 1)
         elif record.kind in ("borrowing", "lexical"):
             _validate_lexeme(grammar, record, index)
+    return grammar
 
 
 def validate_cached_languages(definition: WorldDefinition, states: dict[str, LanguageRuntimeState]) -> None:

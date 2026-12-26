@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, Mapping, Type
 
 from ..content.setting_bundle import CalendarDefinition, bundle_from_dict_validated
-from ..language.history_validation import validate_cached_languages, validate_language_history
+from ..language.history_validation import validate_cached_languages
 from ..world_core.schema import saved_integer
-from ..world_language.innovations import validate_innovation_origins
+from ..world_language.innovations import validate_world_language_history
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
 from ..terrain import AtlasLayout
 from ..assets.ledger import AssetLedger
@@ -202,8 +202,7 @@ def _hydrate_calendar_and_language(
         # Keep the existing cache shape (including languages with no changes).
         # Never replay on top of saved rules: history is authoritative.
         definition = world._setting_bundle.world_definition
-        validate_language_history(definition, world.language_evolution_history, world.year)
-        validate_innovation_origins(world, definition)
+        validate_world_language_history(world, definition)
         engine = build_language_engine(definition, None, world.language_evolution_history)
         world._language_engine = engine
         world._language_runtime_states = engine.runtime_states_snapshot()

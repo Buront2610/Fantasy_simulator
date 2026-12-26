@@ -95,12 +95,17 @@ def compile_forks(
     definitions: Sequence[LanguageDefinition], history: Sequence[LanguageEvolutionRecord],
 ) -> dict[str, RuntimeFork]:
     """Replay only prefixes; later mutations of parent state cannot enter a fork."""
-    validate_sound_keys(history)
-    keys = registration_keys(history)
-    if not keys:
+    if not history:
         return {}
     validate_branch_dates(history)
+    validate_sound_keys(history)
     languages = {language.language_key: language for language in definitions}
+    keys = registration_keys(history)
+    for event in history:
+        if event.language_key not in languages and event.language_key not in keys:
+            raise ValueError(f"Unknown language in language history: {event.language_key}")
+    if not keys:
+        return {}
     states: dict[str, LanguageRuntimeState] = {}
     forks: dict[str, RuntimeFork] = {}
     for event in history:
@@ -110,6 +115,6 @@ def compile_forks(
             languages[key], forks[key] = fork.definition, fork
         elif key in keys and key not in forks:
             raise ValueError(f"Change predates split: {key}")
-        elif key in languages:
+        else:
             states.setdefault(key, LanguageRuntimeState(key)).apply_record(event)
     return forks

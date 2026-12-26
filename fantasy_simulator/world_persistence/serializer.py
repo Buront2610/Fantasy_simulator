@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from ..language.history_validation import validate_cached_languages, validate_language_history
+from ..language.history_validation import validate_cached_languages
 from ..world_core.schema import saved_integer
-from ..world_language.innovations import validate_innovation_origins
+from ..world_language.innovations import validate_world_language_history
 
 from .evidence import validate_world_evidence
 from .terrain import (
@@ -72,10 +72,9 @@ def serialize_world_state(world: Any, *, validate_characters: bool = False) -> D
     validate_world_evidence(world, characters=validate_characters)
     saved_integer(world.year, "world.year")
     saved_integer(world.language_origin_year, "language_origin_year")
-    validate_language_history(world._setting_bundle.world_definition, world.language_evolution_history, world.year)
+    validate_world_language_history(world, world._setting_bundle.world_definition)
     if not world.language_evolution_history:
         validate_cached_languages(world._setting_bundle.world_definition, world._language_runtime_states)
-    validate_innovation_origins(world, world._setting_bundle.world_definition)
     result = _serialize_base_world_state(world, events)
     _append_topology_payload(world, result)
     if world.assets.seeded_sites or world.assets.stocks or world.assets.artifacts or world.assets.operations:
