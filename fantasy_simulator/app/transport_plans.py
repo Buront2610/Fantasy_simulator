@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ..world_event.models import WorldEventRecord
 
 __all__ = [
-    "RepairForecast", "SurveyRepair", "cargo_destinations", "cargo_options",
+    "RepairForecast", "SurveyRepair", "WorkHazards", "cargo_destinations", "cargo_options", "repair_hazards",
     "surveyed_orders", "surveyed_repairs", "start_survey_repair",
 ]
 
@@ -63,12 +63,12 @@ class WorkHazards:
     proceed_cautiously: float | None
 
 
-def _work_hazards(
-    sim: Simulator, carrier: Character, source: str, survey_id: str, forecast: RepairForecast,
+def repair_hazards(
+    sim: Simulator, carrier: Character, source: str, forecast: RepairForecast, *, survey_id: str | None = None,
 ) -> WorkHazards:
     destination = sim.world.get_location_by_id(forecast.order.destination)
     if destination is None:
-        raise ValueError("Missing survey destination")
+        raise ValueError("Missing repair destination")
     cargo = CargoLoad("moon_silver", ROAD_SILVER, source, repair=forecast.order, survey_id=survey_id)
     run = cargo_run(carrier, destination, sim.world.year, cargo, adventure_id="preview")
 
@@ -110,7 +110,7 @@ def surveyed_repairs(sim: Simulator) -> list[SurveyRepair]:
                 forecast = sim.preview_road_repair(actor, order)
                 options.append(SurveyRepair(
                     note.record_id, note.render_params["reader"], actor.char_id, actor.name, source,
-                    forecast, sim.elapsed_days, _work_hazards(sim, actor, source, note.record_id, forecast),
+                    forecast, sim.elapsed_days, repair_hazards(sim, actor, source, forecast, survey_id=note.record_id),
                 ))
     return sorted(options, key=lambda item: item.forecast.opening_day())
 

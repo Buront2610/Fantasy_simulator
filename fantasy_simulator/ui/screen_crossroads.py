@@ -11,15 +11,15 @@ from .screen_simulation import Simulator
 from ..app.archive_visits import archive_visits
 from ..app.crossroads import (
     JOURNEYS, LEGACY_YEARS, OPENING_DAYS,
-    crossroads_legacy, new_crossroads, opening_repairs, opening_surveys, send_mira,
+    crossroads_legacy, new_crossroads, opening_hazards, opening_repairs, opening_surveys, send_mira,
 )
 from ..app.inscription_studies import study_inscription
-from ..app.transport_plans import RepairForecast
+from ..app.transport_plans import RepairForecast, WorkHazards
 from ..app.writers import writer_history
 from ..world_event.rendering import render_event_record
-from .inscription_presenter import inscription_lines, repair_loan_lines, survey_hint
+from .inscription_presenter import inscription_lines, lesson_word, repair_loan_lines, survey_hint
 from .screen_adventures import prompt_adventure_option
-from .screen_cargo import repair_lines
+from .screen_cargo import repair_lines, risk_percent, work_plan
 from .screen_input import _get_numeric_choice
 from .screen_studies import print_writer_history
 from .ui_context import UIContext
@@ -82,24 +82,65 @@ def _news(sim: Simulator, ctx: UIContext, start: int, first_event: int, shipment
     out.print_dim(tr("crossroads.next"))
 
 
+def _name(sim: Simulator, key: str) -> str:
+    actor = sim.world.get_character_by_id(key)
+    if not actor:
+        raise ValueError(f"Missing courier {key}")
+    return actor.name
+
+
+def _show_plan(sim: Simulator, ctx: UIContext, number: int, plan: RepairForecast, risk: WorkHazards) -> None:
+    site = sim.world.location_name(plan.order.destination)
+    opening = plan.opening_day()
+    if not plan.waiting:
+        ctx.out.print_line(f"{number}. " + repair_lines(sim.world, plan)[0])
+    for party in plan.waiting:
+        home = party.home_day(opening)
+        ctx.out.print_line(f"{number}. " + tr("crossroads.route", name=party.name, site=site,
+                                              risk=risk_percent(risk.uninterrupted)))
+        if party.days_left:
+            arrival = tr("repair.arrival", day=home) if home else tr("repair.missed")
+            ctx.out.print_dim("   " + tr("crossroads.days", due=party.days_left, opens=opening, home=arrival))
+        else:
+            ctx.out.print_dim("   " + tr("repair.today"))
+
+
+def _compare(sim: Simulator, ctx: UIContext, plans: list[RepairForecast], risks: list[WorkHazards]) -> None:
+    """Stay in inspection mode until an explicit return. No input here buys a road."""
+    while True:
+        index = _get_numeric_choice(tr("crossroads.review", count=len(plans)), len(plans), ctx, retry=True)
+        if index is None:
+            return
+        plan = plans[index]
+        title, *details = repair_lines(sim.world, plan, include_opening=False)
+        ctx.out.print_line(f"{index + 1}. {title}")
+        ctx.out.print_wrapped(tr("study.hazard_scope"))
+        ctx.out.print_wrapped(work_plan(plan, risks[index]))
+        for detail in details:
+            ctx.out.print_wrapped(detail)
+
+
 def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) -> int | None:
     out = ctx.out
     surveys = opening_surveys(sim)
-    out.print_line()
-    out.print_heading(tr("crossroads.stock", name=tr("crossroads.mira"), silver=ROAD_SILVER))
-    for i, plan in enumerate(plans, 1):
-        headline, *details = repair_lines(sim.world, plan)
-        out.print_line(f"{i}. {headline}")
-        for detail in details:
-            out.print_line(f"   {detail}")
-    out.print_line(f"{len(plans) + 1}. {tr('crossroads.wait')}")
-    for number, option in enumerate(surveys, len(plans) + 2):
-        actor = sim.world.get_character_by_id(option.reader_id)
-        if actor and option.clue_root:
-            out.print_line(f"{number}. " + tr("crossroads.inspect", name=actor.name,
-                                              site=sim.world.location_name(option.site_id)))
-            out.print_dim("   " + survey_hint(sim.world, option.reading, option.clue_root, option.arrival_id))
-    index = _get_numeric_choice(tr("crossroads.prompt"), len(plans) + 1 + len(surveys), ctx, retry=True)
+    risks = [opening_hazards(sim, plan) for plan in plans]
+    review = len(plans) + 2 + len(surveys)
+    while True:
+        out.print_line()
+        out.print_heading(tr("crossroads.stock", name=_name(sim, "mira"), silver=ROAD_SILVER))
+        out.print_dim(tr("crossroads.estimate"))
+        for i, plan in enumerate(plans, 1):
+            _show_plan(sim, ctx, i, plan, risks[i - 1])
+        out.print_line(f"{len(plans) + 1}. " + tr("crossroads.wait", days=OPENING_DAYS))
+        for number, option in enumerate(surveys, len(plans) + 2):
+            if option.clue_root:
+                word = lesson_word(option.reading, option.clue_root)
+                out.print_line(f"{number}. " + tr("crossroads.inspect", name=_name(sim, option.reader_id), word=word))
+        out.print_line(f"{review}. " + tr("crossroads.details"))
+        index = _get_numeric_choice(tr("crossroads.prompt"), review, ctx, retry=True)
+        if index != review - 1:
+            break
+        _compare(sim, ctx, plans, risks)
     if index is not None and index > len(plans):
         study = study_inscription(sim, surveys[index - len(plans) - 1])
         out.print_line(render_event_record(study, world=sim.world))
@@ -111,9 +152,13 @@ def play_opening(sim: Simulator, ctx: UIContext) -> None:
     out = ctx.out
     out.print_heading(tr("crossroads.title"))
     out.print_line(tr("crossroads.open"))
-    out.print_line(tr("crossroads.people", first=tr("crossroads.tess"), second=tr("crossroads.ivo")))
+    out.print_line(tr("crossroads.people", first=_name(sim, "tess"), second=_name(sim, "ivo")))
+    clues = {option.reader_id: option for option in opening_surveys(sim)}
     for key, _, _ in JOURNEYS:
         _show_letter(sim, ctx, key)
+        option = clues.get(key)
+        if option and option.clue_root:
+            out.print_dim("   " + survey_hint(sim.world, option.reading, option.clue_root, option.arrival_id))
     while not sim.get_pending_adventure_choices():
         plans = opening_repairs(sim)
         index = _pick_action(sim, ctx, plans)

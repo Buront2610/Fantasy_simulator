@@ -14,7 +14,9 @@ from ..simulation.engine import Simulator
 from .campaign import campaign_world
 from .inscription_studies import StudyOption, _copy_on_arrival, study_options
 from .relief import rescue_calls, start_rescue
-from .transport_plans import RepairForecast, cargo_destinations, cargo_options, surveyed_orders
+from .transport_plans import (
+    RepairForecast, WorkHazards, cargo_destinations, cargo_options, repair_hazards, surveyed_orders,
+)
 
 # The two couriers still own their cargo after dropping it off. Only Mira has silver.
 JOURNEYS = (
@@ -95,12 +97,38 @@ def opening_repairs(sim: Simulator) -> list[RepairForecast]:
     return [sim.preview_road_repair(carrier, order) for order in plans]
 
 
-def send_mira(sim: Simulator, order: RepairOrder) -> AdventureRun:
+def can_revisit_opening(sim: Simulator) -> bool:
+    """Use the two letters and actual waiting parties, including after a save or a survey."""
+    ledger = sim.world.assets
+    for key, _, site in JOURNEYS:
+        if f"crossroads:letter:{key}" not in ledger.operations:
+            return False
+        letter = ledger.artifacts.get(f"artifact:{site}:lore")
+        if not letter or letter.custodian != AssetRef("character", key):
+            return False
+    if sim.get_pending_adventure_choices():
+        return False
+    waiting = {(p.character_id, p.home_id, p.site_id) for plan in opening_repairs(sim) for p in plan.waiting}
+    return all(courier in waiting for courier in JOURNEYS)
+
+
+def _survey_id(sim: Simulator, order: RepairOrder) -> str | None:
     home_road = any(order.destination == home and order.other_end == target for _, home, target in JOURNEYS)
     report = None if home_road else surveyed_orders(sim.world).get(order)
+    return report.record_id if report else None
+
+
+def opening_hazards(sim: Simulator, plan: RepairForecast) -> WorkHazards:
+    carrier = sim.world.get_character_by_id("mira")
+    if not carrier:
+        raise ValueError("Missing carrier")
+    return repair_hazards(sim, carrier, "site", plan, survey_id=_survey_id(sim, plan.order))
+
+
+def send_mira(sim: Simulator, order: RepairOrder) -> AdventureRun:
     return sim.start_cargo_transport(
         "mira", order.destination, "moon_silver", ROAD_SILVER, source_kind="site", repair=order,
-        survey_id=report.record_id if report else None,
+        survey_id=_survey_id(sim, order),
     )
 
 

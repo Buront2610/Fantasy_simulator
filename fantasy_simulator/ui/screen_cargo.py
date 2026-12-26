@@ -7,7 +7,7 @@ from ..adventure.roadwork import LAND_LINKS
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..i18n import tr
 from ..app.transport_plans import (
-    RepairForecast, SurveyRepair, cargo_destinations, cargo_options as _cargo_options, start_survey_repair,
+    RepairForecast, SurveyRepair, WorkHazards, cargo_destinations, cargo_options as _cargo_options, start_survey_repair,
 )
 from ..world_history.repairs import repair_history
 from .inscription_presenter import repair_history_lines
@@ -91,7 +91,15 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
     return _confirm_transport(sim, ctx, options[choice], *target)
 
 
-def _percent(value: float | None) -> str:
+def work_plan(forecast: RepairForecast, risk: WorkHazards) -> str:
+    return tr("study.hazard_plan", normal=risk_percent(risk.uninterrupted),
+              fast=tr("choice_press_on"), quick=risk_percent(risk.press_on),
+              early=forecast.opening_day(CHOICE_PRESS_ON),
+              safe=tr("choice_proceed_cautiously"), careful=risk_percent(risk.proceed_cautiously),
+              late=forecast.opening_day(CHOICE_PROCEED_CAUTIOUSLY))
+
+
+def risk_percent(value: float | None) -> str:
     return f"{value:.1f}%" if value is not None else "—"
 
 
@@ -103,12 +111,7 @@ def request_survey_repair(sim: Any, ctx: UIContext, offers: list[SurveyRepair]) 
         ctx.out.print_wrapped(tr("study.repair_source", reader=offer.reader, carrier=offer.carrier,
                                  source=tr(f"cargo.source_{offer.source_kind}"), day=offer.forecast.opening_day()),
                               indent=4)
-        risk = offer.hazard_percent
-        ctx.out.print_wrapped(tr("study.hazard_plan", normal=_percent(risk.uninterrupted),
-                                 fast=tr("choice_press_on"), quick=_percent(risk.press_on),
-                                 early=offer.forecast.opening_day(CHOICE_PRESS_ON),
-                                 safe=tr("choice_proceed_cautiously"), careful=_percent(risk.proceed_cautiously),
-                                 late=offer.forecast.opening_day(CHOICE_PROCEED_CAUTIOUSLY)), indent=4)
+        ctx.out.print_wrapped(work_plan(offer.forecast, offer.hazard_percent), indent=4)
         for line in details:
             ctx.out.print_wrapped(line, indent=4)
     selected = _get_numeric_choice(tr("study.repair_pick"), len(offers), ctx=ctx, retry=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..app.crossroads import can_revisit_opening
 from ..i18n import tr
 from .event_log_presenter import (
     build_event_log_entries,
@@ -15,6 +16,7 @@ from .screen_adventures import (
     _show_adventure_details,
     _show_adventure_summaries,
 )
+from .screen_crossroads import play_opening
 from .screen_dashboard import _show_world_dashboard
 from .screen_cargo import request_cargo_transport
 from .screen_studies import show_studies
@@ -47,7 +49,10 @@ def _confirm_leave_with_unsaved_changes(ctx: UIContext) -> bool:
     return choice == "exit"
 
 
-def _result_menu_options() -> list[tuple[str, str]]:
+def _result_menu_options(sim: Simulator | None = None) -> list[tuple[str, str]]:
+    decision = ("resolve_pending_choice", tr("resolve_pending_choice"))
+    if isinstance(sim, Simulator) and can_revisit_opening(sim):
+        decision = ("resume_crossroads", tr("crossroads.resume"))
     return [
         ("advance_1_day", tr("advance_1_day")),
         ("advance_daily_live", tr("advance_daily_live")),
@@ -66,7 +71,7 @@ def _result_menu_options() -> list[tuple[str, str]]:
         ("full_event_log", tr("full_event_log")),
         ("adventure_summaries", tr("adventure_summaries")),
         ("adventure_details", tr("adventure_details")),
-        ("resolve_pending_choice", tr("resolve_pending_choice")),
+        decision,
         ("save_snapshot", tr("save_snapshot")),
         ("character_story", tr("character_story")),
         ("all_character_stories", tr("all_character_stories")),
@@ -129,6 +134,12 @@ def _update_dirty_state_for_action(
         return True
     if action == "advance_auto":
         return show_watch(sim, ctx, updates=updates) or current_dirty
+    if action == "resume_crossroads":
+        if not can_revisit_opening(sim):
+            return current_dirty
+        before = sim.elapsed_days
+        play_opening(sim, ctx)
+        return sim.elapsed_days != before or current_dirty
     if action == "resolve_pending_choice":
         return _resolve_pending_adventure_choice(sim, ctx=ctx) or current_dirty
     if action == "save_snapshot":
@@ -184,6 +195,9 @@ def _show_result_context(
     numbers = {key: i for i, (key, _) in enumerate(options, 1)}
     if isinstance(sim, Simulator):
         show_watch_header(sim, ctx, numbers["advance_auto"], numbers["studies"], update=update)
+    if "resume_crossroads" in numbers:
+        ctx.out.print_line(tr("crossroads.revisit", number=numbers["resume_crossroads"], map=numbers["world_map"],
+                              save=numbers["save_snapshot"]))
     if not any(run.pending_choice is not None for run in sim.world.active_adventures):
         return
     pending = sim.get_pending_adventure_choices()
@@ -206,7 +220,7 @@ def _show_results(sim: Any, ctx: UIContext | None = None, *, has_unsaved_changes
         out.print_separator("=")
         out.print_heading(f"  {tr('post_results')}")
         out.print_separator("=")
-        options = _result_menu_options()
+        options = _result_menu_options(sim)
         # Keep the most recent news and valid next actions in view even on a 24-line terminal.
         out.print_menu(tr("what_to_view"), options)
         _show_result_context(sim, options, ctx, update=updates.pop() if updates else None)
