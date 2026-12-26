@@ -12,7 +12,7 @@ from fantasy_simulator.ui.ui_helpers import display_width
 from fantasy_simulator.ui.map_view_models import build_map_info
 from fantasy_simulator.ui.screens import render_world_map_views_for_location
 from fantasy_simulator.world import World
-from tests.support.harness import build_seeded_world, content_lines
+from tests.support.harness import advance_seeded_expedition, build_seeded_world, content_lines
 
 
 TARGET_LOCATION_ID = "loc_the_verdant_vale"
@@ -70,10 +70,10 @@ def _memory_heavy_bundle_for_sim(sim: Simulator) -> dict[str, list[str]]:
     }
 
 
-def _capture_map_visible_bundle(locale: str) -> dict[str, list[str]]:
+def _capture_map_visible_bundle(locale: str, *, legacy: bool = False) -> dict[str, list[str]]:
     set_locale(locale)
     sim = Simulator(build_seeded_world(7), events_per_year=4, adventure_steps_per_year=2, seed=99)
-    sim.advance_months(24)
+    sim = advance_seeded_expedition(sim, 24, legacy=legacy)
     return _map_visible_bundle_for_sim(sim)
 
 
@@ -125,7 +125,7 @@ def _restore_locale():
     set_locale(previous)
 
 
-def _assert_seeded_map_visible_bundle(bundle: dict[str, list[str]]) -> None:
+def _assert_seeded_map_visible_bundle(bundle: dict[str, list[str]], *, danger: int) -> None:
     assert bundle["overview"][0] == "  === WORLD OVERVIEW: Aethoria (Year: 1002) ==="
     assert any("The Verdant Vale - Village" in line for line in bundle["overview"])
     assert any("Aethoria Capital - City" in line for line in bundle["overview"])
@@ -169,7 +169,7 @@ def _assert_seeded_map_visible_bundle(bundle: dict[str, list[str]]) -> None:
     assert "  | Exterior view" in detail
     assert "  | Local route sketch" in detail
     # With gradient-limited propagation the seeded village is no longer high risk.
-    assert "  | Danger:  52 (medium)" in detail
+    assert f"  | Danger:  {danger} (medium)" in detail
     assert "  | Sketch cues: S=Shrine / w=Mill / f=Farmstead" in detail
     assert "!=High danger" not in detail
     assert "  | Map legend: @ center, h homes, M market, S shrine, b barn, w mill" in detail
@@ -202,7 +202,11 @@ def _assert_memory_heavy_bundle(bundle: dict[str, list[str]]) -> None:
 
 
 def test_seeded_map_visible_bundle_matches_expected_contract() -> None:
-    _assert_seeded_map_visible_bundle(_capture_map_visible_bundle("en"))
+    _assert_seeded_map_visible_bundle(_capture_map_visible_bundle("en"), danger=49)
+
+
+def test_map_visible_bundle_after_resuming_a_legacy_journey() -> None:
+    _assert_seeded_map_visible_bundle(_capture_map_visible_bundle("en", legacy=True), danger=52)
 
 
 def test_memory_heavy_bundle_matches_expected_contract() -> None:

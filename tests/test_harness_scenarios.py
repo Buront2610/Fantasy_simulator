@@ -25,7 +25,7 @@ from fantasy_simulator.ui.map_renderer import (
 )
 from fantasy_simulator.ui.view_models import build_monthly_report_card_view, build_world_dashboard_view
 from fantasy_simulator.world import World
-from tests.support.harness import build_seeded_world, content_lines
+from tests.support.harness import advance_seeded_expedition, build_seeded_world, content_lines
 
 
 def _extract_section(text: str, header: str) -> list[str]:
@@ -45,7 +45,7 @@ def _extract_section(text: str, header: str) -> list[str]:
 
 
 @lru_cache(maxsize=None)
-def _capture_bundle_cached(locale: str) -> dict[str, object]:
+def _capture_bundle_cached(locale: str, legacy: bool) -> dict[str, object]:
     set_locale(locale)
     world = build_seeded_world(7)
     sim = Simulator(
@@ -55,8 +55,8 @@ def _capture_bundle_cached(locale: str) -> dict[str, object]:
         seed=99,
         population_maintenance_enabled=False,
     )
-    sim.advance_months(24)
-    info = build_map_info(world)
+    sim = advance_seeded_expedition(sim, 24, legacy=legacy)
+    info = build_map_info(sim.world)
     detail = render_location_detail(info, "loc_the_verdant_vale")
 
     if locale == "en":
@@ -94,9 +94,9 @@ def _capture_bundle_cached(locale: str) -> dict[str, object]:
     }
 
 
-def _capture_bundle(locale: str) -> dict[str, object]:
+def _capture_bundle(locale: str, *, legacy: bool = False) -> dict[str, object]:
     set_locale(locale)
-    return _capture_bundle_cached(locale)
+    return _capture_bundle_cached(locale, legacy)
 
 
 def _normalize_event_tags(kind: str, tags: list[str]) -> tuple[str, ...]:
@@ -281,7 +281,7 @@ def _projection_contract_for_sim(sim: Simulator) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=None)
-def _capture_projection_contract_cached(locale: str) -> dict[str, Any]:
+def _capture_projection_contract_cached(locale: str, legacy: bool) -> dict[str, Any]:
     """Capture the seeded, locale-stable projection contract for report/detail selection."""
     set_locale(locale)
     world = build_seeded_world(7)
@@ -292,13 +292,13 @@ def _capture_projection_contract_cached(locale: str) -> dict[str, Any]:
         seed=99,
         population_maintenance_enabled=False,
     )
-    sim.advance_months(60)
+    sim = advance_seeded_expedition(sim, 60, legacy=legacy)
     return _projection_contract_for_sim(sim)
 
 
-def _capture_projection_contract(locale: str) -> dict[str, Any]:
+def _capture_projection_contract(locale: str, *, legacy: bool = False) -> dict[str, Any]:
     set_locale(locale)
-    return _capture_projection_contract_cached(locale)
+    return _capture_projection_contract_cached(locale, legacy)
 
 
 def _capture_simulation_statistics(world_seed: int) -> dict[str, int]:
@@ -504,6 +504,49 @@ def _restore_locale():
 
 
 def _assert_seeded_acceptance_bundle(bundle: dict[str, Any], *, locale: str) -> None:
+    assert (bundle["year"], bundle["month"]) == (1002, 1)
+    assert bundle["event_record_count"] == bundle["event_log_count"] == 16
+    assert bundle["kind_counts"] == {
+        "adventure_arrived": 1, "adventure_injured": 1, "adventure_returned_injured": 1,
+        "adventure_started": 1, "aging": 2, "discovery": 1, "injury_recovery": 1, "journey": 4,
+        "meeting": 1, "relationship_value_alignment": 1, "relationship_value_clash": 1, "skill_training": 1,
+    }
+    assert bundle["monthly_notable"] == bundle["monthly_rumors"] == []
+    if locale == "en":
+        assert bundle["summary_lines"][:2] == ["  SIMULATION SUMMARY - Aethoria", "  Final year: 1002"]
+        assert bundle["yearly_overview"] == ["    Total events recorded: 7"]
+        assert bundle["yearly_regions"] == [
+            "    Obsidian Crater: Mokrar Zugufang and Brynvalra Brynuwood found that their values cut against "
+            "each other at Obsidian Crater. Their defining habits made the disagreement personal. "
+            "(Mokrar Zugufang->Brynvalra Brynuwood: -16 / Brynvalra Brynuwood->Mokrar Zugufang: -14 / Avg: -15)",
+            "    Skyveil Monastery: Goraga Gorufang and Coryn Brynmere recognized a shared value at Skyveil "
+            "Monastery. Recent fear made old defenses harder to keep raised. (Goraga Gorufang->Coryn Brynmere: "
+            "+14 / Coryn Brynmere->Goraga Gorufang: +15 / Avg: +14)",
+            "    The Grey Pass: 2 event(s)",
+            "    Aethoria Capital: 1 event(s)",
+            "    Frostpeak Summit: 1 event(s)",
+            "    The Verdant Vale: 1 event(s)",
+        ]
+        assert "  Notable moments:" in bundle["summary_lines"]
+    else:
+        assert bundle["summary_lines"][:2] == ["  シミュレーション要約 - Aethoria", "  最終年: 1002"]
+        assert bundle["yearly_overview"] == ["    記録イベント数: 7"]
+        assert bundle["yearly_regions"] == [
+            "    Obsidian Crater: Mokrar Zugufang と Brynvalra Brynuwood は Obsidian Crater で価値観の食い違いを露わにした。"
+            "互いのはっきりした癖が、その対立を個人的なものにした。（Mokrar Zugufang->Brynvalra Brynuwood: -16 / "
+            "Brynvalra Brynuwood->Mokrar Zugufang: -14 / 平均: -15）",
+            "    Skyveil Monastery: Goraga Gorufang と Coryn Brynmere は Skyveil Monastery で同じ価値を見出した。"
+            "直近の恐怖が、古い防御を保ちにくくしていた。（Goraga Gorufang->Coryn Brynmere: +14 / "
+            "Coryn Brynmere->Goraga Gorufang: +15 / 平均: +14）",
+            "    The Grey Pass: 2件の出来事",
+            "    Aethoria Capital: 1件の出来事",
+            "    Frostpeak Summit: 1件の出来事",
+            "    The Verdant Vale: 1件の出来事",
+        ]
+        assert "  主な出来事:" in bundle["summary_lines"]
+
+
+def _assert_legacy_acceptance_bundle(bundle: dict[str, Any], *, locale: str) -> None:
     assert bundle["year"] == 1002
     assert bundle["month"] == 1
     assert bundle["event_record_count"] == 22
@@ -528,6 +571,7 @@ def _assert_seeded_acceptance_bundle(bundle: dict[str, Any], *, locale: str) -> 
         assert bundle["summary_lines"][0] == "  SIMULATION SUMMARY - Aethoria"
         assert bundle["summary_lines"][1] == "  Final year: 1002"
         assert bundle["yearly_overview"] == ['    Total events recorded: 16']
+        assert bundle["yearly_notable"][0] == "    - Goraga Gorufang's condition worsened to injured."
         assert bundle["yearly_regions"] == (
             ['    The Verdant Vale: An old grudge finally surfaced. Mokrar Zugufang defeated '
              'Brynvalra Brynuwood. Brynvalra Brynuwood was injured in the fight.',
@@ -535,7 +579,6 @@ def _assert_seeded_acceptance_bundle(bundle: dict[str, Any], *, locale: str) -> 
              '    Frostpeak Summit: 1 event(s)',
              '    Obsidian Crater: 1 event(s)',
              '    Sandstone Outpost: 1 event(s)',
-             "    Skyveil Monastery: Goraga Gorufang's condition worsened to injured.",
              '    Sunbaked Plains: 1 event(s)']
         )
         assert bundle["monthly_rumors"][-1] == '    Total events: 2'
@@ -545,6 +588,7 @@ def _assert_seeded_acceptance_bundle(bundle: dict[str, Any], *, locale: str) -> 
         assert bundle["summary_lines"][0] == "  シミュレーション要約 - Aethoria"
         assert bundle["summary_lines"][1] == "  最終年: 1002"
         assert bundle["yearly_overview"] == ['    記録イベント数: 16']
+        assert bundle["yearly_notable"][0] == '    - Goraga Gorufang の容態が悪化し、負傷中になった。'
         assert bundle["yearly_regions"] == (
             ['    The Verdant Vale: 古い遺恨がついに表に出た。 Mokrar Zugufang は Brynvalra Brynuwood に勝利した。 '
              'Brynvalra Brynuwood は戦いで負傷した。',
@@ -552,7 +596,6 @@ def _assert_seeded_acceptance_bundle(bundle: dict[str, Any], *, locale: str) -> 
              '    Frostpeak Summit: 1件の出来事',
              '    Obsidian Crater: 1件の出来事',
              '    Sandstone Outpost: 1件の出来事',
-             '    Skyveil Monastery: Goraga Gorufang の容態が悪化し、負傷中になった。',
              '    Sunbaked Plains: 1件の出来事']
         )
         assert bundle["monthly_rumors"][-1] == '    イベント総数: 2'
@@ -560,6 +603,27 @@ def _assert_seeded_acceptance_bundle(bundle: dict[str, Any], *, locale: str) -> 
 
 
 def _assert_projection_contract(contract: dict[str, Any]) -> None:
+    assert contract["summary"] == {
+        "total_events": 32,
+        "kind_counts": {
+            "adventure_arrived": 1, "adventure_injured": 1, "adventure_returned_injured": 1,
+            "adventure_started": 1, "aging": 4, "battle": 1, "discovery": 2, "injury_recovery": 2,
+            "journey": 8, "meeting": 3, "relationship_value_alignment": 1, "relationship_value_clash": 1,
+            "romance": 1, "skill_training": 5,
+        },
+    }
+    assert ("adventure_injured",) in contract["event_tags"]
+    assert ("adventure_returned_injured",) in contract["event_tags"]
+    assert contract["relation_tags"] == [
+        ("1e27a1c0", "7f26144b", ("rival", "value_rift")),
+        ("58d5563d", "9be4bcfc", ("friend", "shared_values", "rival")),
+        ("7f26144b", "1e27a1c0", ("rival", "value_rift")),
+        ("9be4bcfc", "58d5563d", ("friend", "shared_values", "rival")),
+    ]
+    _assert_shared_projections(contract, monthly_site="loc_obsidian_crater")
+
+
+def _assert_legacy_projection_contract(contract: dict[str, Any]) -> None:
     # Physical arrival, choices, discoveries and return remain explicit projection facts.
     assert contract["summary"] == (
         {'total_events': 35,
@@ -577,6 +641,15 @@ def _assert_projection_contract(contract: dict[str, Any]) -> None:
                          'meeting': 5,
                          'skill_training': 6}}
     )
+    _assert_shared_projections(contract, monthly_site="loc_the_grey_pass")
+    assert ("adventure_discovery",) in contract["event_tags"]
+    assert contract["relation_tags"] == [
+        ("1e27a1c0", "7f26144b", ("rival",)),
+        ("7f26144b", "1e27a1c0", ("rival",)),
+    ]
+
+
+def _assert_shared_projections(contract: dict[str, Any], *, monthly_site: str) -> None:
     assert len(contract["topology"]["site_ids"]) == 25
     assert "loc_the_verdant_vale" in contract["topology"]["site_ids"]
     assert len(contract["topology"]["route_edges"]) == 40
@@ -586,9 +659,6 @@ def _assert_projection_contract(contract: dict[str, Any]) -> None:
     assert ("aging",) in contract["event_tags"]
     assert ("discovery",) in contract["event_tags"]
     assert ("journey",) in contract["event_tags"]
-    assert ("adventure_discovery",) in contract["event_tags"]
-    assert contract["relation_tags"] == [('1e27a1c0', '7f26144b', ('rival',)),
-                                         ('7f26144b', '1e27a1c0', ('rival',))]
     assert contract["detail_projection"] == {
         "location_id": "loc_elderroot_forest",
         "memory_tags": (),
@@ -600,7 +670,7 @@ def _assert_projection_contract(contract: dict[str, Any]) -> None:
     assert contract["report_selection"]["monthly"]["month"] == 3
     assert contract["report_selection"]["monthly"]["total_events"] == 1
     assert contract["report_selection"]["monthly"]["notable_records"] == []
-    assert contract["report_selection"]["monthly"]["location_event_counts"] == {'loc_the_grey_pass': 1}
+    assert contract["report_selection"]["monthly"]["location_event_counts"] == {monthly_site: 1}
 
 
 def test_seeded_acceptance_bundle_matches_english_projection() -> None:
@@ -617,6 +687,36 @@ def test_seeded_projection_contract_matches_expected_inputs() -> None:
 
 def test_seeded_projection_contract_is_locale_stable() -> None:
     assert _capture_projection_contract("ja") == _capture_projection_contract("en")
+
+
+@pytest.mark.parametrize("locale", ["en", "ja"])
+def test_seeded_journey_in_progress_keeps_the_legacy_report_projections(locale: str) -> None:
+    _assert_legacy_acceptance_bundle(_capture_bundle(locale, legacy=True), locale=locale)
+    _assert_legacy_projection_contract(_capture_projection_contract(locale, legacy=True))
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_seeded_journey_preserves_the_departure_clock_through_return(legacy: bool) -> None:
+    sim = Simulator(
+        build_seeded_world(7), events_per_year=4, adventure_steps_per_year=2,
+        seed=99, population_maintenance_enabled=False,
+    )
+    sim = advance_seeded_expedition(sim, 60, legacy=legacy)
+    days = [(r.absolute_day, r.kind) for r in sim.world.event_records if r.kind.startswith("adventure_")]
+    if legacy:
+        # Day 380 falls in transit. Keep the news, without attributing it to the departure site.
+        illness, = sim.world.get_events_by_kind("condition_worsened")
+        assert (illness.absolute_day, illness.location_id) == (380, None)
+        assert illness.render_params["adventure_id"] == sim.world.completed_adventures[0].adventure_id
+        assert days == [
+            (131, "adventure_started"), (491, "adventure_arrived"), (671, "adventure_discovery"),
+            (672, "adventure_choice"), (1032, "adventure_returned"),
+        ]
+    else:
+        assert days == [
+            (131, "adventure_started"), (145, "adventure_arrived"),
+            (175, "adventure_injured"), (189, "adventure_returned_injured"),
+        ]
 
 
 def test_seeded_long_run_statistics_stay_in_expected_bounds() -> None:

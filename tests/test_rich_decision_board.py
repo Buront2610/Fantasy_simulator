@@ -26,10 +26,12 @@ def localize():
     set_locale(original)
 
 
-def _backend(width, *, no_color=False):
+def _backend(width, *, no_color=False, legacy_windows=False):
     output = io.StringIO()
     backend = RichRenderBackend()
     backend._console = rich_console.Console(
+        # Rich reserves the final console column on legacy Windows terminals.
+        legacy_windows=legacy_windows,
         width=width, height=24, file=output, force_terminal=True, color_system="standard", no_color=no_color,
     )
     return backend, output
@@ -62,11 +64,22 @@ def test_deadline_and_choices_keep_their_meaning_at_each_width(width, locale, lo
 
 def test_atlas_at_its_exact_terminal_width_does_not_wrap_under_a_frame():
     backend, output = _backend(72)
+    assert backend.get_terminal_width() == 72
     first = "  T" + "." * 65 + "┐xx#"
     second = "  T" + " " * 65 + "│xx#"
     assert display_width(first) == display_width(second) == 72
     backend.print_panel("Atlas", f"{first}\n{second}")
     assert _SGR.sub("", output.getvalue()).splitlines() == ["Atlas", first, second]
+
+
+def test_atlas_uses_the_actual_printable_width_on_legacy_windows():
+    backend, output = _backend(72, legacy_windows=True)
+    columns = backend.get_terminal_width()
+    assert columns in (71, 72)
+    row = "  T" + "." * (columns - 7) + "┐xx#"
+    assert display_width(row) == columns
+    backend.print_panel("Atlas", row)
+    assert _SGR.sub("", output.getvalue()).splitlines() == ["Atlas", row]
 
 
 def test_menu_does_not_ellipsize_a_long_bilingual_label():
