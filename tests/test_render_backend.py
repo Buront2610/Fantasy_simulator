@@ -60,6 +60,7 @@ class TestPrintRenderBackendPrintLine(unittest.TestCase):
         self.assertIn("日本語テスト", buf.getvalue())
 
 
+@patch("fantasy_simulator.ui.ui_helpers._supports_color", new=lambda: True)
 class TestPrintRenderBackendHeading(unittest.TestCase):
     """print_heading must output bold-formatted text."""
 
@@ -100,6 +101,7 @@ class TestPrintRenderBackendSeparator(unittest.TestCase):
         self.assertNotIn("-" * 11, output)
 
 
+@patch("fantasy_simulator.ui.ui_helpers._supports_color", new=lambda: True)
 class TestPrintRenderBackendColors(unittest.TestCase):
     """print_error / print_success / print_warning must use correct ANSI colors."""
 
@@ -193,6 +195,39 @@ class TestPrintRenderBackendColors(unittest.TestCase):
             buf = io.StringIO()
             with redirect_stdout(buf):
                 self.backend.print_menu("Pick", [("x", "X")])
+
+
+class TestOutputDestination(unittest.TestCase):
+    def test_terminal_colors_recheck_the_stream_and_no_color(self) -> None:
+        stream = io.StringIO()
+        backend = PrintRenderBackend()
+        with patch.dict(environ, {"NO_COLOR": ""}), redirect_stdout(stream):
+            self.assertEqual(backend.format_status("ok", True), "ok")
+            with patch.object(stream, "isatty", return_value=True):
+                self.assertIn("\033[32m", backend.format_status("ok", True))
+                environ["NO_COLOR"] = "1"
+                self.assertEqual(backend.format_status("ok", True), "ok")
+            with patch.object(stream, "isatty", side_effect=OSError):
+                environ.pop("NO_COLOR")
+                self.assertEqual(backend.format_status("err", False), "err")
+
+    def test_redirected_and_no_color_reports_have_no_escapes(self) -> None:
+        for backend in (("print", "rich") if _RICH_AVAILABLE else ("print",)):
+            for tty, disable in ((False, ""), (True, "1")):
+                with self.subTest(backend=backend, tty=tty):
+                    stream = io.StringIO()
+                    env = {"FANTASY_SIMULATOR_UI_BACKEND": backend, "NO_COLOR": disable, "FORCE_COLOR": "1"}
+                    tty_patch = patch.object(stream, "isatty", return_value=tty)
+                    with patch.dict(environ, env), redirect_stdout(stream), tty_patch:
+                        out = create_default_render_backend()
+                        out.print_heading("結果")
+                        out.print_error("ERR")
+                        out.print_success(out.format_status("ok", True))
+                    text = stream.getvalue()
+                    self.assertIn("結果", text)
+                    self.assertIn("ERR", text)
+                    self.assertIn("ok", text)
+                    self.assertNotIn("\033", text)
 
 
 class TestCustomRenderBackend(unittest.TestCase):
@@ -346,6 +381,7 @@ class TestRichRenderBackendSafety(unittest.TestCase):
         self.assertIsInstance(arg, Text)
         self.assertEqual(arg.plain, "[err]")
 
+    @patch("fantasy_simulator.ui.ui_helpers._supports_color", new=lambda: True)
     def test_format_status_returns_plain_text(self) -> None:
         from fantasy_simulator.ui.render_backend import RichRenderBackend
 

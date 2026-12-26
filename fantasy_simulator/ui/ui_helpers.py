@@ -4,6 +4,8 @@ ui_helpers.py - Display formatting and input utilities for the CLI.
 
 from __future__ import annotations
 
+import os
+import sys
 from typing import List, Optional
 
 from ..i18n import tr
@@ -14,7 +16,19 @@ _wcwidth = _display_width._wcwidth
 _wcswidth = _display_width._wcswidth
 
 
+def _supports_color() -> bool:
+    """Check the actual output stream, which may change between screens."""
+    if os.environ.get("NO_COLOR"):
+        return False
+    try:
+        return bool(sys.stdout.isatty())
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
 def _c(text: str, code: str) -> str:
+    if not _supports_color():
+        return text
     return f"\033[{code}m{text}\033[0m"
 
 

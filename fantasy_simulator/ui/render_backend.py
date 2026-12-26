@@ -169,7 +169,9 @@ class RichRenderBackend(PrintRenderBackend):
     def __init__(self) -> None:
         from rich.console import Console
 
-        self._console = Console()
+        from .ui_helpers import _supports_color
+
+        self._console = Console(force_terminal=None if _supports_color() else False)
 
     def print_line(self, text: str = "") -> None:
         from rich.text import Text

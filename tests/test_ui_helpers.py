@@ -25,6 +25,7 @@ from fantasy_simulator.ui.ui_helpers import (
 )
 
 
+@patch("fantasy_simulator.ui.ui_helpers._supports_color", new=lambda: True)
 class TestColorHelpers(unittest.TestCase):
     """Colour / style wrapper functions."""
 
