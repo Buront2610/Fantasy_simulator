@@ -89,7 +89,7 @@ class PromptToolkitInputBackend(StdInputBackend):
         from prompt_toolkit import PromptSession
         from prompt_toolkit.history import InMemoryHistory
 
-        self._session = PromptSession(history=InMemoryHistory())
+        self._session: PromptSession[str] = PromptSession(history=InMemoryHistory())
 
     def read_line(self, prompt: str = "") -> str:
         try:
@@ -103,15 +103,6 @@ class PromptToolkitInputBackend(StdInputBackend):
         default: Optional[str] = None,
     ) -> str:
         from ..i18n import tr
-        try:
-            from prompt_toolkit.completion import WordCompleter
-            from prompt_toolkit.validation import Validator
-        except Exception:
-            WordCompleter = None  # type: ignore[assignment]
-            Validator = None  # type: ignore[assignment]
-
-        labels = [str(i) for i in range(1, len(key_label_pairs) + 1)]
-        completer = WordCompleter(labels, ignore_case=False) if WordCompleter else None
         prompt = f"  {tr('your_choice')}: "
 
         def _resolve(raw_text: str) -> Optional[str]:
@@ -120,8 +111,14 @@ class PromptToolkitInputBackend(StdInputBackend):
                 return key_label_pairs[number - 1][0]
             return None
 
-        validator = None
-        if Validator is not None:
+        try:
+            from prompt_toolkit.completion import WordCompleter
+            from prompt_toolkit.validation import Validator
+        except ImportError:
+            completer = validator = None
+        else:
+            labels = [str(i) for i in range(1, len(key_label_pairs) + 1)]
+            completer = WordCompleter(labels, ignore_case=False)
             validator = Validator.from_callable(
                 lambda text: _resolve(text) is not None,
                 error_message=tr("invalid_choice"),

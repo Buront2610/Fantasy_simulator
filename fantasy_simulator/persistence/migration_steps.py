@@ -125,7 +125,7 @@ def migrate_v2_to_v3(data: Dict[str, Any]) -> Dict[str, Any]:
         char_data.setdefault("spotlighted", False)
         char_data.setdefault("playable", False)
 
-    recent_event_ids_by_location = {loc_id: [] for loc_id in valid_location_ids}
+    recent_event_ids_by_location: dict[str, list[str]] = {loc_id: [] for loc_id in valid_location_ids}
     for index, record in enumerate(world_data.get("event_records", []), start=1):
         record_id = record.get("record_id")
         if not record_id:

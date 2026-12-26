@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Iterable, List, Optional, Sequence
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, List, Optional, Sequence
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -27,9 +28,9 @@ def normalize_observers(
 ) -> Sequence["Character"]:
     if observer is None:
         return ()
-    if hasattr(observer, "get_relation_tags"):
-        return (observer,)
-    return tuple(observer)
+    if isinstance(observer, Iterable):
+        return tuple(observer)
+    return (observer,)
 
 
 def collect_relation_tags(
@@ -56,8 +57,8 @@ def relation_tags_for_subject(observer: "Character", subject_id: str) -> Sequenc
 
 
 def all_relation_tags(observer: "Character") -> Sequence[str]:
+    all_tags: List[str] = []
     if hasattr(observer, "relationship_details"):
-        all_tags: List[str] = []
         for relationship in observer.relationship_details.values():
             for tag in relationship.tags:
                 if tag not in all_tags:
@@ -66,7 +67,6 @@ def all_relation_tags(observer: "Character") -> Sequence[str]:
     relation_tags = getattr(observer, "relation_tags", None)
     if relation_tags is None:
         return ()
-    all_tags: List[str] = []
     for tags in relation_tags.values():
         for tag in tags:
             if tag not in all_tags:
@@ -87,6 +87,8 @@ def derive_relation_hint(
 
     if observers is None:
         return None
-    if subject_id is None:
-        return primary_relation_tag(all_relation_tags(observers))
-    return primary_relation_tag(collect_relation_tags(observers, subject_id))
+    if subject_id is not None:
+        return primary_relation_tag(collect_relation_tags(observers, subject_id))
+    if isinstance(observers, Iterable):
+        return None
+    return primary_relation_tag(all_relation_tags(observers))

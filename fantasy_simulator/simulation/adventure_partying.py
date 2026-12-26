@@ -96,8 +96,9 @@ class AdventureStartMixin:
 
         def _record_world_event(
             self, description: str, *, kind: str, location_id: str | None = None,
-            primary_actor_id: str | None = None, severity: int = 1, summary_key: str = "",
-            render_params: dict[str, Any] | None = None,
+            primary_actor_id: str | None = None, secondary_actor_ids: list[str] | None = None,
+            cause_event_ids: list[str] | None = None, severity: int = 1,
+            summary_key: str = "", render_params: dict[str, Any] | None = None,
         ) -> WorldEventRecord: ...
 
     def _adventure_interval(self) -> int:

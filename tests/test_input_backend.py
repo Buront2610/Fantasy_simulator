@@ -197,6 +197,16 @@ class TestPromptToolkitDefaultFactory(unittest.TestCase):
         key = backend.read_menu_key([("a", "A"), ("b", "B")], default="2")
         self.assertEqual(key, "b")
 
+    def test_missing_optional_completion_still_validates_menu_input(self) -> None:
+        backend = PromptToolkitInputBackend.__new__(PromptToolkitInputBackend)
+        backend._session = MagicMock()
+        backend._session.prompt.side_effect = ["4", "1"]
+        with patch.dict("sys.modules", {"prompt_toolkit.completion": None}):
+            self.assertEqual(backend.read_menu_key([("one", "First")]), "one")
+        self.assertEqual(backend._session.prompt.call_count, 2)
+        self.assertIsNone(backend._session.prompt.call_args.kwargs["completer"])
+        self.assertIsNone(backend._session.prompt.call_args.kwargs["validator"])
+
     def test_prompt_toolkit_invalid_then_valid_string(self) -> None:
         backend = PromptToolkitInputBackend.__new__(PromptToolkitInputBackend)
         replies = iter(["invalid", "²", "９" * 5000, "２"])

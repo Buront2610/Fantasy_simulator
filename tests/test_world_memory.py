@@ -681,6 +681,13 @@ class TestDeriveRelationHint:
 
         assert result is None
 
+    def test_group_hint_uses_only_relations_toward_an_explicit_subject(self):
+        observer = _make_char_stub(name="Leader", char_id="c_leader")
+        observer.add_relation_tag("c_subject", "friend")
+        observer.add_relation_tag("someone_else", "spouse")
+        assert derive_relation_hint([observer]) is None
+        assert derive_relation_hint(iter([observer]), "c_subject") == "friend"
+
     def test_legacy_single_character_mode_remains_available(self):
         char = _make_char_stub(name="Aldric", char_id="c_legacy")
         char.add_relation_tag("partner", "spouse")

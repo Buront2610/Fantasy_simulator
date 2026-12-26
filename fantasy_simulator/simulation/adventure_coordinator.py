@@ -6,7 +6,7 @@ mixins for launch, memory, and query responsibilities.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from ..adventure import AdventureRun, AdventureStepResult, select_party_policy
 from .adventure_memory import AdventureMemoryMixin
@@ -14,6 +14,9 @@ from .adventure_partying import AdventureStartMixin
 from .adventure_queries import AdventureQueryMixin
 from .adventure_transition import apply_adventure_transition
 from .adventure_travel import defer_disconnected_return
+
+if TYPE_CHECKING:
+    from ..events import EventSystem
 
 __all__ = ["AdventureMixin", "select_party_policy"]
 
@@ -33,6 +36,12 @@ class AdventureMixin(
     - ``rng``, ``id_rng``: RNG instances
     - ``_recently_completed_adventures``: list of recently completed runs
     """
+
+    if TYPE_CHECKING:
+        event_system: EventSystem
+        _recently_completed_adventures: list[AdventureRun]
+
+        def _adventure_steps_for_day(self) -> int: ...
 
     def _advance_adventures(self, steps: Optional[int] = None) -> None:
         """Advance active adventures by a configurable number of internal steps."""
