@@ -8,6 +8,7 @@ from ..character import MAX_RELATION_TAG_SOURCE_EVENTS
 from ..world_event.models import WorldEventRecord
 from ..world_event.record_updates import archive_pruned_causes
 from .repairs import first_crossings, repair_decisions
+from .requests import live_report_ids
 
 
 EVENT_HISTORY_TARGET_RECORDS = 2500
@@ -144,6 +145,7 @@ def _asset_event_ids(world: Any) -> set[str]:
 
 def _referenced_event_ids(world: Any) -> set[str]:
     ids = _asset_event_ids(world)
+    ids.update(live_report_ids(world))
     ids.update(item.cause_event_id for item in getattr(world, "language_evolution_history", [])
                if item.cause_event_id)
     ids.update(item.source_event_id for item in getattr(world, "location_name_history", [])

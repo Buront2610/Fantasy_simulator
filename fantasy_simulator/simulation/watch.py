@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..world_event.index import location_ids_for_record
+from ..world_history.requests import player_action
+from .relief import rescue_calls
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
@@ -48,12 +50,6 @@ class WatchTarget:
             note = world.get_event_by_id(event.render_params.get("note_id", ""))
             return note is not None and note.primary_actor_id == self.target_id
         return event.render_params.get("rescue_target_id") == self.target_id
-
-
-def player_action(event: WorldEventRecord) -> bool:
-    """Automatic history generation must not displace a player's decision."""
-    return (event.kind in {"adventure_choice", "adventure_started", "archive_consulted", "inscription_studied"}
-            and (event.render_params.get("player_action") is True or event.render_params.get("delegated") is True))
 
 
 def tracked_journeys(sim: Simulator) -> list[AdventureRun]:
@@ -129,6 +125,8 @@ def advance_until_watch(sim: Simulator, max_days: int) -> dict[str, Any]:
     if sim.watch_target and sim.watch_target.kind == "character":
         actors.add(sim.watch_target.target_id)
     health = _health(sim, actors)
+    waiting = {call.report_id: call.target_id for call in rescue_calls(sim)
+               if call.blocked in ("no_route", "no_leader")}
     world = sim.world
     cursor = world.event_records[-1].record_id if world.event_records else None
     changed: list[str] = []
@@ -143,9 +141,19 @@ def advance_until_watch(sim: Simulator, max_days: int) -> dict[str, Any]:
             reasons.append("journey")
         if health != _health(sim, actors):
             reasons.append("character")
-        for event in _new_events(sim, cursor):
+        events = _new_events(sim, cursor)
+        if events and waiting:
+            blocked = {call.report_id for call in rescue_calls(sim) if call.blocked}
+            if waiting.keys() - blocked:
+                reasons.append("rescue")
+        for event in events:
             cursor = event.record_id
-            if _is_update(sim, event) or event.render_params.get("adventure_id") in changed:
+            report = event.kind == "route_reopened" or (
+                event.primary_actor_id in waiting.values()
+                and event.kind in ("injury_recovery", "dying_rescued", "journey", "death", "condition_worsened")
+            )
+            if (_is_update(sim, event) or event.render_params.get("adventure_id") in changed
+                    or ("rescue" in reasons and report)):
                 updates.append(event.record_id)
         if updates and not reasons:
             reasons.append("news")

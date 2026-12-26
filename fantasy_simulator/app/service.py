@@ -11,6 +11,7 @@ from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
 from ..simulation.archive_visits import archive_visits, consult_copy
 from ..simulation.inscription_studies import study_inscription, study_options
+from ..simulation.relief import rescue_calls, start_rescue
 from ..simulation.transport_plans import cargo_destinations, cargo_options
 from ..simulation.watch import WatchTarget, advance_until_watch, watch_summary
 from ..world_event.models import WorldEventRecord
@@ -69,6 +70,8 @@ class FantasyAppService:
             return self._result(command_name, {"dashboard": self.dashboard().to_dict()})
         if command_name in {"set_watch", "clear_watch", "get_watch", "advance_until_watch"}:
             return self._result(command_name, self._watch(command_name, command))
+        if command_name in ("get_rescue_calls", "start_rescue"):
+            return self._result(command_name, self._rescue(command_name, command))
         if command_name == "advance_until_decision":
             days = self._simulator.advance_until_decision(_required_non_negative_int(command, "max_days"))
             return self._result(command_name, {"days_advanced": days,
@@ -96,6 +99,20 @@ class FantasyAppService:
             ]
             return self._result(command_name, {"record_id": record_id, "causes": causes, "effects": effects})
         raise ValueError(f"Unknown app command: {command_name!r}")
+
+    def _rescue(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
+        calls = rescue_calls(self._simulator)
+        if name == "get_rescue_calls":
+            return {"calls": [call.to_dict() for call in calls]}
+        if set(command) != {"command", "plan"} or not isinstance(command["plan"], dict):
+            raise ValueError("Expected a rescue plan")
+        requested = command["plan"]
+        plans = (p for call in calls for p in call.plans)
+        plan = next((p for p in plans if p.to_dict() == requested), None)
+        if plan is None or type(requested["treatment_day"]) is not int:
+            raise ValueError("Stale or invalid rescue plan")
+        run = start_rescue(self._simulator, plan)
+        return {"adventure_id": run.adventure_id}
 
     def _watch(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
         sim = self._simulator

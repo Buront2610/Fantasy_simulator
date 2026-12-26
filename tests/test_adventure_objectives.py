@@ -364,7 +364,8 @@ def test_base_pace_changes_edge_time_without_free_supplies(rescue_case, pace, da
     run.objective.pace = pace
     initialize_itinerary(sim.world, run, 1)
     assert run.schedule.next_step_tick == 1 + days
-    assert run.schedule.initial_provisions == 40
+    assert run.schedule.deadline_tick == 41
+    assert run.schedule.initial_provisions == 40 + 12  # Patient's return at standard pace.
 
 
 def test_choice_override_expires_back_to_saved_base_pace(rescue_case):

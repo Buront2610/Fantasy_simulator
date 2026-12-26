@@ -1,0 +1,204 @@
+"""A second rescue follows real evidence, with no additional random dispatch lottery."""
+
+from copy import deepcopy
+
+import pytest
+
+from fantasy_simulator.app import FantasyAppService
+from fantasy_simulator.i18n import tr, use_locale
+from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
+from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.simulation.adventure_objectives import known_rescue_targets
+from fantasy_simulator.simulation.crossroads import new_crossroads
+from fantasy_simulator.simulation.relief import rescue_calls, start_rescue
+from fantasy_simulator.simulation.watch import advance_until_watch, tracked_journeys
+from fantasy_simulator.ui.screen_crossroads import play_opening
+from fantasy_simulator.ui.screen_watch import show_watch, watch_lines
+from fantasy_simulator.world_history.retention import compact_world_history
+from tests.test_adventure_decisions import _ctx
+
+
+@pytest.fixture(scope="module")
+def opening():
+    sim = new_crossroads()
+    play_opening(sim, _ctx("1", "4"))
+    return sim.to_dict()
+
+
+@pytest.fixture
+def sim(opening):
+    return Simulator.from_dict(deepcopy(opening))
+
+
+def _resume(sim, path):
+    assert save_simulation(sim, str(path))
+    resumed = load_simulation(str(path), restore_locale=False)
+    assert resumed.to_dict() == sim.to_dict()
+    return resumed
+
+
+@pytest.mark.parametrize("leader,day,home", [("mira", 36, 61), ("tess", 42, 77)])
+def test_leader_brings_the_other_traveler_back_even_after_reload(sim, leader, day, home, tmp_path):
+    service = FantasyAppService(sim)
+    before = deepcopy(sim.to_dict())
+    calls = service.handle_command({"command": "get_rescue_calls"}).to_dict()["data"]["calls"]
+    assert calls == [call.to_dict() for call in rescue_calls(sim)]
+    assert sim.to_dict() == before
+    assert len(calls) == 1 and calls[0]["target_id"] == "ivo"
+    plan = next(p for p in calls[0]["plans"] if p["leader_id"] == leader)
+    assert plan["treatment_day"] == day
+    actor = sim.world.get_character_by_id(leader)
+    assert not known_rescue_targets(sim.world, actor)
+    initial = actor.get_relationship("ivo")
+    order = {"command": "start_rescue", "plan": plan}
+    key = service.handle_command(order).to_dict()["data"]["adventure_id"]
+    run, = tracked_journeys(sim)
+    assert run.adventure_id == key and not rescue_calls(sim)
+    dispatch = sim.world.get_event_by_id(run.related_event_ids[0])
+    assert dispatch.render_params["player_action"] and plan["report_id"] in dispatch.cause_event_ids
+    with pytest.raises(ValueError):
+        service.handle_command(order)
+    sent = _resume(sim, tmp_path / "out.json")
+    result = advance_until_watch(sent, 360)
+    assert result["days_advanced"] == day and result["changed_journeys"][0]["objective"] == "rescued"
+    patient = sent.world.get_character_by_id("ivo")
+    assert patient.active_adventure_id == key and patient.get_relationship(leader) == initial + 15
+    back = _resume(sent, tmp_path / "treated.json")
+    assert advance_until_watch(back, 360)["days_advanced"] == home - day
+    patient = back.world.get_character_by_id("ivo")
+    assert patient.location_id == plan["origin_id"] and patient.active_adventure_id is None
+    assert patient.residence_location_id == "loc_ironvein_mine" and patient.care_adventure_id == key
+    final = back.world.get_adventure_by_id(key)
+    assert final.objective.status == "completed" and final.schedule.provisions > 0
+    resumed = _resume(back, tmp_path / "handoff.json")
+    resumed.advance_days(360)
+    sim.advance_days(home + 360)
+    assert sim.to_dict() == resumed.to_dict()
+
+
+def test_road_reopening_restores_access_but_failed_attempt_to_leave_never_erases_the_report():
+    sim = new_crossroads()
+    play_opening(sim, _ctx("2", "4"))
+    call, = rescue_calls(sim)
+    assert call.target_id == "tess" and call.blocked == "no_route" and not call.plans
+    before = deepcopy(sim.to_dict())
+    assert not show_watch(sim, _ctx("6")) and sim.to_dict() == before
+    sim.advance_days(56)
+    assert sim.world.event_records[-1].summary_key == "events.journey_no_destination.summary"
+    assert rescue_calls(sim) == [call]
+    result = advance_until_watch(sim, 1080)
+    assert result["reasons"] == ["rescue"]
+    assert [sim.world.get_event_by_id(key).kind for key in result["event_ids"]] == ["route_reopened"]
+    current, = rescue_calls(sim)
+    assert current.report_id == call.report_id and len(current.plans) == 2
+
+
+@pytest.mark.parametrize("key", ["condition_worsened", "journey", "injury_recovery", "dying_rescued"])
+def test_newer_evidence_replaces_old_report_in_event_order_and_survives_compaction(sim, key):
+    plan = rescue_calls(sim)[0].plans[0]
+    sim._record_world_event("update", kind=key, primary_actor_id="ivo", location_id=plan.site_id)
+    assert not rescue_calls(sim)
+    compact_world_history(sim.world, max_event_records=0, recent_years=-1, max_completed_adventures=0)
+    assert not rescue_calls(sim)
+    with pytest.raises(ValueError, match="stale"):
+        start_rescue(sim, plan)
+
+
+def test_live_request_survives_removal_of_completed_party_and_rumor(sim):
+    call, = rescue_calls(sim)
+    sim.world.rumors.clear()
+    compact_world_history(sim.world, max_event_records=0, recent_years=-1, max_completed_adventures=0,
+                          max_rumor_archive=0)
+    assert not sim.world.completed_adventures
+    resumed = Simulator.from_dict(sim.to_dict())
+    assert rescue_calls(resumed) == [call]
+    run = start_rescue(resumed, call.plans[0])
+    assert run.objective.evidence_event_id == call.report_id
+
+
+@pytest.mark.parametrize("change", ["leader", "child", "target", "site", "clock", "relationship", "automated"])
+def test_stale_or_unwitnessed_dispatch_cannot_consume_an_id_or_randomness(sim, change):
+    plan = rescue_calls(sim)[0].plans[0]
+    leader = sim.world.get_character_by_id(plan.leader_id)
+    patient = sim.world.get_character_by_id(plan.target_id)
+    if change == "leader":
+        leader.injury_status = "injured"
+    elif change == "child":
+        leader.age = 0
+    elif change == "target":
+        patient.injury_status = "none"
+    elif change == "site":
+        patient.location_id = leader.location_id
+    elif change == "clock":
+        sim.adventure_steps_per_year = 0
+    elif change == "relationship":
+        leader.update_mutual_relationship(patient, -100)
+    else:
+        for event in sim.world.event_records:
+            if event.primary_actor_id == patient.char_id:
+                event.render_params.pop("player_action", None)
+                event.render_params.pop("delegated", None)
+    before = deepcopy(sim.to_dict())
+    with pytest.raises(ValueError, match="stale"):
+        start_rescue(sim, plan)
+    assert sim.to_dict() == before
+
+
+def test_old_bundle_cannot_offer_a_newborn_as_the_rescuer(sim):
+    bundle = sim.world.setting_bundle
+    assert bundle.world_definition.lifecycle_reference_lifespan_years == 80
+    bundle.world_definition.lifecycle_reference_lifespan_years = None
+    sim.world.apply_setting_bundle(bundle)
+    sim.world.get_character_by_id("mira").age = 0
+    assert [plan.leader_id for plan in rescue_calls(sim)[0].plans] == ["tess"]
+
+
+def test_pending_decision_and_failed_dispatch_roll_back_cleanly(sim, monkeypatch):
+    plan = rescue_calls(sim)[0].plans[0]
+    before = deepcopy(sim.to_dict())
+    with monkeypatch.context() as patch:
+        patch.setattr(sim, "get_pending_adventure_choices", lambda: [object()])
+        assert rescue_calls(sim)[0].blocked == "decision"
+        with pytest.raises(ValueError, match="stale"):
+            start_rescue(sim, plan)
+    record = sim._record_world_event
+
+    def fail(*args, **kwargs):
+        record(*args, **kwargs)
+        raise RuntimeError("dispatch failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sim, "_record_world_event", fail)
+        with pytest.raises(RuntimeError, match="dispatch failed"):
+            start_rescue(sim, plan)
+    assert sim.to_dict() == before
+    assert start_rescue(sim, plan).character_id == plan.leader_id
+
+
+@pytest.mark.parametrize("change", [{"treatment_day": 36.0}, {"report_id": "missing"}, {"origin_id": "wrong"},
+                                    {"leader_id": True}, {"extra": "x"}])
+def test_modified_forecast_rejected_at_command_boundary(sim, change):
+    plan = rescue_calls(sim)[0].plans[0]
+    before = deepcopy(sim.to_dict())
+    with pytest.raises(ValueError):
+        FantasyAppService(sim).handle_command({"command": "start_rescue", "plan": {**plan.to_dict(), **change}})
+    assert sim.to_dict() == before
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_rescue_prompt_cancel_and_follow_through(sim, locale):
+    with use_locale(locale):
+        before = deepcopy(sim.to_dict())
+        assert tr("watch.ready", count=2) in " ".join(watch_lines(sim))
+        assert not show_watch(sim, _ctx("6", ""))
+        assert sim.to_dict() == before
+        ctx = _ctx("6", "2")
+        assert show_watch(sim, ctx)
+        assert "36" in ctx.out.text and "42" in ctx.out.text and "watch." not in ctx.out.text
+        run, = tracked_journeys(sim)
+        assert run.character_id == "tess"
+        for stage in ("rescued", "completed"):
+            assert show_watch(sim, _ctx("1"))
+            line = tr(f"watch.{stage}", patient=sim.world.get_character_by_id("ivo").name,
+                      site=sim.world.location_name(run.origin))
+            assert line in " ".join(watch_lines(sim))

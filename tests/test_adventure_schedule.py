@@ -159,7 +159,12 @@ def test_daily_progression_uses_schedule_without_global_draw_and_matches_manual_
     monkeypatch.setattr(sim, "_adventure_steps_for_day", reject_global_draw)
     sim._run_adventure_progression()
     manual.resolve_adventure_choice(run.adventure_id, "proceed_cautiously")
-    assert sim.to_dict() == manual.to_dict()
+    # The explicit order is an observable player action. Its mechanical effects must be identical.
+    directed = deepcopy(manual.to_dict())
+    choice = directed["world"]["event_records"][0]
+    assert choice["kind"] == "adventure_choice"
+    assert choice["render_params"].pop("player_action") is True
+    assert sim.to_dict() == directed
     sim.adventure_steps_per_year = 0
     sim.elapsed_days = run.schedule.next_step_tick - 1
     before = deepcopy(sim.to_dict())

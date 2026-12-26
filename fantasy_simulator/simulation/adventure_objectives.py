@@ -5,7 +5,7 @@ from typing import Any
 from ..adventure.objective import AdventureObjective, default_objective
 from ..adventure.roles import choose_companions
 from ..character_model.life_stages import can_depart
-from ..world_event.injury import injury_patient
+from ..world_event.injury import injury_patient, last_patient_events
 
 
 def _report_reaches(world: Any, origin: str, source: str, spread: int) -> bool:
@@ -29,20 +29,21 @@ def _current_reports(world: Any, casualties: list[Any]) -> list[tuple[str, str, 
             spread[key] = max(rumor.spread_level, spread.get(key, 0))
     if not spread:
         return []
-    pending = {actor.char_id: actor.location_id for actor in casualties}
+    return [(patient.char_id, event.record_id, event.location_id, spread[event.record_id, event.location_id])
+            for patient, event in current_injuries(world, casualties)
+            if (event.record_id, event.location_id) in spread]
+
+
+def current_injuries(world: Any, casualties: list[Any] | None = None) -> list[tuple[Any, Any]]:
+    """A new injury, move or treatment supersedes every previous report, even on the same day."""
+    if casualties is None:
+        casualties = _unassigned_casualties(world)
+    pending = {actor.char_id: actor for actor in casualties}
     reports = []
-    for event in reversed(world.event_records):
-        if not pending:
-            break
-        if event.kind == "adventure_rescued":
-            pending.pop((event.render_params or {}).get("target_id"), None)
-        elif event.kind in ("injury_recovery", "dying_rescued", "journey"):
-            pending.pop(event.primary_actor_id, None)
-        elif (patient := injury_patient(event)) is not None and patient in pending:
-            location = pending.pop(patient)
-            level = spread.get((event.record_id, location))
-            if level is not None and event.location_id == location:
-                reports.append((patient, event.record_id, location, level))
+    for patient, event in last_patient_events(world, set(pending)).items():
+        actor = pending[patient]
+        if injury_patient(event) == patient and event.location_id == actor.location_id:
+            reports.append((actor, event))
     return reports
 
 
@@ -172,8 +173,6 @@ def objective_participants(world: Any, run: Any) -> list[Any]:
 
 def try_start_rescue(simulator: Any, candidates: list[Any]) -> bool:
     """One concrete emergency response per day, before the normal expedition lottery."""
-    from ..adventure import AdventureRun, generate_adventure_id
-
     casualties = _unassigned_casualties(simulator.world)
     if not casualties:
         return False
@@ -190,11 +189,20 @@ def try_start_rescue(simulator: Any, candidates: list[Any]) -> bool:
             if target.location_id not in reachable:
                 continue
             members = [leader, *choose_companions(leader, candidates, 2, target=target)]
-            run = AdventureRun(leader.char_id, leader.name, leader.location_id, target.location_id,
-                               simulator.world.year, adventure_id=generate_adventure_id(simulator.id_rng),
-                               member_ids=[member.char_id for member in members],
-                               objective=AdventureObjective("rescue", "swift", target.char_id,
-                                                            target.active_adventure_id, evidence))
-            simulator._commit_adventure_start(run, members)
+            dispatch_rescue(simulator, members, target, evidence)
             return True
     return False
+
+
+def dispatch_rescue(sim: Any, members: list[Any], target: Any, evidence: str | None,
+                    *, requested: bool = False) -> Any:
+    from ..adventure import AdventureRun, generate_adventure_id
+
+    leader = members[0]
+    run = AdventureRun(leader.char_id, leader.name, leader.location_id, target.location_id,
+                       sim.world.year, adventure_id=generate_adventure_id(sim.id_rng),
+                       member_ids=[member.char_id for member in members],
+                       objective=AdventureObjective("rescue", "swift", target.char_id,
+                                                    target.active_adventure_id, evidence))
+    sim._commit_adventure_start(run, members, requested=requested)
+    return run

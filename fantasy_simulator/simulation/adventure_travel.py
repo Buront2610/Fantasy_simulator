@@ -132,7 +132,11 @@ def initialize_itinerary(world: Any, run: Any, tick: int) -> None:
         raise ValueError("No return itinerary is available")
     duration = _mission_budget(path, homeward, run.schedule.route_days, run.schedule.interval_days)
     run.schedule.deadline_tick = tick + duration
-    run.schedule.initial_provisions = run.schedule.provisions = duration * len(run.member_ids)
+    stock = duration * len(run.member_ids)
+    if run.objective is not None and run.objective.purpose == "rescue":
+        # Carry the patient's return rations from departure, independent of pace or treatment success.
+        stock += sum(ceil(leg.cost * run.schedule.route_days) for leg in homeward)
+    run.schedule.initial_provisions = run.schedule.provisions = stock
     plan_departure(network, run, tick, members=[world.get_character_by_id(mid) for mid in run.member_ids])
 
 

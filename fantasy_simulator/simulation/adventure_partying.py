@@ -192,7 +192,8 @@ class AdventureStartMixin:
 
         self._commit_adventure_start(run, members)
 
-    def _commit_adventure_start(self, run: AdventureRun, members: List["Character"]) -> None:
+    def _commit_adventure_start(self, run: AdventureRun, members: List["Character"], *,
+                                requested: bool = False) -> None:
         if any(self.world.get_character_by_id(member.char_id) is not member for member in members):
             raise ValueError("Adventure must start with live world character instances")
         purpose = run.objective.purpose if run.objective else "explore"
@@ -219,7 +220,7 @@ class AdventureStartMixin:
                 ))
             self.world.add_adventure(run)
             key, params = _departure_event(self.world, run, self._format_party_names(members))
-            if objective.purpose in ("transport", "study"):
+            if requested or objective.purpose in ("transport", "study"):
                 params.update(player_action=True, adventure_id=run.adventure_id)
             if asset_operations:
                 params["asset_operations"] = asset_operations

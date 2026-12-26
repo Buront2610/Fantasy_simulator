@@ -40,6 +40,10 @@ def _courier(world: World, key: str, home: str, skill: str, language: str) -> No
 def new_crossroads() -> Simulator:
     """Start on the first playable morning after the deliveries and the closures."""
     world = World()
+    # Future readers can inherit a copy as children, then lead a journey once they come of age.
+    bundle = world.setting_bundle
+    bundle.world_definition.lifecycle_reference_lifespan_years = 80
+    world.apply_setting_bundle(bundle)
     stores = AssetLedger()
     stores.seed_site(DEPOT)
     for _, home, target in JOURNEYS:

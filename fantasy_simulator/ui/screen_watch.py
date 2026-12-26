@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..i18n import tr, tr_term
+from ..simulation.relief import RescueCall, rescue_calls, start_rescue
 from ..simulation.watch import WatchTarget, advance_until_watch, tracked_journeys, watch_summary
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
@@ -65,6 +66,10 @@ def _journey(world: World, run: AdventureRun) -> str:
                   if (member := world.get_character_by_id(key)) is not None]
     outcome = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
     objective = tr(f"adventure.goal_{goal.status}") if goal else tr("combat_log_unknown")
+    if goal and goal.purpose == "rescue" and goal.status in ("rescued", "completed"):
+        patient = world.get_character_by_id(goal.target_id or "")
+        if patient:
+            objective = tr(f"watch.{goal.status}", patient=patient.name, site=world.location_name(run.origin))
     return tr("watch.journey", name=run.character_name, place=world.location_name(run.destination), purpose=purpose,
               objective=objective, outcome=outcome, conditions=", ".join(conditions))
 
@@ -123,7 +128,41 @@ def watch_lines(sim: Simulator) -> list[str]:
             event = world.get_event_by_id(info["latest_event_id"])
             if event and (message := _dated(world, event)) not in lines:
                 lines.append(message)
+    calls = rescue_calls(sim)
+    for call in calls[:2]:
+        lines.append(_notice(world, call))
     return lines
+
+
+def _notice(world: World, call: RescueCall) -> str:
+    target = world.get_character_by_id(call.target_id)
+    if target is None:
+        raise ValueError("Unknown rescue target")
+    message = tr(f"watch.{call.blocked}") if call.blocked else tr("watch.ready", count=len(call.plans))
+    return tr("watch.report", name=target.name, location=world.location_name(call.site_id),
+              condition=_condition(target), action=message)
+
+
+def _send_help(sim: Simulator, ctx: UIContext, calls: list[RescueCall]) -> bool:
+    world = sim.world
+    plans = []
+    for call in calls:
+        ctx.out.print_wrapped(_notice(world, call), indent=2)
+        for plan in call.plans:
+            leader = world.get_character_by_id(plan.leader_id)
+            if leader is None:
+                raise ValueError("Unknown rescue leader")
+            plans.append(plan)
+            ctx.out.print_wrapped(tr("watch.plan", index=len(plans), name=leader.name,
+                                     origin=world.location_name(plan.origin_id), day=plan.treatment_day), indent=2)
+    if not plans:
+        return False
+    ctx.out.print_dim(tr("watch.risk"))
+    picked = _get_numeric_choice(tr("watch.dispatch"), len(plans), ctx=ctx, retry=True)
+    if picked is None:
+        return False
+    start_rescue(sim, plans[picked])
+    return True
 
 
 def _pick_target(sim: Simulator, ctx: UIContext, kind: str) -> bool:
@@ -162,6 +201,9 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
     years = 1 if sim.watch_target or tracked_journeys(sim) else 20
     labels = [tr("watch.next", years=years), tr("watch.choose_actor"), tr("watch.choose_site"),
               tr("watch.clear"), tr("advance_auto")]
+    calls = rescue_calls(sim)
+    if calls:
+        labels.append(tr("watch.send"))
     for i, label in enumerate(labels, 1):
         ctx.out.print_line(f"  {i}. {label}")
     choice = _get_numeric_choice(tr("watch.pick"), len(labels), ctx=ctx, retry=True)
@@ -172,6 +214,8 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
     if choice == 3 and sim.watch_target is not None:
         sim.watch_target = None
         return True
+    if choice == 5:
+        return _send_help(sim, ctx, calls)
     if choice == 4:
         before = sim.elapsed_days
         _advance_auto(sim, ctx=ctx)
