@@ -9,11 +9,10 @@ from typing import TYPE_CHECKING, Any
 from ..adventure.choices import default_reason_key, segment_mode
 from ..adventure.constants import CHOICE_RETREAT, CHOICE_WITHDRAW
 from ..adventure.policy import AdventurePolicyEngine, hazard_threshold
-from ..adventure.roles import capability
 from ..adventure.routing import capture_travel_network, shortest_itinerary
-from ..adventure.schedule import AdventureSchedule, PACE_DURATION
+from ..adventure.schedule import AdventureSchedule
 from ..i18n import tr
-from .adventure_travel import _leg_days
+from .adventure_travel import party_travel_days
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
@@ -39,12 +38,8 @@ def _return_days(world: World, run: AdventureRun, schedule: AdventureSchedule) -
         return None
     if not path:
         return 1
-    pace, scout = 1.0, 0.0
-    if run.objective is not None:
-        members = AdventurePolicyEngine(run).party_members(world)
-        pace = PACE_DURATION[run.objective.pace]
-        scout = capability(members, "scout").score
-    return sum(_leg_days(leg, schedule.route_days, pace, scout) for leg in path)
+    members = AdventurePolicyEngine(run).party_members(world) if run.objective else []
+    return party_travel_days(run, members, schedule.route_days, path)
 
 
 def estimate_option(

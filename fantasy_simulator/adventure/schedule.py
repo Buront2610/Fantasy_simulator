@@ -13,6 +13,10 @@ MAX_SURVEY_DAYS = 30
 MAX_RESCUE_DAYS = 7
 
 
+def work_duration(interval: int, mode: str) -> int:
+    return max(1, ceil(interval * PACE_DURATION[mode]))
+
+
 def mission_intervals(purpose: str, step_days: int, route_days: int | None) -> tuple[int, int]:
     """Days per route cost unit and per task. Preserve accelerated simulation settings."""
     travel = min(step_days, DEFAULT_ROUTE_DAYS) if route_days is None else route_days
@@ -82,7 +86,7 @@ class AdventureSchedule:
     def plan_next(self, state: str, tick: int) -> None:
         duration = 1 if state == "waiting_for_choice" else self.interval_days
         if state == "exploring":
-            duration = max(1, ceil(duration * PACE_DURATION[self.segment_mode]))
+            duration = work_duration(duration, self.segment_mode)
         self.next_step_tick = tick + duration
         if state not in ("returning", "resolved"):
             self.next_step_tick = min(self.next_step_tick, max(tick + 1, self.deadline_tick))

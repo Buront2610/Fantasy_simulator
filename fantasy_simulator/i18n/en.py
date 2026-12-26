@@ -22,8 +22,15 @@ TEXT_EN: Dict[str, str] = {
     'repair.option': '[Repair] Spend {quantity} moon silver at {destination} on the road to {other}. {effect}',
     'repair.compare': 'Travel between these sites takes {detour} days by detour, {direct} days directly.',
     'repair.reconnect': 'No connection now. The repaired link would take {direct} days one way.',
-    'repair.waiting': ('{name} is waiting at {site} for a way back to {home}. The party will take shelter '
-                       'in {remaining} days. Repairs would take about {duration} days. {outlook}'),
+    'repair.waiting': '{name} is waiting at {site} for a way back to {home}. {cutoff} {outlook}',
+    'repair.deadline': 'Counting today as day 1, reopen by day {day}.',
+    'repair.today': 'The party takes shelter today.',
+    'repair.opening': ('Expected opening on day {earliest} without a stop, day {quick} if you press on, '
+                       'or day {careful} if cautious.'),
+    'repair.home': ('Expect {name} home on {earliest} without a stop. Press on → {quick}. '
+                    'Proceed cautiously → {careful}.'),
+    'repair.arrival': 'day {day}',
+    'repair.missed': 'too late',
     'repair.in_time': 'The shipment should arrive in time if there are no delays.',
     'repair.late': 'This shipment is unlikely to make it in time.',
     'repair.return_plan': 'The return estimate uses the repaired road network. Supplies cover a failed repair too.',
@@ -70,7 +77,8 @@ TEXT_EN: Dict[str, str] = {
     'cargo.confirm': '{name} will deposit {resource} at {destination} and retain ownership.',
     'cargo.quantity': 'Enter quantity to depart (1–{maximum}, blank to cancel): ',
     'cargo.no_route': 'No round trip is available right now.',
-    'cargo.estimate': ('Estimated round trip: {total} days ({outbound} out, {handling} on site, {returning} back). '
+    'cargo.estimate': ('Earliest return on day {day} counting today, with {total} days of travel and work '
+                       '({outbound} out, {handling} on site, {returning} back). '
                        'Supplies: {budget} days. Decisions, injuries and closures may change the trip.'),
     'cargo.unavailable': 'The stock or travel conditions changed; departure is unavailable.',
     'cargo.manifest': 'Cargo: {resource} ×{quantity} / {state} (ownership retained)',

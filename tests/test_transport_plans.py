@@ -134,6 +134,12 @@ def test_cutoff_day_uses_existing_party_priority(cargo_world, remaining, expecte
     forecast = sim.preview_road_repair(hero, order)
     waiting, = forecast.waiting
     assert waiting.days_left == remaining and waiting.in_time == (expected == "safe_return")
+    assert forecast.opening_day() == 3
+    assert waiting.home_day(3) == (4 + waiting.return_days if remaining == 3 else None)
+    assert waiting.home_day(forecast.opening_day("press_on")) is None
+    assert waiting.home_day(forecast.opening_day("proceed_cautiously")) is None
+    with pytest.raises(ValueError):
+        forecast.opening_day("retreat")
     assert waiting.adventure_id == trip.adventure_id and waiting.name == "Tess"
     assert forecast.detour is None
     for locale, fragment in (("ja", ja), ("en", en)):

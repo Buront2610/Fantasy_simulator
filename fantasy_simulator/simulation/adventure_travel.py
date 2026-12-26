@@ -74,6 +74,13 @@ def _leg_days(leg: TravelLeg, interval: int, pace: float, scout: float) -> int:
     return max(1, ceil(leg.cost * interval * pace * navigation))
 
 
+def party_travel_days(run: Any, members: list[Any], interval: int, path: list[TravelLeg]) -> int:
+    """Price the actual party's route, including scout and pace, one rounded leg at a time."""
+    pace = PACE_DURATION[run.objective.pace] if run.objective else 1.0
+    scout = capability(members, "scout").score if run.objective else 0.0
+    return sum(_leg_days(leg, interval, pace, scout) for leg in path)
+
+
 def _mission_budget(outward: list[TravelLeg], homeward: list[TravelLeg], travel: int, work: int) -> int:
     return sum(ceil(leg.cost * travel) for leg in (*outward, *homeward)) + 4 * work
 
@@ -209,7 +216,5 @@ def plan_departure(network: Any, run: Any, tick: int, *, members: list[Any] | No
     itinerary.active_leg, itinerary.remaining_legs = path[0], path[1:]
     itinerary.waiting_for_route = False
     itinerary.departure_tick = tick
-    pace = PACE_DURATION[run.objective.pace] if run.objective is not None else 1.0
-    scout = capability(members or [], "scout").score if run.objective is not None else 0.0
-    itinerary.arrival_tick = tick + _leg_days(path[0], run.schedule.route_days, pace, scout)
+    itinerary.arrival_tick = tick + party_travel_days(run, members or [], run.schedule.route_days, path[:1])
     run.schedule.next_step_tick = itinerary.arrival_tick

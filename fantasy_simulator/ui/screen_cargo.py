@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from ..adventure.constants import CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY
 from ..adventure.roadwork import LAND_LINKS
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..i18n import tr
@@ -19,10 +20,18 @@ def repair_lines(world: Any, forecast: RepairForecast) -> list[str]:
     lines = [tr("repair.option", destination=world.location_name(order.destination),
                 other=world.location_name(order.other_end), quantity=ROAD_SILVER, effect=effect)]
     for party in forecast.waiting:
+        cutoff = tr("repair.deadline", day=party.days_left) if party.days_left else tr("repair.today")
+        earliest = forecast.opening_day()
+        quick = forecast.opening_day(CHOICE_PRESS_ON)
+        careful = forecast.opening_day(CHOICE_PROCEED_CAUTIOUSLY)
         lines.append(tr("repair.waiting", name=party.name, site=world.location_name(party.site_id),
-                        home=world.location_name(party.home_id), remaining=party.days_left,
-                        duration=forecast.transport.outbound + forecast.transport.handling,
+                        home=world.location_name(party.home_id), cutoff=cutoff,
                         outlook=tr("repair.in_time" if party.in_time else "repair.late")))
+        lines.append(tr("repair.opening", earliest=earliest, quick=quick, careful=careful))
+        if party.in_time:
+            days = [party.home_day(day) for day in (earliest, quick, careful)]
+            values = [tr("repair.arrival", day=day) if day else tr("repair.missed") for day in days]
+            lines.append(tr("repair.home", name=party.name, earliest=values[0], quick=values[1], careful=values[2]))
     return lines
 
 
@@ -93,7 +102,8 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
     ctx.out.print_line(" → ".join(map(sim.world.location_name, estimate.route)))
     ctx.out.print_line(tr("cargo.estimate", outbound=estimate.outbound, handling=estimate.handling,
                           returning=estimate.returning, budget=estimate.budget,
-                          total=estimate.outbound + estimate.handling + estimate.returning))
+                          total=estimate.outbound + estimate.handling + estimate.returning,
+                          day=estimate.objective_day + estimate.returning))
     if order is None:
         quantity_index = _get_numeric_choice(tr("cargo.quantity", maximum=available), available, ctx=ctx, retry=True)
         if quantity_index is None:

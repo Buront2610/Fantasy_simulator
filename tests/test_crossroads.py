@@ -11,6 +11,7 @@ from fantasy_simulator.main import main
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.app.crossroads import DEPOT, JOURNEYS, new_crossroads, opening_repairs
+from fantasy_simulator.ui.screen_cargo import repair_lines
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_language.inscriptions import read_inscription
@@ -19,6 +20,30 @@ from tests.test_adventure_decisions import _ctx
 
 def silver(sim):
     return sim.world.assets.stocks.get(("moon_silver", AssetRef("character", "mira"), AssetRef("site", DEPOT)), 0)
+
+
+@pytest.mark.parametrize("index, earliest", [(0, 9), (1, 23)])
+@pytest.mark.parametrize("answer, option, extra", [("1", "press_on", 1), ("2", "proceed_cautiously", 2)])
+def test_repair_forecast_includes_dispatch_decision_and_waiting_party_return(index, earliest, answer, option, extra):
+    sim = new_crossroads()
+    start = sim.elapsed_days
+    plan = opening_repairs(sim)[index]
+    data = plan.to_dict()
+    party, = data["waiting"]
+    assert data["opening_days"]["uninterrupted"] == earliest
+    assert data["opening_days"][option] == earliest + extra
+    assert party["home_days"][option] == earliest + extra + 1 + 14
+    for locale in ("ja", "en"):
+        with use_locale(locale):
+            lines = repair_lines(sim.world, plan)
+            assert str(data["opening_days"][option]) in lines[2]
+            assert str(party["home_days"][option]) in lines[3]
+    play_opening(sim, _ctx(str(index + 1), answer))
+    work, = sim.world.get_events_by_kind("adventure_road_repaired")
+    home = next(event for event in sim.world.get_events_by_kind("adventure_cargo_returned")
+                if event.primary_actor_id == party["character_id"])
+    assert data["opening_days"][option] == work.absolute_day - start
+    assert party["home_days"][option] == home.absolute_day - start
 
 
 def test_both_roads_are_real_options_in_the_same_opening_without_a_default_purchase():
