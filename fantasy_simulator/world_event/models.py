@@ -116,10 +116,7 @@ def _normalize_cause_event_ids_payload(payload: Any, render_params: Dict[str, An
 def _validate_render_params_payload(payload: Any) -> Dict[str, Any]:
     if payload is None:
         raise ValueError("render_params must be a dict when provided")
-    if not isinstance(payload, dict):
-        raise ValueError("render_params must be a dict")
-    _validate_json_object_payload(payload, "render_params")
-    return deepcopy(payload)
+    return _copy_json_object(payload, "render_params")
 
 
 def _validate_impacts_payload(payload: Any) -> List[Dict[str, Any]]:
@@ -127,36 +124,30 @@ def _validate_impacts_payload(payload: Any) -> List[Dict[str, Any]]:
         raise ValueError("impacts must be a list of dicts when provided")
     if not isinstance(payload, list):
         raise ValueError("impacts must be a list of dicts")
-    for i, impact in enumerate(payload):
-        _validate_json_object_payload(impact, f"impacts[{i}]")
-    return deepcopy(payload)
+    return [_copy_json_object(impact, f"impacts[{i}]") for i, impact in enumerate(payload)]
 
 
-def _validate_json_object_payload(payload: Any, field_name: str) -> None:
+def _copy_json_object(payload: Any, field_name: str) -> Dict[str, Any]:
+    """Detach nested values while checking that JSON will preserve their types."""
     if not isinstance(payload, dict):
         raise ValueError(f"{field_name} must be a dict")
+    result = {}
     for key, value in payload.items():
         if not isinstance(key, str):
             raise ValueError(f"{field_name} keys must be strings")
-        _validate_json_value_payload(value, f"{field_name}.{key}")
+        result[key] = _copy_json_value(value, f"{field_name}.{key}")
+    return result
 
 
-def _validate_json_value_payload(value: Any, field_name: str) -> None:
-    if value is None or isinstance(value, str) or isinstance(value, bool):
-        return
-    if isinstance(value, int):
-        return
-    if isinstance(value, float):
-        if not isfinite(value):
-            raise ValueError(f"{field_name} must be JSON-compatible")
-        return
+def _copy_json_value(value: Any, field_name: str) -> Any:
+    if value is None or isinstance(value, (str, int)):  # Includes booleans.
+        return value
+    if isinstance(value, float) and isfinite(value):
+        return value
     if isinstance(value, list):
-        for index, item in enumerate(value):
-            _validate_json_value_payload(item, f"{field_name}[{index}]")
-        return
+        return [_copy_json_value(item, f"{field_name}[{index}]") for index, item in enumerate(value)]
     if isinstance(value, dict):
-        _validate_json_object_payload(value, field_name)
-        return
+        return _copy_json_object(value, field_name)
     raise ValueError(f"{field_name} must be JSON-compatible")
 
 
@@ -204,19 +195,19 @@ class WorldEventRecord:
         self.visibility = self._validate_string_payload(self.visibility, "visibility")
         self.calendar_key = self._validate_string_payload(self.calendar_key, "calendar_key")
         self.summary_key = self._validate_summary_key(self.summary_key)
-        self.render_params = _validate_render_params_payload(self.render_params)
+        try:
+            self.render_params = _validate_render_params_payload(self.render_params)
+            self.impacts = _validate_impacts_payload(self.impacts)
+        except RecursionError as exc:
+            raise ValueError("Event payload is cyclic or too deeply nested") from exc
         self.cause_event_ids = _normalize_cause_event_ids_payload(self.cause_event_ids, self.render_params)
         self.tags = self._validate_string_list_payload(self.tags, "tags")
-        self.impacts = _validate_impacts_payload(self.impacts)
         world_score_changes(self)
 
     def to_dict(self) -> Dict[str, Any]:
         # Rows remain editable. Reapply the constructor contract and detach nested values
         # once, before writing anything that a later load would reject or reinterpret.
-        try:
-            row = replace(self)
-        except RecursionError as exc:
-            raise ValueError("Event payload is cyclic or too deeply nested") from exc
+        row = replace(self)
         payload = {
             "record_id": row.record_id,
             "kind": row.kind,

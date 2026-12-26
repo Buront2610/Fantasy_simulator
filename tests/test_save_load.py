@@ -1754,3 +1754,16 @@ def test_event_rechecks_nested_mutations_and_does_not_share_exported_values():
     record.render_params["loop"] = record.render_params
     with pytest.raises(ValueError, match="cyclic"):
         record.to_dict()
+    with pytest.raises(ValueError, match="cyclic"):
+        WorldEventRecord.from_dict({"record_id": "id", "impacts": [record.render_params]})
+
+
+def test_event_detaches_nested_input_lists_and_objects_without_coercing_scalars():
+    values = [None, 0, False, True, 1, 2.5, "two"]
+    metadata = {"log": [{"values": list(values)}]}
+    row = WorldEventRecord.from_dict({"record_id": "r", "impacts": [metadata], "render_params": metadata})
+    metadata["log"][0]["values"].clear()
+    for source in (row.impacts[0], row.render_params):
+        copied = source["log"][0]["values"]
+        assert copied == values
+        assert list(map(type, copied)) == list(map(type, values))
