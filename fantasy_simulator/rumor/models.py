@@ -39,7 +39,16 @@ class Rumor:
     related_event_ids: List[str] = field(default_factory=list)
     related_faction_ids: List[str] = field(default_factory=list)
 
+    def _validate_references(self) -> None:
+        if not isinstance(self.id, str) or not self.id:
+            raise ValueError("Rumor id must be a non-empty string")
+        for name in ("source_event_id", "source_location_id"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"Rumor {name} must be a string or null")
+
     def __post_init__(self) -> None:
+        self._validate_references()
         if self.reliability not in RELIABILITY_LEVELS:
             self.reliability = "plausible"
         self.spread_level = max(0, min(10, self.spread_level))
@@ -55,6 +64,7 @@ class Rumor:
         return self.age_in_months >= RUMOR_MAX_AGE_MONTHS
 
     def to_dict(self) -> Dict[str, Any]:
+        self._validate_references()
         return {
             "id": self.id,
             "category": self.category,

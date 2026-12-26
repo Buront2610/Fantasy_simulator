@@ -5,10 +5,23 @@ from __future__ import annotations
 from typing import Any, Callable, Dict
 
 from .domain import (
+    CharacterNarrativeState,
     clamp_relationship_score,
     clamp_skill_level,
     expand_relationship_details,
 )
+
+
+def _validate_identity(data: Dict[str, Any]) -> None:
+    if type(data["age"]) is not int:
+        raise ValueError("Character age must be an integer")
+    for name in ("name", "gender", "race", "job"):
+        if not isinstance(data[name], str):
+            raise ValueError(f"Character {name} must be a string")
+    if not isinstance(data.get("alive", True), bool):
+        raise ValueError("Character alive must be a boolean")
+    if "char_id" in data and (not isinstance(data["char_id"], str) or not data["char_id"]):
+        raise ValueError("char_id must be a non-empty string")
 
 
 def serialize_character(character: Any) -> Dict[str, Any]:
@@ -18,7 +31,7 @@ def serialize_character(character: Any) -> Dict[str, Any]:
         target_id: detail.to_dict()
         for target_id, detail in character.relationship_details.items()
     }
-    return {
+    data = {
         "char_id": character.char_id,
         "name": character.name,
         "age": character.age,
@@ -43,6 +56,8 @@ def serialize_character(character: Any) -> Dict[str, Any]:
         "relation_tags": {k: list(v) for k, v in character.relation_tags.items()},
         "relation_tag_sources": {k: list(v) for k, v in character.relation_tag_sources.items()},
     }
+    _validate_identity(data)
+    return data
 
 
 def _restore_relationships(
@@ -82,8 +97,10 @@ def deserialize_character(
     location_resolver: Callable[[str], str] | None = None,
     legacy_location_resolver: Callable[[str], str] | None = None,
 ) -> Any:
+    _validate_identity(data)
     ability_payload = data.get("abilities", {})
-    narrative_payload = data.get("narrative_state", {})
+    # Nested state takes precedence over flat legacy fields, including explicit nulls.
+    narrative = CharacterNarrativeState.from_dict({**data, **data.get("narrative_state", {})})
     skills = {
         k: clamp_skill_level(v)
         for k, v in data.get("skills", {}).items()
@@ -122,18 +139,8 @@ def deserialize_character(
         residence_location_id=data.get("residence_location_id"),
         care_adventure_id=data.get("care_adventure_id"),
         culture_key=data.get("culture_key"),
-        favorite=narrative_payload.get("favorite", data.get("favorite", False)),
-        spotlighted=narrative_payload.get("spotlighted", data.get("spotlighted", False)),
-        playable=narrative_payload.get("playable", data.get("playable", False)),
-        history=narrative_payload.get("history", data.get("history", [])),
         char_id=data.get("char_id"),
-        spouse_id=narrative_payload.get("spouse_id", data.get("spouse_id")),
-        injury_status=narrative_payload.get("injury_status", data.get("injury_status", "none")),
-        active_adventure_id=narrative_payload.get(
-            "active_adventure_id",
-            data.get("active_adventure_id"),
-        ),
-        founder_background=narrative_payload.get("founder_background", data.get("founder_background")),
+        **narrative.to_dict(),
         relation_tags=relation_tags,
         relation_tag_sources=relation_tag_sources,
     )

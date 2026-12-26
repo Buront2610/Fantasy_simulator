@@ -6,6 +6,7 @@ from typing import Any, Callable, Dict, Mapping, Type
 
 from ..content.setting_bundle import CalendarDefinition, bundle_from_dict_validated
 from ..language.history_validation import validate_language_history
+from ..world_core.schema import saved_integer
 from ..world_language.innovations import validate_innovation_origins
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
 from ..terrain import AtlasLayout
@@ -171,7 +172,7 @@ def _hydrate_calendar_and_language(
         calendar_change_record_cls.from_dict(item)
         for item in data.get("calendar_history", [])
     ]
-    world.language_origin_year = int(data.get("language_origin_year", world.year))
+    world.language_origin_year = saved_integer(data.get("language_origin_year", world.year), "language_origin_year")
     if not isinstance(data.get("language_evolution_history", []), list):
         raise ValueError("Language history must be an ordered list")
     world.language_evolution_history = [
@@ -286,6 +287,7 @@ def hydrate_world_state(
     clone_calendar: Callable[[Any], Any],
 ) -> Any:
     """Hydrate a world instance from serialized state."""
+    saved_integer(world.year, "world.year")
     _discard_unsupported_era_runtime_fields(data)
     serialized_grid = list(data.get("grid", []))
     bundle_backed_structure = _hydrate_world_bundle_and_grid(world, data, serialized_grid)

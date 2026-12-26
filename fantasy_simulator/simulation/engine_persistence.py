@@ -10,11 +10,39 @@ from ..adventure.rescue import validate_rescue_care
 from ..character_model.culture import validate_memberships
 from ..i18n import get_locale
 from ..narrative.template_history import TemplateHistory
-from ..world_core.schema import CURRENT_SCHEMA_VERSION
+from ..world_core.schema import CURRENT_SCHEMA_VERSION, saved_integer
 from .timeline_seasons import SEASONAL_ATTRIBUTES
 
 if TYPE_CHECKING:
     from ..world import World
+
+
+def _validate_progress(data: Dict[str, Any]) -> None:
+    for key in (
+        "events_per_year", "adventure_steps_per_year", "world_changes_per_year",
+        "current_month", "current_day", "elapsed_days", "start_year", "starting_population",
+    ):
+        if key in data:
+            saved_integer(data[key], key)
+    if not isinstance(data.get("population_maintenance_enabled", True), bool):
+        raise ValueError("population_maintenance_enabled must be a boolean")
+
+
+def _validate_active_journeys(world: World) -> None:
+    from ..adventure.routing import validate_itinerary_references
+    from .adventure_transaction import affected_characters
+
+    assigned: dict[str, str] = {}
+    for run in world.active_adventures:
+        validate_itinerary_references(world, run)
+        affected_characters(world, run)
+        for key in run.member_ids:
+            if key in assigned:
+                raise ValueError(f"Adventure member belongs to multiple runs: {key!r}")
+            assigned[key] = run.adventure_id
+    for actor in world.characters:
+        if actor.active_adventure_id is not None and actor.active_adventure_id != assigned.get(actor.char_id):
+            raise ValueError(f"Character references an unrelated active adventure: {actor.char_id!r}")
 
 
 class EnginePersistenceMixin:
@@ -130,8 +158,9 @@ class EnginePersistenceMixin:
         from ..adventure.cargo_validation import validate_cargo_shipments
         validate_cargo_shipments(self.world)
         validate_rescue_care(self.world)
+        _validate_active_journeys(self.world)
         validate_memberships(self.world._setting_bundle.world_definition, self.world.characters)
-        return {
+        data = {
             "schema_version": CURRENT_SCHEMA_VERSION,
             "world": self.world.to_dict(),
             "characters": [char.to_dict() for char in self.world.characters],
@@ -151,6 +180,8 @@ class EnginePersistenceMixin:
             "memorial_template_history": self.memorial_template_history.to_dict(),
             "alias_template_history": self.alias_template_history.to_dict(),
         }
+        _validate_progress(data)
+        return data
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]):
@@ -158,6 +189,7 @@ class EnginePersistenceMixin:
         from ..character import Character
         from ..world import World
 
+        _validate_progress(data)
         world = World.from_dict(data["world"])
         characters = []
         for char_data in data.get("characters", []):
@@ -181,9 +213,7 @@ class EnginePersistenceMixin:
         validate_asset_references(world)
         from ..adventure.cargo_validation import validate_cargo_shipments
         validate_cargo_shipments(world)
-        from ..adventure.routing import validate_itinerary_references
-        for run in world.active_adventures:
-            validate_itinerary_references(world, run)
+        _validate_active_journeys(world)
         sim = cls(
             world,
             events_per_year=data.get("events_per_year", 8),
@@ -198,14 +228,9 @@ class EnginePersistenceMixin:
             data.get("current_month", 1),
             data.get("current_day", 1),
         )
-        sim.elapsed_days = max(0, int(data.get("elapsed_days", 0)))
+        sim.elapsed_days = max(0, data.get("elapsed_days", 0))
         sim.start_year = data.get("start_year", sim.world.year)
-        sim.starting_population = int(
-            data.get(
-                "starting_population",
-                sum(1 for char in sim.world.characters if char.alive),
-            )
-        )
+        sim.starting_population = data.get("starting_population", sum(char.alive for char in sim.world.characters))
         sim._active_seasonal_deltas = sim._restore_active_seasonal_deltas(
             sim.world,
             data.get("active_seasonal_deltas", []),

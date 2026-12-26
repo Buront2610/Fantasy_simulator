@@ -122,6 +122,8 @@ class CharacterNarrativeState:
     founder_background: Optional[Dict[str, str]] = None
 
     def __post_init__(self) -> None:
+        _optional_string_payload(self.spouse_id, field_name="spouse_id")
+        _optional_string_payload(self.active_adventure_id, field_name="active_adventure_id")
         history = [str(entry) for entry in self.history]
         object.__setattr__(self, "history", history)
         injury_status = self.injury_status if self.injury_status in VALID_INJURY_STATUSES else "none"
@@ -148,12 +150,9 @@ class CharacterNarrativeState:
             spotlighted=_bool_payload(data.get("spotlighted", False), field_name="spotlighted"),
             playable=_bool_payload(data.get("playable", False), field_name="playable"),
             history=_string_list_payload(data.get("history", []), field_name="history"),
-            spouse_id=_optional_string_payload(data.get("spouse_id"), field_name="spouse_id"),
+            spouse_id=data.get("spouse_id"),
             injury_status=str(data.get("injury_status", "none")),
-            active_adventure_id=_optional_string_payload(
-                data.get("active_adventure_id"),
-                field_name="active_adventure_id",
-            ),
+            active_adventure_id=data.get("active_adventure_id"),
             founder_background=_optional_string_mapping_payload(
                 data.get("founder_background"),
                 field_name="founder_background",

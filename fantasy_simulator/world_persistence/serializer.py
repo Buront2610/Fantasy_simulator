@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..language.history_validation import validate_language_history
+from ..world_core.schema import saved_integer
 from ..world_language.innovations import validate_innovation_origins
 
 from .terrain import (
@@ -65,6 +66,8 @@ def _append_topology_payload(world: Any, result: Dict[str, Any]) -> None:
 
 def serialize_world_state(world: Any) -> Dict[str, Any]:
     """Build the serialized payload for a world instance."""
+    saved_integer(world.year, "world.year")
+    saved_integer(world.language_origin_year, "language_origin_year")
     validate_language_history(world._setting_bundle.world_definition, world.language_evolution_history, world.year)
     validate_innovation_origins(world, world._setting_bundle.world_definition)
     result = _serialize_base_world_state(world)

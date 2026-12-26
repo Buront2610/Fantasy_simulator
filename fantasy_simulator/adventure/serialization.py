@@ -17,6 +17,12 @@ TAdventureRun = TypeVar("TAdventureRun")
 
 
 def _validate_saved_state(run: AdventureRunLike) -> None:
+    if type(run.steps_taken) is not int or run.steps_taken < 0:
+        raise ValueError("steps_taken must be a non-negative integer")
+    if type(run.year_started) is not int or (run.resolution_year is not None and type(run.resolution_year) is not int):
+        raise ValueError("Adventure years must be integers")
+    if not all(isinstance(key, str) and key for key in (run.adventure_id, run.character_id, *run.member_ids)):
+        raise ValueError("Adventure and member IDs must be non-empty strings")
     if run.state not in ("traveling", "exploring", "waiting_for_choice", "returning", "resolved"):
         raise ValueError("Unknown adventure state")
     if run.state == "waiting_for_choice" and run.pending_choice is None:
@@ -28,6 +34,7 @@ def _validate_saved_state(run: AdventureRunLike) -> None:
 class AdventureSerialization:
     @staticmethod
     def to_dict(run: AdventureRunLike) -> Dict[str, Any]:
+        validate_adventure_run_payload(run)
         _validate_saved_state(run)
         return {
             "character_id": run.character_id,
