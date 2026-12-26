@@ -47,13 +47,14 @@ class _Observer(Simulator):
             self._note("leader" if member.char_id == run.character_id else "companion", member)
 
     def _record_event(self, result, location_id=None):
-        super()._record_event(result, location_id)
+        record = super()._record_event(result, location_id)
         if result.event_type in ("battle", "battle_fatal", "marriage", "romance", "birth"):
             participants = result.affected_characters
             if result.event_type == "birth":
                 participants = participants[1:]
             for actor_id in participants:
                 self._note(result.event_type, self.world.get_character_by_id(actor_id))
+        return record
 
 
 def _build(seed: int, reference: int | None) -> _Observer:
