@@ -16,6 +16,7 @@ from fantasy_simulator.app.inscription_studies import study_inscription, study_o
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_results import _update_dirty_state_for_action
 from fantasy_simulator.ui.screen_studies import show_studies
+from fantasy_simulator.world import World
 from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_history.retention import compact_world_history
 from fantasy_simulator.language.state import LanguageEvolutionRecord
@@ -37,6 +38,14 @@ def game(initial):
 
 def notes(sim, reader="tess"):
     return [n for n in sim.world.get_events_by_kind("inscription_studied") if n.primary_actor_id == reader]
+
+
+def test_world_alone_rejects_a_forged_copy_before_writing_it(initial):
+    world = World.from_dict(deepcopy(initial["world"]))
+    note = world.get_events_by_kind("inscription_studied")[0]
+    note.render_params["words"] = ["invented"]
+    with pytest.raises(ValueError, match="inconsistent with the inscription"):
+        world.to_dict()
 
 
 def test_opening_letters_are_copied_on_site_and_viewing_is_free(game):

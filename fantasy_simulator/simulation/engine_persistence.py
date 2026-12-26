@@ -171,8 +171,7 @@ class EnginePersistenceMixin:
         Loader paths keep backward compatibility with older snapshots that still
         contain the legacy fields.
         """
-        from ..assets.persistence import validate_asset_references
-        validate_asset_references(self.world)
+        world_data = self.world.to_dict(validate_characters=True)
         from ..adventure.cargo_validation import validate_cargo_shipments
         validate_cargo_shipments(self.world)
         validate_rescue_care(self.world)
@@ -180,7 +179,7 @@ class EnginePersistenceMixin:
         validate_memberships(self.world._setting_bundle.world_definition, self.world.characters)
         data = {
             "schema_version": CURRENT_SCHEMA_VERSION,
-            "world": self.world.to_dict(),
+            "world": world_data,
             "characters": [char.to_dict() for char in self.world.characters],
             "events_per_year": self.events_per_year,
             "adventure_steps_per_year": self.adventure_steps_per_year,
@@ -233,8 +232,8 @@ class EnginePersistenceMixin:
         validate_memberships(world._setting_bundle.world_definition, characters)
         validate_rescue_care(world)
         world.normalize_after_load()
-        from ..assets.persistence import validate_asset_references
-        validate_asset_references(world)
+        from ..world_persistence.evidence import validate_world_evidence
+        validate_world_evidence(world, characters=True)
         from ..adventure.cargo_validation import validate_cargo_shipments
         validate_cargo_shipments(world)
         _validate_active_journeys(world)

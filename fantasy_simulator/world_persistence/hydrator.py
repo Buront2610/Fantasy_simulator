@@ -11,10 +11,10 @@ from ..world_language.innovations import validate_innovation_origins
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
 from ..terrain import AtlasLayout
 from ..assets.ledger import AssetLedger
-from ..assets.persistence import validate_asset_references
 from ..world_event.record_updates import normalize_event_record_locations
 from ..world_language import location_endonym
 from ..world_arc import WorldArc
+from .evidence import validate_world_evidence
 from .terrain import (
     apply_sparse_terrain_event_overlay,
     restore_bundle_terrain_snapshot,
@@ -325,5 +325,5 @@ def hydrate_world_state(
         world._seed_initial_location_name_history()
     world.normalize_after_load()
     world.assets = AssetLedger.from_dict(data.get("assets", {}))
-    validate_asset_references(world, characters=False)
+    validate_world_evidence(world, characters=False)
     return world

@@ -267,8 +267,9 @@ class World(
 
         return render_world_map_ascii(self, highlight_location)
 
-    def to_dict(self) -> Dict[str, Any]:
-        return serialize_world_state(self)
+    def to_dict(self, *, validate_characters: bool = False) -> Dict[str, Any]:
+        """Serialize world-owned state. Only a simulator snapshot includes the character roster."""
+        return serialize_world_state(self, validate_characters=validate_characters)
 
     def _location_state_from_dict(self, data: Dict[str, Any]) -> LocationState:
         """Restore LocationState using the active bundle for missing defaults."""

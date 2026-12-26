@@ -12,6 +12,7 @@ from fantasy_simulator.app.crossroads import new_crossroads
 from fantasy_simulator.ui.inscription_presenter import repair_history_lines
 from fantasy_simulator.ui.screen_cargo import request_cargo_transport
 from fantasy_simulator.ui.screen_crossroads import play_opening
+from fantasy_simulator.world import World
 from fantasy_simulator.world_history.repairs import first_crossings, repair_history
 from fantasy_simulator.world_history.retention import compact_world_history, protected_event_ids
 from tests.test_adventure_cargo import cargo_world, finish  # noqa: F401
@@ -111,6 +112,16 @@ def test_crossing_requires_the_original_work_and_journey_even_after_archive(arch
     target[key] = value
     with pytest.raises(ValueError, match="crossing"):
         Simulator.from_dict(payload)
+
+
+def test_world_alone_checks_road_evidence_without_requiring_the_roster(archived_crossing):
+    world = World.from_dict(deepcopy(archived_crossing["world"]))
+    assert not world.characters
+    restored = World.from_dict(world.to_dict())
+    crossing = repair_history(restored)[0].first_crossing
+    crossing.render_params["days"] = 0
+    with pytest.raises(ValueError, match="crossing"):
+        restored.to_dict()
 
 
 def test_crossing_is_checked_before_write_and_cannot_be_counted_twice(archived_crossing):

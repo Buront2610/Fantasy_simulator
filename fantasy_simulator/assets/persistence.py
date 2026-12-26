@@ -1,11 +1,17 @@
 """Strict asset boundaries, including conservation of the finite initial caches."""
 
+from __future__ import annotations
+
 from collections import Counter
 from copy import deepcopy
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .models import Artifact, AssetRef, RESOURCES, identifier
 from .roadwork import validate_repair_events, validate_repair_receipt, validate_road_history
+
+
+if TYPE_CHECKING:
+    from ..world_event.models import WorldEventRecord
 
 
 def hydrate_ledger(ledger: Any, data: dict[str, Any]) -> Any:
@@ -164,7 +170,9 @@ def _ledger_refs(ledger: Any) -> set[AssetRef]:
     return refs
 
 
-def validate_asset_references(world: Any, *, characters: bool = True) -> None:
+def validate_asset_references(
+    world: Any, records: dict[str, WorldEventRecord], *, characters: bool,
+) -> None:
     ledger = world.assets
     validate_ledger(ledger)
     for ref in _ledger_refs(ledger):
@@ -172,14 +180,6 @@ def validate_asset_references(world: Any, *, characters: bool = True) -> None:
             raise ValueError("Asset references an unknown site")
         if characters and ref.kind == "character" and world.get_character_by_id(ref.reference_id) is None:
             raise ValueError("Asset references an unknown character")
-    from ..world_language.studies import validate_studies
-
-    records = {record.record_id: record for record in world.event_records}
-    if (any(record.kind in ("inscription_studied", "archive_consulted")
-            or "archive" in record.render_params for record in records.values())
-            or any(run.objective and run.objective.purpose == "study"
-                   for run in (*world.active_adventures, *world.completed_adventures))):
-        validate_studies(world, records, characters=characters)
     paid_openings = {}
     for key, operation in ledger.operations.items():
         if operation["kind"] == "road_repair":

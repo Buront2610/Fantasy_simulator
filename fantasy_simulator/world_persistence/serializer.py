@@ -8,6 +8,7 @@ from ..language.history_validation import validate_language_history
 from ..world_core.schema import saved_integer
 from ..world_language.innovations import validate_innovation_origins
 
+from .evidence import validate_world_evidence
 from .terrain import (
     bundle_derived_terrain,
     bundle_terrain_can_omit_snapshot,
@@ -64,9 +65,10 @@ def _append_topology_payload(world: Any, result: Dict[str, Any]) -> None:
         result["setting_bundle"] = world._setting_bundle.to_dict()
 
 
-def serialize_world_state(world: Any) -> Dict[str, Any]:
+def serialize_world_state(world: Any, *, validate_characters: bool = False) -> Dict[str, Any]:
     """Build the serialized payload for a world instance."""
     world._ensure_unique_event_record_ids()
+    validate_world_evidence(world, characters=validate_characters)
     saved_integer(world.year, "world.year")
     saved_integer(world.language_origin_year, "language_origin_year")
     validate_language_history(world._setting_bundle.world_definition, world.language_evolution_history, world.year)
