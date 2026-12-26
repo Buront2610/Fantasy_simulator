@@ -11,7 +11,7 @@ from ..assets.roadwork import RepairOrder
 from ..character import Character
 from ..character_model.life_stages import can_participate
 from ..i18n import tr
-from ..world_language.inscriptions import InscriptionReading, reading_for
+from ..world_language.inscriptions import InscriptionReading, ReadingSession
 from ..world_language.studies import survey_root
 
 if TYPE_CHECKING:
@@ -55,7 +55,9 @@ def _present(world: World, actor: Character) -> str | None:
     return world.character_presence_location_id(actor)
 
 
-def _at_source(world: World, item: Artifact, *, collecting: bool = False) -> StudyOption | None:
+def _at_source(
+    world: World, item: Artifact, readings: ReadingSession, *, collecting: bool = False,
+) -> StudyOption | None:
     if (item.custodian.kind != "character" or item.kind != "lore_fragment"
             or not item.inscription_stage or not item.history):
         return None
@@ -66,11 +68,11 @@ def _at_source(world: World, item: Artifact, *, collecting: bool = False) -> Stu
     operation = world.assets.operations.get(item.history[-1], {})
     if not site or operation.get("kind") != "artifact_move":
         return None
-    reading = reading_for(world, item, reader)
+    reading = readings.read(item, reader)
     return StudyOption(item.artifact_id, reader.char_id, site, item.history[-1], reading) if reading else None
 
 
-def _lessons(world: World, item: Artifact, base: StudyOption) -> list[StudyOption]:
+def _lessons(world: World, item: Artifact, base: StudyOption, readings: ReadingSession) -> list[StudyOption]:
     teacher = world.get_character_by_id(base.reader_id)
     if not teacher or not base.reading.words:
         return []
@@ -80,7 +82,7 @@ def _lessons(world: World, item: Artifact, base: StudyOption) -> list[StudyOptio
             continue
         if not (pupil.has_relation_tag(base.reader_id, "parent") or teacher.has_relation_tag(pupil.char_id, "mentor")):
             continue
-        prior = reading_for(world, item, pupil)
+        prior = readings.read(item, pupil)
         if prior:
             for root in sorted(base.reading.words - prior.words):
                 lessons.append(replace(base, pupil_id=pupil.char_id, taught_root=root))
@@ -116,19 +118,19 @@ def study_options(sim: Simulator) -> list[StudyOption]:
         return []
     world = sim.world
     options = []
-    history = world.get_events_by_kind("inscription_studied")
+    readings = ReadingSession(world)
     for key, item in sorted(world.assets.artifacts.items()):
-        base = _at_source(world, item)
+        base = _at_source(world, item, readings)
         if base is None:
             continue
-        notes = [note for note in history if note.render_params["artifact_id"] == key]
+        notes = [note for note in readings.notes if note.render_params["artifact_id"] == key]
         if not any(
             n.year == world.year and n.primary_actor_id == base.reader_id
             and n.render_params["proficiency"] == base.reading.proficiency
             and n.render_params["words"] == sorted(base.reading.words) for n in notes
         ):
             options.append(base)
-        options.extend(_lessons(world, item, base))
+        options.extend(_lessons(world, item, base, readings))
         options.extend(_surveys(world, item, base, notes))
     return options
 
@@ -167,7 +169,7 @@ def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False)
 
 def _copy_on_arrival(sim: Simulator, item: Artifact) -> None:
     """For the couriers' first letters, on the day already spent collecting the document."""
-    option = _at_source(sim.world, item, collecting=True)
+    option = _at_source(sim.world, item, ReadingSession(sim.world), collecting=True)
     if (option is None or option.site_id != item.origin_site_id
             or sim.world.assets.operations[option.custody_operation]["tick"] != sim.elapsed_days):
         raise ValueError("Missing source at the archive")

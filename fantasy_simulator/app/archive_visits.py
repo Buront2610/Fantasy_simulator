@@ -15,7 +15,7 @@ from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..character_model.life_stages import can_depart, can_participate
 from ..i18n import tr
 from ..world_event.api import WorldEventRecorderPort
-from ..world_language.inscriptions import learned_words, reading_for
+from ..world_language.inscriptions import ReadingSession
 from ..simulation.adventure_transaction import restore_rng, restore_start_rng_on_failure, snapshot_rng
 from ..simulation.adventure_travel import TransportEstimate, estimate_transport
 
@@ -48,13 +48,13 @@ class ArchiveVisit:
 def archive_visits(sim: Simulator) -> list[ArchiveVisit]:
     """Group words on one page per visitor. Keep different witnesses and destinations distinct."""
     world = sim.world
-    notes = world.get_events_by_kind("inscription_studied")
-    if not notes or sim.get_pending_adventure_choices():
+    readings = ReadingSession(world)
+    if not readings.notes or sim.get_pending_adventure_choices():
         return []
     visits = []
     network = capture_travel_network(world)
     for actor, origin in available_readers(sim):
-        visits.extend(_for_student(sim, actor, origin, notes, network))
+        visits.extend(_for_student(sim, actor, origin, readings, network))
     return sorted(visits, key=lambda v: (v.travel.outbound if v.travel else 0, v.student_id, v.note_id))
 
 
@@ -68,12 +68,6 @@ def available_readers(sim: Simulator) -> Iterator[tuple[Character, str]]:
             yield actor, origin
 
 
-def _known_words(sim: Simulator, actor: Character, key: str) -> frozenset[str]:
-    item = sim.world.assets.artifacts[key]
-    reading = reading_for(sim.world, item, actor)
-    return reading.words if reading else learned_words(sim.world, item, actor)
-
-
 def travel_to_archive(
     sim: Simulator, actor: Character, origin: str, site: str, network: dict[str, tuple[TravelLeg, ...]],
 ) -> TransportEstimate | None:
@@ -85,7 +79,7 @@ def travel_to_archive(
 
 
 def _for_student(
-    sim: Simulator, actor: Character, origin: str, notes: list[WorldEventRecord],
+    sim: Simulator, actor: Character, origin: str, readings: ReadingSession,
     network: dict[str, tuple[TravelLeg, ...]],
 ) -> list[ArchiveVisit]:
     seen: dict[tuple[str, str, str], set[str]] = {}
@@ -94,13 +88,13 @@ def _for_student(
     travel: dict[str, TransportEstimate | None] = {origin: None}
     world = sim.world
     visits = []
-    for note in reversed(notes):
+    for note in reversed(readings.notes):
         site = note.location_id
         if not site or not note.primary_actor_id or note.primary_actor_id == actor.char_id:
             continue
         key = note.render_params["artifact_id"]
         if key not in known:
-            known[key] = _known_words(sim, actor, key)
+            known[key] = readings.known_words(world.assets.artifacts[key], actor)
         used = seen.setdefault((site, key, note.primary_actor_id), set())
         words = tuple(sorted(set(note.render_params["words"]) - known[key] - used))
         drop = family_recovery(world, note, actor.char_id, sim.elapsed_days + 1)

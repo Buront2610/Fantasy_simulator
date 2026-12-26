@@ -11,7 +11,7 @@ from ..adventure.routing import capture_travel_network
 from ..i18n import tr
 from ..world_event.injury import death_subject
 from ..world_language.estates import estate_page
-from ..world_language.inscriptions import reading_for
+from ..world_language.inscriptions import ReadingSession
 from .archive_visits import available_readers, start_study_trip, travel_to_archive
 
 if TYPE_CHECKING:
@@ -64,15 +64,16 @@ def estate_visits(sim: Simulator) -> list[EstateVisit]:
         return []
     world = sim.world
     network = capture_travel_network(world)
+    readings = ReadingSession(world)
     copied = {(n.primary_actor_id, n.render_params["custody_operation"])
-              for n in world.get_events_by_kind("inscription_studied") if "estate_event_id" in n.render_params}
+              for n in readings.notes if "estate_event_id" in n.render_params}
     visits = []
     for actor, origin in available_readers(sim):
         routes: dict[str, TransportEstimate | None] = {origin: None}
         for proof, site in originals:
             if (actor.char_id, proof["custody_operation"]) in copied:
                 continue
-            reading = reading_for(world, world.assets.artifacts[proof["artifact_id"]], actor)
+            reading = readings.read(world.assets.artifacts[proof["artifact_id"]], actor)
             if not reading or not reading.words:
                 continue
             if site not in routes:

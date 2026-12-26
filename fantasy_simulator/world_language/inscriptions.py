@@ -208,40 +208,66 @@ def modern_surface(world: World, item: Artifact) -> str | None:
                              bindings=original.translation_params).surface
 
 
+class ReadingSession:
+    """Share one snapshot across readers in a single query. Discard it before any action."""
+
+    def __init__(self, world: World) -> None:
+        self.year = world.year
+        self.grammar = grammar_for(world)
+        self.notes = [note for note in world.event_records if note.kind == "inscription_studied"]
+        self.consultations = [note for note in world.event_records if note.kind == "archive_consulted"]
+        self._originals: dict[Artifact, GlossedUtterance | None] = {}
+
+    def learned_words(self, item: Artifact, reader: Character) -> frozenset[str]:
+        """Words witnessed directly or in an archived reading of this particular source."""
+        taught = frozenset(
+            note.render_params["taught_root"] for note in self.notes
+            if reader.char_id in note.secondary_actor_ids and note.render_params["artifact_id"] == item.artifact_id
+        )
+        taught |= frozenset(
+            entry.render_params["taught_root"] for entry in self.consultations
+            if entry.primary_actor_id == reader.char_id and entry.render_params["artifact_id"] == item.artifact_id
+            and entry.render_params["taught_root"] is not None
+        )
+        recorded = frozenset(
+            word for note in self.notes
+            if note.primary_actor_id == reader.char_id and note.render_params["artifact_id"] == item.artifact_id
+            for word in note.render_params["words"]
+        )
+        return taught | recorded
+
+    def known_words(self, item: Artifact, reader: Character) -> frozenset[str]:
+        reading = self.read(item, reader)
+        return reading.words if reading else self.learned_words(item, reader)
+
+    def read(self, item: Artifact, reader: Character) -> InscriptionReading | None:
+        if item not in self._originals:
+            self._originals[item] = _recover(self.grammar, item)
+        text = self._originals[item]
+        if text is None:
+            return None
+        reading = _reading(self.grammar, text, reader.known_languages, self.year, self.learned_words(item, reader))
+        if reading.proficiency >= 75:
+            return reading
+
+        # The author can recognize a construction they translated on this very copy.
+        # Even knowing every root from another person's lessons is not such a record.
+        direct = reader.known_languages.get(reading.text.language_key, 0)
+        if direct >= 75 and any(
+            note.primary_actor_id == reader.char_id
+            and note.render_params["artifact_id"] == item.artifact_id
+            and note.render_params["proficiency"] >= 75
+            and note.render_params["original"] == reading.text.to_dict()
+            for note in self.notes
+        ):
+            return InscriptionReading(reading.text, direct)
+        return reading
+
+
 def learned_words(world: World, item: Artifact, reader: Character) -> frozenset[str]:
-    """Words witnessed directly or in an archived reading of this particular source."""
-    taught = frozenset(
-        note.render_params["taught_root"] for note in world.get_events_by_kind("inscription_studied")
-        if reader.char_id in note.secondary_actor_ids and note.render_params["artifact_id"] == item.artifact_id
-    )
-    taught |= frozenset(
-        entry.render_params["taught_root"] for entry in world.get_events_by_kind("archive_consulted")
-        if entry.primary_actor_id == reader.char_id and entry.render_params["artifact_id"] == item.artifact_id
-        and entry.render_params["taught_root"] is not None
-    )
-    recorded = frozenset(
-        word for note in world.get_events_by_kind("inscription_studied")
-        if note.primary_actor_id == reader.char_id and note.render_params["artifact_id"] == item.artifact_id
-        for word in note.render_params["words"]
-    )
-    return taught | recorded
+    return ReadingSession(world).learned_words(item, reader)
 
 
 def reading_for(world: World, item: Artifact, reader: Character) -> InscriptionReading | None:
     """A lesson follows the person, but is evidence only for the particular source."""
-    reading = read_inscription(world, item, reader.known_languages, remembered=learned_words(world, item, reader))
-    if reading is None or reading.proficiency >= 75:
-        return reading
-
-    # The author can recognize a construction they translated on this very copy.
-    # Even knowing every root from another person's lessons is not such a record.
-    direct = reader.known_languages.get(reading.text.language_key, 0)
-    if direct >= 75 and any(
-        note.primary_actor_id == reader.char_id
-        and note.render_params["artifact_id"] == item.artifact_id
-        and note.render_params["proficiency"] >= 75
-        and note.render_params["original"] == reading.text.to_dict()
-        for note in world.get_events_by_kind("inscription_studied")
-    ):
-        return InscriptionReading(reading.text, direct)
-    return reading
+    return ReadingSession(world).read(item, reader)

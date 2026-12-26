@@ -9,6 +9,7 @@ from fantasy_simulator.app import FantasyAppService
 from fantasy_simulator.adventure.objective import AdventureObjective
 from fantasy_simulator.app.estate_visits import copy_estate, estate_visits
 from fantasy_simulator.app.exploration import exploration_leaders, exploration_options, start_exploration
+from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.character_model.death_resolution import mark_character_dead
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.simulation import Simulator
@@ -154,3 +155,33 @@ def test_an_unrelated_event_place_person_or_receipt_cannot_authorize_a_reading(f
                                         "estate_event_id": note["cause_event_ids"][0]}[field]
     with pytest.raises(ValueError):
         Simulator.from_dict(data)
+
+
+def test_a_reader_does_not_keep_the_preview_when_the_original_moves_in_transit(found):
+    sim, item, reader, _ = _estate(found, local=False)
+    plan = next(v for v in estate_visits(sim) if v.reader_id == reader.char_id)
+    run = copy_estate(sim, plan)
+    sim.advance_days(1)
+    recipient = next(r for r in exploration_leaders(sim) if r.char_id != reader.char_id)
+    holder = AssetRef("character", recipient.char_id)
+    sim.world.assets.move_artifact(item.artifact_id, item.owner, holder, operation_id="moved_before_arrival",
+                                   tick=sim.elapsed_days, reason="transferred")
+    resumed = Simulator.from_dict(sim.to_dict())
+    for branch in (sim, resumed):
+        branch.advance_days(100)
+        assert not _options(branch)["notes"]
+        current = branch.world.assets.artifacts[item.artifact_id]
+        assert current.owner == item.owner and current.custodian == holder
+    assert run.is_resolved and run.objective.status == "invalidated" and run.objective.reason == "unavailable"
+    assert sim.to_dict() == resumed.to_dict()
+
+
+def test_a_shared_original_does_not_mix_proficiency_or_leak_into_a_fresh_query(found):
+    sim, item, reader, _ = _estate(found)
+    another = next(r for r in exploration_leaders(sim) if r.char_id != reader.char_id)
+    another.location_id = reader.location_id
+    another.known_languages = {item.inscription_language: 52}
+    scores = {v.reader_id: v.proficiency for v in estate_visits(sim) if v.artifact_id == item.artifact_id}
+    assert scores[reader.char_id] == 95 and scores[another.char_id] == 52
+    another.known_languages.clear()
+    assert another.char_id not in {v.reader_id for v in estate_visits(sim) if v.artifact_id == item.artifact_id}

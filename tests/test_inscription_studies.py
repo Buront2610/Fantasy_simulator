@@ -194,7 +194,7 @@ def test_incomplete_clues_need_a_personal_arrival_but_road_itself_is_sufficient(
 def test_guard_alone_is_not_a_road_clue(game, monkeypatch):
     tess, _ = opening_surveys(game)
     partial = replace(tess.reading, recognized_roots=frozenset({"guard"}))
-    monkeypatch.setattr("fantasy_simulator.app.inscription_studies.reading_for", lambda *_: partial)
+    monkeypatch.setattr("fantasy_simulator.app.inscription_studies.ReadingSession.read", lambda *_: partial)
     assert study_options(game) and not opening_surveys(game)
 
 
