@@ -1,0 +1,55 @@
+"""Recover a dated transfer and test which word survives later sound changes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from .lexeme import DeletedRoot, Lexeme
+
+if TYPE_CHECKING:
+    from .grammar import LanguageGrammar
+    from .state import LanguageEvolutionRecord
+
+
+@dataclass(frozen=True)
+class Loan:
+    cursor: int
+    change: LanguageEvolutionRecord
+    source: Lexeme
+    previous: Lexeme | None
+
+    def carries(self, word: Lexeme | None) -> bool:
+        """The same entry in a growing lineage keeps its introduction step even as its sound changes."""
+        return (word is not None and self.source.language_key == word.language_key
+                and self.source.root_key == word.root_key and self.source.introduced == word.introduced)
+
+    def surviving_form(self, grammar: LanguageGrammar, year: int) -> str | None:
+        """A later replacement, even a homograph, ends this particular line of descent."""
+        if year < self.change.year:
+            return None
+        stage = grammar.history.stage(self.change.language_key, year=year)
+        try:
+            word = grammar.lexicon.lookup(stage, self.change.payload["root_key"])
+        except DeletedRoot:
+            return None
+        return word.surface if stage.steps[word.introduced].cursor == self.cursor else None
+
+
+def loan_at(grammar: LanguageGrammar, cursor: int) -> Loan:
+    """Read both sides immediately before the loan. Several changes can share a year."""
+    records = grammar.history.history
+    if type(cursor) is not int or not 1 <= cursor <= len(records) or records[cursor - 1].kind != "borrowing":
+        raise ValueError("Expected a borrowing at the supplied history cursor")
+    change = records[cursor - 1]
+    data = change.payload
+    donor = grammar.history.stage(data["source_language_key"], cursor=cursor - 1)
+    source = grammar.lexicon.lookup(donor, data["source_root_key"])
+    if not donor.matches(data["source_stage_id"]) or source.surface != data["source_form"]:
+        raise ValueError("Borrowing does not match its recorded source")
+    try:
+        previous = grammar.lexeme(change.language_key, data["root_key"], cursor=cursor - 1)
+    except DeletedRoot:
+        # A loan can fill a gap left by complete loss of the old form.
+        previous = None
+    return Loan(cursor, change, source, previous)

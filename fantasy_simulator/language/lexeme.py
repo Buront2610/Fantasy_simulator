@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from ..content.setting_bundle import WorldDefinition
 
 
+class DeletedRoot(ValueError):
+    """The sound rules erased every segment of a dictionary entry."""
+
+
 @dataclass(frozen=True)
 class Inventory:
     consonants: tuple[str, ...]
@@ -108,7 +112,7 @@ class Lexicon:
             if step.rules:
                 surface = self.engine.evolve_stage(step.key, surface, step.rules)
             if not surface:
-                raise ValueError(f"Phonology deleted complete root {step.key}/{root.root_key}")
+                raise DeletedRoot(f"Phonology deleted complete root {step.key}/{root.root_key}")
             if not forms or step.rules or forms[-1][0] != step.key:
                 forms.append((step.key, surface))
         if stage.steps[source.introduced].key != stage.key:

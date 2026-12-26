@@ -5,9 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterable
 
+from ..language.loan_history import loan_at
 from ..world_event.models import WorldEventRecord
 
 if TYPE_CHECKING:
+    from ..language.grammar import LanguageGrammar
+    from ..language.loan_history import Loan
     from ..language.state import LanguageEvolutionRecord
     from ..world import World
 
@@ -95,3 +98,33 @@ def repair_history(world: World) -> list[RepairHistory]:
                     world.get_event_by_id(survey_id) if survey_id else None,
                 ))
     return rows
+
+
+@dataclass(frozen=True)
+class SurvivingLoan:
+    work: WorldEventRecord
+    transfer: Loan
+    current_form: str
+
+
+def surviving_road_word(world: World, grammar: LanguageGrammar, change: Loan) -> SurvivingLoan | None:
+    """Find the last documented road repair that carried the displaced word elsewhere."""
+    if change.previous is None:
+        return None
+    records = grammar.history.history
+    for index in reversed(range(change.cursor - 1)):
+        earlier = records[index]
+        if (earlier.kind != "borrowing" or earlier.cause_key != "road_repaired"
+                or earlier.payload["root_key"] != change.previous.root_key
+                or earlier.payload["source_language_key"] != change.previous.language_key):
+            continue
+        transfer = loan_at(grammar, index + 1)
+        if not transfer.carries(change.previous):
+            continue
+        current = transfer.surviving_form(grammar, world.year)
+        if current is None:
+            continue
+        for row in repair_history(world):
+            if row.reopening.record_id == earlier.cause_event_id and earlier in row.loans:
+                return SurvivingLoan(row.work, transfer, current)
+    return None

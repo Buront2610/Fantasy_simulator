@@ -51,6 +51,13 @@ def segments(form: str, inventory: Inventory) -> list[str]:
 
 
 def adapt(form: str, source: Inventory, target: Inventory, overrides: Mapping[str, str] | None = None) -> str:
+    return "".join(new for _, new in adaptation(form, source, target, overrides))
+
+
+def adaptation(
+    form: str, source: Inventory, target: Inventory, overrides: Mapping[str, str] | None = None,
+) -> list[tuple[str, str]]:
+    """Each correspondence is chosen in the donor's original segmentation."""
     result = []
     for segment in segments(form, source):
         if segment in source.vowels or segment in _VOWELS:
@@ -63,5 +70,5 @@ def adapt(form: str, source: Inventory, target: Inventory, overrides: Mapping[st
                 raise ValueError(f"Loan target outside recipient inventory: {chosen}")
         else:
             chosen = min(pool, key=lambda item: (segment_cost(segment, item), item))
-        result.append(chosen)
-    return "".join(result)
+        result.append((segment, chosen))
+    return result

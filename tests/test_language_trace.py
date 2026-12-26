@@ -82,3 +82,37 @@ def test_identity_and_deletion_have_indices_in_the_input_of_each_rule(tmp_path, 
     assert drop["output_segments"] == ["y"] and later["matched_sites"] == [0]
     assert trace["surface"] == "d"
     assert _trace(capsys, "--language", "khazic", "--text", "PA")["surface"] == "pa"
+
+
+def test_authored_loan_shows_the_recorded_choice_and_the_default_separately(capsys):
+    args = ["--language", VALLEY, "--grey-pass", "--root", "toll_gate"]
+    original = _trace(capsys, *args, "--year", "1109")
+    assert "borrowing" not in original
+    trace = _trace(capsys, *args, "--year", "1110")
+    loan = trace["borrowing"]
+    assert loan["previous_form"] == original["surface"] == "dogmul"
+    assert (loan["source_language"], loan["source_root"], loan["source_form"]) == ("khazic_ridge", "gate", "var")
+    assert loan["default_segments"] == [["v", "m"], ["a", "a"], ["r", "r"]]
+    assert loan["default_form"] == "mar" and loan["recorded_form"] == trace["surface"] == "war"
+    assert loan["cause_event_id"] == "pass:toll-register"
+    assert not trace["steps"]
+
+
+def test_loan_details_use_the_preceding_cursor_even_after_changes_to_both_languages(tmp_path, capsys):
+    definition = World()
+    before = Change(1000, "quenic", kind="lexical", payload={"root_key": "gate", "form": "earlier"})
+    donor = Change(1000, "khazic", kind="lexical", payload={"root_key": "gate", "form": "bar"})
+    definition.language_evolution_history = [before, donor]
+    loan = grammar_for(definition).borrowing(
+        "quenic", "gate", source_language="khazic", source_root="gate", year=1000,
+    )
+    first = loan.payload["form"][0]
+    later = Change(1000, "quenic", first, "zz")
+    history = [before, donor, loan, Change(1000, "khazic", "b", "p"), later]
+    path = tmp_path / "loan.json"
+    path.write_text(json.dumps([item.to_dict() for item in history]), encoding="utf-8")
+    trace = _trace(capsys, "--history", str(path), "--language", "quenic", "--root", "gate")
+    entry = trace["borrowing"]
+    assert entry["cursor"] == 3 and entry["previous_form"] == "earlier"
+    assert entry["source_form"] == "bar" and entry["default_form"] == entry["recorded_form"] == loan.payload["form"]
+    assert trace["surface"].startswith("zz")

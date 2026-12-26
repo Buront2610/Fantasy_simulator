@@ -11,9 +11,11 @@ from pathlib import Path
 from typing import Iterable
 
 from ..language.chronology import GENERATOR_VERSION
+from ..language.features import adaptation
 from ..language.grammar import LanguageGrammar
 from ..language.history_validation import validate_language_history
 from ..language.khazic import pass_grammar
+from ..language.loan_history import loan_at
 from ..language.state import LanguageEvolutionRecord
 from .setting_bundle import DEFAULT_AETHORIA_BUNDLE_PATH, load_setting_bundle
 
@@ -100,10 +102,30 @@ def _trace_word(
             })
     if word and word.surface != surface:
         raise ValueError("Sound trace does not reproduce the recorded word")
-    return {
+    result: dict[str, object] = {
         "language": stage.key, "year": year, "stage_id": stage.stage_id, "root": root,
         "underlying": underlying, "introduced_year": origin.year if origin else None,
         "source_stage_id": word.source_stage_id if word else "", "surface": surface, "steps": rows,
+    }
+    if word and origin and origin.kind == "borrowing":
+        result["borrowing"] = _trace_loan(grammar, stage.steps[start].cursor)
+    return result
+
+
+def _trace_loan(grammar: LanguageGrammar, cursor: int) -> dict[str, object]:
+    loan = loan_at(grammar, cursor)
+    change = loan.change
+    # History records the accepted spelling. A fresh default is a comparison,
+    # never an assertion that an author used these particular substitutions.
+    inventory = grammar.lexicon.inventory
+    pairs = adaptation(loan.source.surface, inventory(loan.source.language_key), inventory(change.language_key))
+    return {
+        "cursor": cursor, "language": change.language_key,
+        "previous_form": loan.previous.surface if loan.previous else None,
+        "source_language": loan.source.language_key, "source_root": loan.source.root_key,
+        "source_form": loan.source.surface, "recorded_form": change.payload["form"],
+        "default_form": "".join(new for _, new in pairs), "default_segments": pairs,
+        "cause_key": change.cause_key, "cause_event_id": change.cause_event_id,
     }
 
 

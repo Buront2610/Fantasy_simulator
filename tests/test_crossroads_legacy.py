@@ -13,11 +13,14 @@ from fantasy_simulator.app.writers import writer_history
 from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.i18n import get_locale, set_locale, tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
+from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.ui.inscription_presenter import repair_loan_lines
 from fantasy_simulator.ui.screen_crossroads import start_crossroads
 from fantasy_simulator.ui.screen_roster import _relationship_memory_lines
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.ui.screen_watch import show_watch
 from fantasy_simulator.world_history.repairs import repair_history
+from fantasy_simulator.world_history.retention import compact_world_history
 from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_language.inscriptions import learned_words
 from tests.test_adventure_decisions import _ctx
@@ -159,3 +162,25 @@ def test_a_child_already_at_the_archive_can_recover_the_original_in_one_day():
         assert not show_studies(sim, history)
         for event in (survey, row.work, row.first_crossing):
             assert render_event_record(event, world=world) in history.out.text
+
+        compact_world_history(world, max_completed_adventures=0, completed_adventure_recent_years=-1,
+                              max_event_records=1, recent_years=-1)
+        sim = Simulator.from_dict(sim.to_dict())
+        first, last = repair_history(sim.world)
+        assert last.first_crossing.record_id == row.first_crossing.record_id
+
+        # Preserve the builder's recorded name even when the display language changes.
+        builder = first.work.render_params["name"]
+        for lang in ("ja", "en"):
+            with use_locale(lang):
+                reread = _ctx("")
+                assert not show_studies(sim, reread)
+                report = reread.out.text
+                assert "rhagu → thikith" in report and "fehes" in report
+                assert "rsago" in report and "rhsago" in report and "Sindral" in report
+                assert any(builder in line and "1000" in line and "rsago" in line for line in report.splitlines())
+
+        # A legacy event can have its original summary but no display name.
+        del first.work.render_params["name"]
+        loans = repair_loan_lines(sim.world, last.work.render_params["adventure_id"])
+        assert any(tr("rumor_someone") in line and "rhsago" in line for line in loans)

@@ -533,8 +533,11 @@ TEXT_JA: Dict[str, str] = {
     'language.lexical': '{year}年　「{root}」の新しい呼び名は {form}。',
     'language.morphology': '{year}年　形態素 {marker} が変化した。{value}',
     'language.split': '{year}年　{parent} から分かれた。',
-    'language.road_loan': ('開通後の言葉　{year}年、{recipient} では「{meaning}」を {form} と呼ぶようになった。'
-                           '{source} の {original} に由来する。'),
+    'language.loan_pair': '{previous} → {borrowed}',
+    'language.road_loan': ('開通後の言葉　{year}年、{recipient} の「{meaning}」は {form}。'
+                           '{source} の {original} を借りた。'),
+    'language.loan_survives': ('古い呼び名の行方　{year}年に{name}が直した道を通じて、'
+                               '{language} は {original} を {borrowed} として取り入れた。今も {today} の形で残る。'),
     'load_language_prompt': '言語を選んでください',
     'language_set_ja': '表示言語を日本語に変更しました。',
     'family_tree_header': '家系図',

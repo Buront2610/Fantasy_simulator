@@ -562,8 +562,11 @@ TEXT_EN: Dict[str, str] = {
     'language.lexical': 'In {year}, {form} became the new word for “{root}”.',
     'language.morphology': 'In {year}, the morpheme {marker} changed. {value}',
     'language.split': 'In {year}, this language branched from {parent}.',
-    'language.road_loan': ('After the road opened in {year}, {recipient} speakers began calling “{meaning}” '
-                           '{form}, from {source} {original}.'),
+    'language.loan_pair': '{previous} → {borrowed}',
+    'language.road_loan': ('When the road reopened in {year}, {recipient} speakers borrowed '
+                           '{source} {original} for “{meaning}” ({form}).'),
+    'language.loan_survives': ('The older word crossed the road {name} repaired in {year}. '
+                               '{language} speakers borrowed {original} as {borrowed}. Today they say {today}.'),
     'load_language_prompt': 'Choose a language',
     'language_set_ja': '表示言語を日本語に変更しました。',
     'family_tree_header': 'FAMILY TREE',

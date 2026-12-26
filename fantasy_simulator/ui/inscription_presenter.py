@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 
 from ..assets.models import Artifact, AssetRef
 from ..i18n import get_locale, tr
+from ..language.loan_history import loan_at
 from ..world_event.rendering import render_event_record
-from ..world_history.repairs import RepairHistory, repair_history
-from ..world_language.inscriptions import FULL_TEXT_SCORE, WORD_SCORE, InscriptionReading, reading_for
+from ..world_history.repairs import RepairHistory, repair_history, surviving_road_word
+from ..world_language.inscriptions import FULL_TEXT_SCORE, WORD_SCORE, InscriptionReading, grammar_for, reading_for
 from ..world_language.studies import saved_reading
 
 if TYPE_CHECKING:
@@ -94,12 +95,24 @@ def _loan_lines(world: World, loans: tuple[LanguageEvolutionRecord, ...]) -> lis
         return []
     labels = {lang.language_key: lang.display_name for lang in world.language_engine.language_definitions}
     roots = {root.root_key: root for root in world._setting_bundle.world_definition.semantic_roots}
+    grammar = grammar_for(world)
     lines = []
     for change in loans:
         data = change.payload
         root = roots[data["root_key"]]
         meaning = (root.gloss_ja or root.gloss_en) if get_locale() == "ja" else root.gloss_en
+        loan = loan_at(grammar, world.language_evolution_history.index(change) + 1)
+        form = data["form"]
+        if loan.previous:
+            form = tr("language.loan_pair", previous=loan.previous.surface, borrowed=form)
         lines.append(tr("language.road_loan", year=change.year, recipient=labels[change.language_key],
-                        meaning=meaning, form=data["form"], source=labels[data["source_language_key"]],
+                        meaning=meaning, form=form, source=labels[data["source_language_key"]],
                         original=data["source_form"]))
+        if surviving := surviving_road_word(world, grammar, loan):
+            older = surviving.transfer
+            builder = surviving.work.render_params.get("name") or tr("rumor_someone")
+            lines.append(tr("language.loan_survives", name=builder,
+                            year=older.change.year, language=labels[older.change.language_key],
+                            original=older.source.surface, borrowed=older.change.payload["form"],
+                            today=surviving.current_form))
     return lines
