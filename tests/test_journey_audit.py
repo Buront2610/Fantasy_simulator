@@ -1,0 +1,43 @@
+"""Measurement must neither reserve people nor change simulation outcomes."""
+
+from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.ui.screen_simulation import _build_default_world
+from scripts.journey_audit import JourneyObserver, _first_pause, aggregate, family_days, measure
+
+
+def test_family_opportunity_is_per_person_not_per_pair():
+    a, b, c = _build_default_world(3, 7).characters
+    people = {actor.char_id: actor for actor in (a, b, c)}
+    a.location_id = b.location_id = c.location_id
+    a.spouse_id = b.char_id
+    b.spouse_id = a.char_id
+    c.add_relation_tag(a.char_id, "parent")
+    c.add_relation_tag(b.char_id, "parent")
+    assert family_days(people) == (3, 3)
+    a.active_adventure_id = "away"
+    assert family_days(people) == (3, 2)
+    b.active_adventure_id = "away"
+    assert family_days(people) == (3, 0)
+    assert family_days({c.char_id: c}) == (0, 0)
+
+
+def test_observing_and_pausing_preserve_the_entire_simulation():
+    sim = JourneyObserver(7)
+    control = Simulator(_build_default_world(12, 7), seed=1007, events_per_year=8, adventure_steps_per_year=3,
+                        world_changes_per_year=1)
+    first = _first_pause(sim, 2)
+    for _ in range(2):
+        control.advance_years(1)
+    assert sim.to_dict() == control.to_dict()
+    assert sum(sim.concurrency.values()) == sim.elapsed_days
+    if first:
+        assert first["estimated"] and first["reason"] and first["deadline"] is not None
+
+
+def test_pooled_counts_use_the_number_of_observed_days():
+    row = measure(14, 1)
+    result = aggregate([row])
+    assert result["roundtrips"] == 1
+    assert result["totals"]["days"] == sum(row["concurrency"].values()) == 360
+    assert result["totals"]["family_together_days"] <= result["totals"]["family_eligible_days"]
+    assert result["totals"]["critical_days"] <= result["totals"]["injury_days"]
