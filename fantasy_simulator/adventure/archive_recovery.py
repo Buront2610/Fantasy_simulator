@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..assets.models import AssetRef, identifier
 from ..character_model.kinship import build_kinship_index
+from ..world_event.injury import DEATH_KINDS, death_subject
 
 if TYPE_CHECKING:
     from ..assets.ledger import AssetLedger
@@ -27,8 +28,8 @@ def _lost_at_archive(world: World, note: WorldEventRecord, drop: str, before: in
     return bool(loss and loss.location_id == site and loss.absolute_day == op["tick"]
                 and loss.kind in ("adventure_injured", "adventure_death")
                 and drop in loss.render_params.get("asset_operations", [])
-                and any(e.primary_actor_id == writer and op["tick"] <= e.absolute_day < before
-                        for kind in ("death", "adventure_death") for e in world.get_events_by_kind(kind)))
+                and any(death_subject(e) == writer and op["tick"] <= e.absolute_day < before
+                        for kind in DEATH_KINDS for e in world.get_events_by_kind(kind)))
 
 
 def _child(world: World, writer: str, student: str) -> bool:

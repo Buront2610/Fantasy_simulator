@@ -13,6 +13,7 @@ from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.app.archive_visits import archive_visits, consult_copy
 from fantasy_simulator.app.crossroads import new_crossroads
+from fantasy_simulator.app.writers import writer_history
 from fantasy_simulator.app.inscription_studies import study_inscription, study_options
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_studies import show_studies
@@ -264,3 +265,36 @@ def test_visit_option_and_outcome_are_visible_in_both_locales_and_service(family
         assert tr("study.recovered") in ctx.out.text
         response = FantasyAppService(family).handle_command({"command": "get_inscription_studies"})
         assert response.data["learned"][0]["recovered_original"] is True
+
+
+@pytest.mark.parametrize("writer_lost", [True, False])
+def test_battle_death_proves_loss_only_for_the_defeated_writer(lost, writer_lost):
+    sim = Simulator.from_dict(deepcopy(lost))
+    world = sim.world
+    ivo = world.get_character_by_id("ivo")
+    ivo.age = 60
+    ivo.add_relation_tag("mira", "child")
+    world.get_character_by_id("mira").add_relation_tag("ivo", "parent")
+    winner, loser = ("tess", "ivo") if writer_lost else ("ivo", "tess")
+    mark_character_dead(world.get_character_by_id(loser), world)
+    battle = sim._record_world_event(
+        "battle", kind="battle_fatal", primary_actor_id=winner,
+        secondary_actor_ids=[loser], location_id=ivo.location_id,
+    )
+    sim.advance_days(1)
+    assert battle in writer_history(sim, loser).events
+    assert battle not in writer_history(sim, winner).events
+    if not writer_lost:
+        # Death with missing evidence must not turn an earlier victory into proof.
+        mark_character_dead(ivo, world)
+        assert not any(v.recovery_operation for v in archive_visits(sim))
+        return
+    consult_copy(sim, _offer(sim, local=True), "close")
+    world.year += 30
+    for location in world.grid.values():
+        location.recent_event_ids.clear()
+    compact_world_history(world, max_event_records=1, recent_years=0, max_completed_adventures=0,
+                          completed_adventure_recent_years=0, max_rumor_archive=0)
+    loaded = Simulator.from_dict(sim.to_dict())
+    assert battle.record_id in {e.record_id for e in writer_history(loaded, "ivo").events}
+    assert _item(loaded).custodian == AssetRef("character", "mira")

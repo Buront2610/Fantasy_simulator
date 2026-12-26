@@ -9,6 +9,17 @@ if TYPE_CHECKING:
     from .models import WorldEventRecord
 
 
+DEATH_KINDS = ("death", "adventure_death", "battle_fatal")
+
+
+def death_subject(event: WorldEventRecord) -> str | None:
+    """A fatal duel records its winner first. Never infer a victim from ambiguous evidence."""
+    if event.kind == "battle_fatal":
+        losers = event.secondary_actor_ids
+        return losers[0] if len(losers) == 1 and losers[0] != event.primary_actor_id else None
+    return event.primary_actor_id if event.kind in DEATH_KINDS else None
+
+
 def injury_patient(event: WorldEventRecord) -> str | None:
     """The primary actor is the injured adventurer, but the winner of a battle."""
     if event.kind == "battle":

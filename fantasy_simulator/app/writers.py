@@ -8,7 +8,9 @@ from typing import Any
 from ..character import Character
 from ..character_model.kinship import build_kinship_index
 from ..simulation import Simulator
+from ..world_event.injury import death_subject
 from ..world_event.models import WorldEventRecord
+from ..world_history.witnesses import witness_acts
 from ..world_history.repairs import repair_history
 from .archive_visits import ArchiveVisit, archive_visits
 
@@ -49,11 +51,10 @@ def _writer_events(
             events.append(event)
         elif event.kind == "archive_consulted" and event.render_params.get("note_id") in notes:
             events.append(event)
-        elif event.kind in ("adventure_rescued", "marriage", "birth"):
+        elif event.kind in ("marriage", "birth"):
             if writer_id in event.secondary_actor_ids or writer_id == event.primary_actor_id:
                 events.append(event)
-        elif (event.kind in ("death", "adventure_death", "adventure_repaired_crossing")
-              and writer_id == event.primary_actor_id):
+        elif death_subject(event) == writer_id or writer_id in witness_acts(event):
             events.append(event)
     return tuple(events)
 
@@ -65,7 +66,7 @@ def writer_history(sim: Simulator, writer_id: str) -> WriterHistory:
     notes = {n.record_id for n in sim.world.get_events_by_kind("inscription_studied")
              if n.primary_actor_id == writer_id}
     kin = build_kinship_index(sim.world)
-    children = tuple(k for k in kin.children.get(writer_id, ()) if kin.members[k].alive)
+    children = tuple(k for k in kin.children.get(writer_id, ()) if k in kin.members and kin.members[k].alive)
     visits = [v for v in archive_visits(sim) if v.note_id in notes]
     visits.sort(key=lambda v: v.student_id not in children)
     return WriterHistory(writer, _writer_events(sim, writer_id, notes), children, tuple(visits))

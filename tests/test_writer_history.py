@@ -111,3 +111,23 @@ def test_stop_on_the_day_of_death_and_do_not_grant_a_visit_or_invent_a_child(mon
     with pytest.raises(ValueError):
         follow_writer(sim, "tess", 5)
     assert sim.to_dict() == before
+
+
+def test_writer_retains_personal_rescues_without_appropriating_companions_or_unknown_heirs():
+    from fantasy_simulator.world_history.retention import compact_world_history
+
+    sim = new_crossroads()
+    world = sim.world
+    world.get_character_by_id("ivo").add_relation_tag("absent", "child")
+    rescue = sim._record_world_event(
+        "rescue", kind="adventure_rescued", primary_actor_id="mira", secondary_actor_ids=["tess", "ivo"],
+        render_params={"target_id": "ivo"},
+    )
+    crossing = sim._record_world_event("crossing", kind="adventure_repaired_crossing", primary_actor_id="ivo")
+    sim._record_world_event("newer", kind="meeting")
+    assert writer_history(sim, "ivo").living_children == ()
+    assert rescue not in writer_history(sim, "tess").events
+    world.year += 30
+    compact_world_history(world, max_event_records=1, recent_years=0)
+    events = writer_history(sim, "ivo").events
+    assert rescue in events and crossing in events

@@ -5,10 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from ..character import MAX_RELATION_TAG_SOURCE_EVENTS
+from ..world_event.injury import DEATH_KINDS
 from ..world_event.models import WorldEventRecord
 from ..world_event.record_updates import archive_pruned_causes
 from .repairs import first_crossings, repair_decisions
 from .requests import live_report_ids
+from .witnesses import witness_event_ids
 
 
 EVENT_HISTORY_TARGET_RECORDS = 2500
@@ -25,8 +27,7 @@ OLD_ADVENTURE_COMBAT_LOGS = 2
 
 _ESSENTIAL_EVENT_KINDS = {
     "birth",
-    "death",
-    "adventure_death",
+    *DEATH_KINDS,
     "marriage",
     "immigration",
     "war_declared",
@@ -146,6 +147,7 @@ def _asset_event_ids(world: Any) -> set[str]:
 def _referenced_event_ids(world: Any) -> set[str]:
     ids = _asset_event_ids(world)
     ids.update(live_report_ids(world))
+    ids.update(witness_event_ids(world))
     ids.update(item.cause_event_id for item in getattr(world, "language_evolution_history", [])
                if item.cause_event_id)
     ids.update(item.source_event_id for item in getattr(world, "location_name_history", [])
