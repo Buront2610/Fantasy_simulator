@@ -102,3 +102,45 @@ def test_world_change_rollback_restores_dedicated_id_stream(monkeypatch) -> None
     assert world.event_records == []
     assert not route.blocked
     assert sim.id_rng.getstate() == before
+
+
+def test_unseeded_games_do_not_replay_an_explicit_zero_seed():
+    first = Simulator(World())
+    second = Simulator(World())
+    zero = Simulator(World(), seed=0)
+    assert zero.id_rng.getstate() == Random(0x5EED5EED).getstate()
+    assert len({first.id_rng.getstate(), second.id_rng.getstate(), zero.id_rng.getstate()}) == 3
+    restored = Simulator.from_dict(first.to_dict())
+    assert generate_record_id(first.id_rng) == generate_record_id(restored.id_rng)
+    assert first.rng.getstate() == restored.rng.getstate()
+
+
+@pytest.mark.parametrize("field", ["rng_state", "id_rng_state"])
+@pytest.mark.parametrize("damage", ["missing", "malformed", "negative_word", "invalid_cache"])
+def test_recovery_preserves_the_other_stream_and_replays_consistently(tmp_path, field, damage):
+    sim = _seeded_simulation(17)
+    sim.advance_days(80)
+    data = sim.to_dict()
+    version, words, _ = sim.rng.getstate()
+    if damage == "missing":
+        del data[field]
+    elif damage == "malformed":
+        data[field] = "INVALID_STATE_DATA"
+    elif damage == "negative_word":
+        data[field] = repr((version, (-1, *words[1:]), None))
+    else:
+        data[field] = repr((version, words, {"invalid": True}))
+
+    path = tmp_path / "recover.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    restored = load_simulation(str(path))
+    assert restored is not None
+    other = "rng_state" if field == "id_rng_state" else "id_rng_state"
+    recovered = restored.to_dict()
+    assert recovered[other] == data[other]
+    assert recovered[field] != data.get(field)
+    again = Simulator.from_dict(data)
+    assert recovered == again.to_dict()
+    for branch in (restored, again):
+        branch.advance_days(40)
+    assert restored.to_dict() == again.to_dict()

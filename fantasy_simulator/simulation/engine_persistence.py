@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import math
 import random
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
@@ -101,12 +102,13 @@ class EnginePersistenceMixin:
                      world_changes_per_year: int, population_maintenance_enabled: bool) -> None: ...
 
     @staticmethod
-    def _id_seed_from_seed(seed: Optional[int]) -> int:
-        base_seed = 0 if seed is None else seed
-        return base_seed ^ 0x5EED5EED
+    def _id_seed_from_seed(seed: Optional[int]) -> Optional[int]:
+        # A new unseeded game gets independent streams. Zero is an explicit seed.
+        return None if seed is None else seed ^ 0x5EED5EED
 
     @staticmethod
-    def _legacy_id_seed(data: Dict[str, Any]) -> int:
+    def _legacy_seed(data: Dict[str, Any]) -> int:
+        """Stable starting point when a save lacks a usable stream state."""
         world_data = data.get("world", {})
         seed = world_data.get("year", 0)
         for count in (
@@ -116,7 +118,7 @@ class EnginePersistenceMixin:
             len(world_data.get("completed_adventures", [])),
         ):
             seed = (seed * 1_000_003 + count) & ((1 << 64) - 1)
-        return seed ^ 0x5EED5EED
+        return seed
 
     @staticmethod
     def _restore_rng_state(rng: random.Random, state_repr: Optional[str]) -> bool:
@@ -127,12 +129,14 @@ class EnginePersistenceMixin:
             if (
                 isinstance(parsed, tuple)
                 and len(parsed) == 3
-                and isinstance(parsed[0], int)
+                and type(parsed[0]) is int
                 and isinstance(parsed[1], tuple)
+                and all(type(word) is int for word in parsed[1])
+                and (parsed[2] is None or (isinstance(parsed[2], float) and math.isfinite(parsed[2])))
             ):
                 rng.setstate(parsed)
                 return True
-        except (ValueError, SyntaxError, TypeError):
+        except (ValueError, SyntaxError, TypeError, OverflowError, RecursionError):
             return False
         return False
 
@@ -246,9 +250,12 @@ class EnginePersistenceMixin:
         )
         if "watch_target" in data:
             sim.watch_target = WatchTarget.from_dict(data["watch_target"], world)
-        sim._restore_rng_state(sim.rng, data.get("rng_state"))
+        # Recover only the missing stream. Preserve the historical ID sequence
+        # even when the same save is missing both states.
+        if not sim._restore_rng_state(sim.rng, data.get("rng_state")):
+            sim.rng.seed(sim._legacy_seed(data))
         if not sim._restore_rng_state(sim.id_rng, data.get("id_rng_state")):
-            sim.id_rng.seed(sim._legacy_id_seed(data))
+            sim.id_rng.seed(sim._id_seed_from_seed(sim._legacy_seed(data)))
         sim.current_month, sim.current_day = sim.world.clamp_calendar_position(
             data.get("current_month", 1),
             data.get("current_day", 1),
