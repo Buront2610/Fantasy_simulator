@@ -10,7 +10,22 @@ from typing import TYPE_CHECKING, Literal, Mapping
 from .kinship_evidence import ParentageIssue, ParentageKey, ParentageSource, collect_parentage
 
 if TYPE_CHECKING:
+    from ..character import Character
     from ..world import World
+
+
+SpouseStatus = Literal["current", "past", "unverified"]
+
+
+def spouse_status(actor: Character, partner: Character | None) -> SpouseStatus:
+    """The survivor loses their pointer at death. The deceased keeps a historical reference."""
+    if partner is None or actor.char_id == partner.char_id or actor.spouse_id != partner.char_id:
+        return "unverified"
+    if not actor.alive or not partner.alive:
+        return "past"
+    if partner.spouse_id != actor.char_id:
+        return "unverified"
+    return "current"
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ from itertools import groupby
 from typing import TYPE_CHECKING
 
 from ..character_model.culture import MarriageCustoms
-from ..character_model.kinship import KinshipIndex, Lineage, build_kinship_index
+from ..character_model.kinship import KinshipIndex, Lineage, build_kinship_index, spouse_status
 from ..i18n import tr
 
 if TYPE_CHECKING:
@@ -31,7 +31,13 @@ def profile_family_lines(world: World, character: Character) -> list[str]:
     char_id = character.char_id
     result: list[str] = []
     if character.spouse_id:
-        result.append(tr("roster_profile_spouse", name=member_label(index, character.spouse_id)))
+        status = spouse_status(character, world.get_character_by_id(character.spouse_id))
+        label = {
+            "current": "roster_profile_spouse",
+            "past": "roster_profile_past_spouse",
+            "unverified": "roster_profile_unverified_spouse",
+        }[status]
+        result.append(tr(label, name=member_label(index, character.spouse_id)))
     for people, key in (
         (index.parents.get(char_id, ()), "roster_profile_parents"),
         (index.children.get(char_id, ()), "roster_profile_children"),

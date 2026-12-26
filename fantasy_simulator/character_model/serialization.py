@@ -22,6 +22,12 @@ def _validate_identity(data: Dict[str, Any]) -> None:
         raise ValueError("Character alive must be a boolean")
     if "char_id" in data and (not isinstance(data["char_id"], str) or not data["char_id"]):
         raise ValueError("char_id must be a non-empty string")
+    state = data.get("narrative_state", {})
+    if not isinstance(state, dict):
+        raise ValueError("Character narrative_state must be an object")
+    spouse = state.get("spouse_id", data.get("spouse_id"))
+    if spouse is not None and spouse == data.get("char_id"):
+        raise ValueError("spouse_id must not refer to the same character")
 
 
 def serialize_character(character: Any) -> Dict[str, Any]:

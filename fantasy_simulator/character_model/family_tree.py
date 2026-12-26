@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Iterable
 
 from ..i18n import tr, tr_term
 from .founder_background import render_founder_summary
-from .kinship import KinshipIndex, build_kinship_index
+from .kinship import KinshipIndex, SpouseStatus, build_kinship_index, spouse_status
 
 if TYPE_CHECKING:
     from ..world import World
@@ -31,7 +31,11 @@ class FamilyCoupleView:
     child_ids: tuple[str, ...] = ()
     children: tuple[FamilyMemberView | None, ...] = ()
     relationship_score: int | None = None
-    active_marriage: bool = False
+    spouse_link: SpouseStatus | None = None
+
+    @property
+    def active_marriage(self) -> bool:
+        return self.spouse_link == "current"
 
     @property
     def child_count(self) -> int:
@@ -39,7 +43,7 @@ class FamilyCoupleView:
 
     @property
     def has_marriage(self) -> bool:
-        return bool(self.marriage_years or self.active_marriage)
+        return bool(self.marriage_years or self.spouse_link in ("current", "past"))
 
 
 @dataclass(frozen=True)
@@ -66,7 +70,7 @@ def build_family_tree(world: World, *, kinship: KinshipIndex | None = None) -> F
     members = {_char_id(character): _member_view(character) for character in characters}
     characters_by_id = {_char_id(character): character for character in characters}
     marriage_years: dict[tuple[str, str], list[int]] = {}
-    active_marriages: set[tuple[str, str]] = set()
+    spouse_links: dict[tuple[str, str], SpouseStatus] = {}
     children_by_couple: dict[tuple[str, str], set[str]] = {}
 
     for record in world.event_records:
@@ -83,10 +87,11 @@ def build_family_tree(world: World, *, kinship: KinshipIndex | None = None) -> F
     for character in characters:
         spouse_id = getattr(character, "spouse_id", None)
         if isinstance(spouse_id, str) and spouse_id:
-            active_marriages.add(_couple_key(_char_id(character), spouse_id))
+            key = _couple_key(_char_id(character), spouse_id)
+            spouse_links[key] = spouse_status(character, characters_by_id.get(spouse_id))
 
     all_couple_keys = sorted(
-        set(marriage_years) | set(active_marriages) | set(children_by_couple),
+        set(marriage_years) | set(spouse_links) | set(children_by_couple),
         key=lambda key: (
             min(marriage_years.get(key, [999999])),
             _member_name(members.get(key[0]), key[0]),
@@ -95,7 +100,7 @@ def build_family_tree(world: World, *, kinship: KinshipIndex | None = None) -> F
         ),
     )
     couples = tuple(
-        _couple_view(key, members, characters_by_id, marriage_years, children_by_couple, active_marriages)
+        _couple_view(key, members, characters_by_id, marriage_years, children_by_couple, spouse_links.get(key))
         for key in all_couple_keys
     )
     founders = _founder_views(characters, members, kinship)
@@ -118,7 +123,7 @@ def _couple_view(
     characters_by_id: dict[str, Any],
     marriage_years: dict[tuple[str, str], list[int]],
     children_by_couple: dict[tuple[str, str], set[str]],
-    active_marriages: set[tuple[str, str]],
+    spouse_link: SpouseStatus | None,
 ) -> FamilyCoupleView:
     child_ids = tuple(
         sorted(children_by_couple.get(key, set()), key=lambda child_id: _child_sort_key(members, child_id))
@@ -130,7 +135,7 @@ def _couple_view(
         child_ids=child_ids,
         children=tuple(members.get(child_id) for child_id in child_ids),
         relationship_score=_couple_relationship_score(characters_by_id, key),
-        active_marriage=key in active_marriages,
+        spouse_link=spouse_link,
     )
 
 
@@ -240,6 +245,10 @@ def _render_couple_line(couple: FamilyCoupleView) -> str:
         status = tr("family_tree_married_years", years=years)
     elif couple.active_marriage:
         status = tr("family_tree_active_marriage")
+    elif couple.spouse_link == "past":
+        status = tr("family_tree_past_marriage")
+    elif couple.spouse_link == "unverified":
+        status = tr("family_tree_unverified_marriage")
     else:
         status = tr("family_tree_family_pair")
     return tr(

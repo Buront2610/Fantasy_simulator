@@ -28,6 +28,8 @@ def resolve_birth_event(
     rng: Any = random,
 ) -> EventResult:
     """Create a child for an established couple and tag the family links."""
+    if parent1.char_id == parent2.char_id or not (parent1.alive and parent2.alive):
+        raise ValueError("Birth requires two distinct living parents")
     require_participants(world, "birth", parent1, parent2)
     child = _create_child(parent1, parent2, world, rng)
     child.culture_key = child_culture(world, parent1, parent2, rng)

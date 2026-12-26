@@ -7,6 +7,7 @@ from itertools import combinations
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..character_model.culture import MarriageCustoms
+from ..character_model.kinship import spouse_status
 from ..character_model.life_stages import can_participate, life_stages
 from .lifecycle import is_character_mature
 from ..world_event.models import EventResult
@@ -110,7 +111,9 @@ def birth_pairs(
         if not char.spouse_id or not _can_be_parent(char, world):
             continue
         spouse = by_id.get(char.spouse_id)
-        if spouse is None or not _can_be_parent(spouse, world) or spouse.location_id != char.location_id:
+        if spouse is None or spouse_status(char, spouse) != "current":
+            continue
+        if not _can_be_parent(spouse, world) or spouse.location_id != char.location_id:
             continue
         pair_key = frozenset((char.char_id, spouse.char_id))
         if pair_key in seen:
