@@ -31,7 +31,7 @@ from .screen_persistence import _save_simulation_snapshot
 from .screen_roster import _show_roster
 from .screen_rumors import _show_rumor_board
 from .screen_simulation import Simulator, _advance_daily_live, _advance_days, _advance_simulation
-from .screen_watch import show_watch, show_watch_header, show_watch_update
+from .screen_watch import show_watch, show_watch_header
 from .ui_context import UIContext, _default_ctx
 
 
@@ -178,10 +178,12 @@ def _show_result_view(action: str, sim: Any, ctx: UIContext) -> bool:
     return True
 
 
-def _show_result_context(sim: Any, options: list[tuple[str, str]], ctx: UIContext) -> None:
+def _show_result_context(
+    sim: Any, options: list[tuple[str, str]], ctx: UIContext, *, update: dict[str, Any] | None = None,
+) -> None:
     numbers = {key: i for i, (key, _) in enumerate(options, 1)}
     if isinstance(sim, Simulator):
-        show_watch_header(sim, ctx, numbers["advance_auto"], numbers["studies"])
+        show_watch_header(sim, ctx, numbers["advance_auto"], numbers["studies"], update=update)
     if not any(run.pending_choice is not None for run in sim.world.active_adventures):
         return
     pending = sim.get_pending_adventure_choices()
@@ -207,10 +209,7 @@ def _show_results(sim: Any, ctx: UIContext | None = None, *, has_unsaved_changes
         options = _result_menu_options()
         # Keep the most recent news and valid next actions in view even on a 24-line terminal.
         out.print_menu(tr("what_to_view"), options)
-        for result in updates:
-            show_watch_update(sim, ctx, result)
-        updates.clear()
-        _show_result_context(sim, options, ctx)
+        _show_result_context(sim, options, ctx, update=updates.pop() if updates else None)
         action = ctx.inp.read_menu_key(options)
 
         dirty_state = _update_dirty_state_for_action(action, sim, ctx, has_unsaved_changes, updates=updates)

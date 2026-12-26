@@ -400,7 +400,7 @@ def test_dispatch_directions_belong_to_the_results_prompt_not_the_party_picker(s
         number = next(n for n, (key, _) in enumerate(menu, 1) if key == "advance_auto")
         ctx = _ctx()
         _show_result_context(sim, menu, ctx)
-        assert tr("watch.send_hint", number=number) in ctx.out.text
+        assert tr("watch.send_hint", number=number) in ctx.out.lines
         assert f"[{number}] → [1]" in ctx.out.text and tr("watch.years", years=20) in ctx.out.text
         picker = _ctx("6", "")
         assert not show_watch(sim, picker)
@@ -419,6 +419,7 @@ def test_the_worlds_reply_is_visible_after_the_menu_and_disappears_on_next_redra
         start, after, cancel = [i for i, text in enumerate(out.lines) if text == tr("what_to_view")]
         notice = tr("watch.closed", name=sim.world.get_character_by_id("ivo").name)
         assert tr("watch.send_hint", number=5) in "\n".join(out.lines[start:after])
-        assert out.lines.count(notice) == 1 and after < out.lines.index(notice) < cancel
+        last = next(i for i in range(after, cancel) if tr("watch.last", event="").strip() in out.lines[i])
+        assert out.lines.count(notice) == 1 and after < last < out.lines.index(notice) < cancel
         assert "Ironvein Mine" in "\n".join(out.lines[after:cancel])
         assert tr("unsaved_leave_prompt") in out.lines[cancel:]
