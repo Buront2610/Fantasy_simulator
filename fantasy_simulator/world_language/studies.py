@@ -1,0 +1,100 @@
+"""A dated interpretation is a witness to the original, independent of later language changes."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from ..assets.models import Artifact, AssetRef, identifier
+from ..assets.roadwork import RepairOrder
+from ..language.utterance import GlossedUtterance
+from .inscriptions import InscriptionReading, _reference
+
+if TYPE_CHECKING:
+    from ..world_event.models import WorldEventRecord
+
+
+def saved_reading(note: WorldEventRecord) -> InscriptionReading:
+    params = note.render_params
+    text = GlossedUtterance.from_dict(params.get("original"))
+    score = params.get("proficiency")
+    words = params.get("words")
+    if type(score) is not int or not 0 <= score <= 100:
+        raise ValueError("Invalid reading proficiency")
+    if not isinstance(words, list) or any(not isinstance(word, str) for word in words):
+        raise ValueError("Invalid reading vocabulary")
+    vocabulary = InscriptionReading(text, score).words
+    if (words != sorted(set(words)) or not vocabulary.issuperset(words) or (words and score < 35)
+            or (score >= 75 and set(words) != vocabulary)):
+        raise ValueError("Reading is inconsistent with the inscription")
+    return InscriptionReading(text, score, frozenset(words))
+
+
+def _source(world: Any, note: WorldEventRecord, reading: InscriptionReading) -> tuple[Artifact, str | None]:
+    params = note.render_params
+    item = world.assets.artifacts.get(identifier(params.get("artifact_id"), "studied artifact"))
+    key = identifier(params.get("custody_operation"), "study custody")
+    if (item is None or item.kind != "lore_fragment" or key not in item.history
+            or item.inscription_stage != _reference(reading.text) or item.inscription != reading.text.surface
+            or item.inscription_language != reading.text.language_key or item.creation_year != reading.text.year):
+        raise ValueError("Inscription study refers to a different source")
+    custody = world.assets.operations.get(key, {})
+    reader = identifier(note.primary_actor_id, "reader")
+    if (custody.get("kind") != "artifact_move" or custody.get("artifact_id") != item.artifact_id
+            or custody.get("new_holder") != AssetRef("character", reader).to_dict()
+            or custody["tick"] > note.absolute_day):
+        raise ValueError("Inscription study requires physical custody")
+    return item, custody.get("event_id")
+
+
+def _survey(note: WorldEventRecord, reading: InscriptionReading, item: Artifact,
+            changes: dict[str, WorldEventRecord]) -> str | None:
+    raw = note.render_params.get("survey")
+    if raw is None:
+        return None
+    order = RepairOrder.from_dict(raw)
+    change = changes.get(order.route_id)
+    if (reading.text.frame_key != "road_closed" or not reading.words or note.secondary_actor_ids
+            or note.location_id != item.origin_site_id or order.other_end != item.origin_site_id
+            or change is None or change.kind != "route_blocked" or change.record_id != order.closure_event_id
+            or change.absolute_day > note.absolute_day):
+        raise ValueError("Inscription survey requires a local, current closure")
+    endpoints = (change.render_params.get("from_location_id"), change.render_params.get("to_location_id"))
+    if order.destination not in endpoints or order.other_end not in endpoints:
+        raise ValueError("Inscription survey refers to another crossing")
+    return change.record_id
+
+
+def _validate_participants(world: Any, note: WorldEventRecord, reading: InscriptionReading, characters: bool) -> None:
+    pupil = note.secondary_actor_ids
+    word = note.render_params.get("taught_root")
+    if (len(pupil) > 1 or note.primary_actor_id in pupil or bool(pupil) != (word is not None)
+            or (pupil and (not isinstance(word, str) or word not in reading.words))):
+        raise ValueError("A lesson requires a distinct pupil and a recognized word")
+    if characters and any(world.get_character_by_id(key) is None for key in [note.primary_actor_id, *pupil]):
+        raise ValueError("Unknown participant in inscription study")
+    if not note.location_id or world.get_location_by_id(note.location_id) is None:
+        raise ValueError("Unknown study site")
+
+
+def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, characters: bool) -> None:
+    """Follow the report order. Neither today's holder nor today's road status proves a past claim."""
+    changes: dict[str, WorldEventRecord] = {}
+    last: dict[str, WorldEventRecord] = {}
+    for note in records.values():
+        if note.kind in ("route_blocked", "route_reopened"):
+            route_id = note.render_params.get("route_id")
+            if isinstance(route_id, str):
+                changes[route_id] = note
+        if note.kind != "inscription_studied":
+            continue
+        reading = saved_reading(note)
+        item, acquisition = _source(world, note, reading)
+        _validate_participants(world, note, reading, characters)
+        closure = _survey(note, reading, item, changes)
+        previous = last.get(item.artifact_id)
+        if previous and previous.absolute_day >= note.absolute_day:
+            raise ValueError("Out of order inscription study")
+        expected = [key for key in (acquisition, previous.record_id if previous else None, closure) if key]
+        if note.cause_event_ids != expected:
+            raise ValueError("Inscription study disagrees with its evidence")
+        last[item.artifact_id] = note

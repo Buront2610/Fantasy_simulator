@@ -37,6 +37,7 @@ _ESSENTIAL_EVENT_KINDS = {
     "location_liberated",
     "route_blocked",
     "route_reopened",
+    "inscription_studied",
     "terrain_cell_mutated",
     "era_shifted",
     "civilization_phase_drifted",

@@ -172,7 +172,11 @@ def validate_asset_references(world: Any, *, characters: bool = True) -> None:
             raise ValueError("Asset references an unknown site")
         if characters and ref.kind == "character" and world.get_character_by_id(ref.reference_id) is None:
             raise ValueError("Asset references an unknown character")
+    from ..world_language.studies import validate_studies
+
     records = {record.record_id: record for record in world.event_records}
+    if any(record.kind == "inscription_studied" for record in records.values()):
+        validate_studies(world, records, characters=characters)
     for key, operation in ledger.operations.items():
         if operation["kind"] == "road_repair":
             validate_repair_events(world, key, operation, records)

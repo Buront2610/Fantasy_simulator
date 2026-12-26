@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 
 from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
+from ..simulation.inscription_studies import study_inscription, study_options
 from ..simulation.transport_plans import cargo_destinations, cargo_options
 from ..world_event.models import WorldEventRecord
 from ..world_history.repairs import repair_history
@@ -78,6 +79,8 @@ class FantasyAppService:
             if not self._simulator.resolve_adventure_choice(adventure_id, option):
                 raise ValueError("Adventure or choice is not available")
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
+        if command_name in ("get_inscription_studies", "study_inscription"):
+            return self._result(command_name, self._studies(command_name, command))
         if command_name == "get_road_history":
             return self._result(command_name, {"repairs": [r.to_dict() for r in repair_history(self._simulator.world)]})
         if command_name == "get_event_causes":
@@ -89,6 +92,31 @@ class FantasyAppService:
             ]
             return self._result(command_name, {"record_id": record_id, "causes": causes, "effects": effects})
         raise ValueError(f"Unknown app command: {command_name!r}")
+
+    def _studies(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
+        sim = self._simulator
+        options = study_options(sim)
+        if name == "get_inscription_studies":
+            notes = []
+            for note in sim.world.get_events_by_kind("inscription_studied"):
+                params = note.render_params
+                notes.append({
+                    "record_id": note.record_id, "reader_id": note.primary_actor_id, "site_id": note.location_id,
+                    "year": note.year, "month": note.month, "day": note.day, "artifact_id": params["artifact_id"],
+                    "surface": params["original"]["surface"], "words": list(params["words"]),
+                    "proficiency": params["proficiency"], "pupil_ids": list(note.secondary_actor_ids),
+                    "taught_root": params["taught_root"],
+                    "survey": dict(params["survey"]) if params["survey"] else None,
+                    "causes": list(note.cause_event_ids),
+                })
+            return {"notes": notes, "options": [o.to_dict() for o in options], "cost_days": 1}
+        if set(command) != {"command", "option"}:
+            raise ValueError("Expected a single study option")
+        selected = next((o for o in options if o.to_dict() == command["option"]), None)
+        if selected is None:
+            raise ValueError("Unknown or stale study option")
+        note = study_inscription(sim, selected)
+        return {"record_id": note.record_id, "days_advanced": 1, "choices": sim.get_pending_adventure_choices()}
 
     def _transport(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
         sim = self._simulator

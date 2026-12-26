@@ -17,6 +17,7 @@ from .screen_adventures import (
 )
 from .screen_dashboard import _show_world_dashboard
 from .screen_cargo import request_cargo_transport
+from .screen_studies import show_studies
 from .screen_combat_logs import _show_combat_logs
 from .screen_history import (
     _show_location_history,
@@ -71,6 +72,7 @@ def _result_menu_options() -> list[tuple[str, str]]:
         ("simulation_summary", tr("simulation_summary")),
         ("location_history", tr("location_history_menu")),
         ("transport_cargo", tr("cargo.menu")),
+        ("studies", tr("study.menu")),
         ("back_to_main", tr("back_to_main")),
     ]
 
@@ -106,6 +108,8 @@ def _update_dirty_state_for_action(action: str, sim: Any, ctx: UIContext, curren
         if sim.get_pending_adventure_choices():
             ctx.out.print_warning(tr("auto_pause_pending_decision"))
             return current_dirty
+    if action == "studies":
+        return show_studies(sim, ctx) or current_dirty
     if action == "transport_cargo":
         return request_cargo_transport(sim, ctx) or current_dirty
     if action == "advance_1_day":

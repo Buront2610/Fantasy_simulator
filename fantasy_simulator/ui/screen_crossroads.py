@@ -8,7 +8,9 @@ from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER
 from ..i18n import set_locale, tr
 from ..simulation import Simulator
-from ..simulation.crossroads import JOURNEYS, new_crossroads, opening_repairs
+from ..simulation.crossroads import JOURNEYS, new_crossroads, opening_repairs, opening_surveys
+from ..simulation.inscription_studies import study_inscription
+from ..simulation.transport_plans import RepairForecast
 from ..world_event.rendering import render_event_record
 from .inscription_presenter import inscription_lines, repair_loan_lines
 from .screen_adventures import prompt_adventure_option
@@ -74,15 +76,9 @@ def _news(sim: Simulator, ctx: UIContext, start: int, first_event: int, shipment
     out.print_dim(tr("crossroads.next"))
 
 
-def play_opening(sim: Simulator, ctx: UIContext) -> None:
-    """Blank always hands off at the current tick, even in the middle of a trip."""
+def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) -> int | None:
     out = ctx.out
-    plans = opening_repairs(sim)
-    out.print_heading(tr("crossroads.title"))
-    out.print_line(tr("crossroads.open"))
-    out.print_line(tr("crossroads.people", first=tr("crossroads.tess"), second=tr("crossroads.ivo")))
-    for key, _, _ in JOURNEYS:
-        _show_letter(sim, ctx, key)
+    surveys = opening_surveys(sim)
     out.print_line()
     out.print_heading(tr("crossroads.stock", name=tr("crossroads.mira"), silver=ROAD_SILVER))
     for i, plan in enumerate(plans, 1):
@@ -91,8 +87,34 @@ def play_opening(sim: Simulator, ctx: UIContext) -> None:
         for detail in details:
             out.print_line(f"   {detail}")
     out.print_line(f"{len(plans) + 1}. {tr('crossroads.wait')}")
-    index = _get_numeric_choice(tr("crossroads.prompt"), len(plans) + 1, ctx, retry=True)
-    if index is None:
+    for number, option in enumerate(surveys, len(plans) + 2):
+        actor = sim.world.get_character_by_id(option.reader_id)
+        if actor:
+            out.print_line(f"{number}. " + tr("crossroads.inspect", name=actor.name,
+                                              site=sim.world.location_name(option.site_id)))
+    index = _get_numeric_choice(tr("crossroads.prompt"), len(plans) + 1 + len(surveys), ctx, retry=True)
+    if index is not None and index > len(plans):
+        study = study_inscription(sim, surveys[index - len(plans) - 1])
+        out.print_line(render_event_record(study, world=sim.world))
+    return index
+
+
+def play_opening(sim: Simulator, ctx: UIContext) -> None:
+    """Blank always hands off at the current tick, even in the middle of a trip."""
+    out = ctx.out
+    out.print_heading(tr("crossroads.title"))
+    out.print_line(tr("crossroads.open"))
+    out.print_line(tr("crossroads.people", first=tr("crossroads.tess"), second=tr("crossroads.ivo")))
+    for key, _, _ in JOURNEYS:
+        _show_letter(sim, ctx, key)
+    while not sim.get_pending_adventure_choices():
+        plans = opening_repairs(sim)
+        index = _pick_action(sim, ctx, plans)
+        if index is None:
+            return
+        if index <= len(plans):
+            break
+    else:
         return
     start, first_event = sim.elapsed_days, len(sim.world.event_records)
     shipment = None

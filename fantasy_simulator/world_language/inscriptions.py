@@ -14,6 +14,7 @@ from ..language.grammar import LanguageGrammar
 from ..language.utterance import GlossedUtterance
 
 if TYPE_CHECKING:
+    from ..character import Character
     from ..world import World
 
 
@@ -22,6 +23,12 @@ class InscriptionReading:
     text: GlossedUtterance
     proficiency: int
     recognized_roots: frozenset[str] | None = None
+
+    @property
+    def words(self) -> frozenset[str]:
+        if self.recognized_roots is not None:
+            return self.recognized_roots
+        return frozenset(root for token in self.text.tokens for root in token.root_keys if root.islower())
 
     def partial_gloss(self, locale: str) -> str:
         words = []
@@ -134,3 +141,17 @@ def read_inscription(world: World, item: Artifact, known: Mapping[str, int]) -> 
     if original is None:
         return None
     return _reading(grammar, original, known)
+
+
+def reading_for(world: World, item: Artifact, reader: Character) -> InscriptionReading | None:
+    """A lesson follows the person, but is evidence only for the particular source."""
+    current = read_inscription(world, item, reader.known_languages)
+    if current is None or current.recognized_roots is None:
+        return current
+    taught = frozenset(
+        note.render_params["taught_root"] for note in world.get_events_by_kind("inscription_studied")
+        if reader.char_id in note.secondary_actor_ids and note.render_params["artifact_id"] == item.artifact_id
+    )
+    if not taught:
+        return current
+    return replace(current, proficiency=max(35, current.proficiency), recognized_roots=current.words | taught)

@@ -8,7 +8,7 @@ from ..assets.models import Artifact, AssetRef
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import RepairHistory, repair_history
-from ..world_language.inscriptions import read_inscription
+from ..world_language.inscriptions import reading_for
 
 if TYPE_CHECKING:
     from ..language.state import LanguageEvolutionRecord
@@ -25,7 +25,7 @@ def inscription_lines(world: World, item: Artifact, subject: AssetRef) -> list[s
     actor = world.get_character_by_id(subject.reference_id)
     if actor is None or not actor.alive:
         return result
-    reading = read_inscription(world, item, actor.known_languages)
+    reading = reading_for(world, item, actor)
     if reading is None:
         result.append(tr("assets.inscription_uncertain"))
     elif reading.proficiency >= 75:

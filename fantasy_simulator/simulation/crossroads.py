@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from ..adventure.roadwork import available_repairs
 from ..assets.ledger import AssetLedger
 from ..assets.models import AssetRef
-from ..assets.roadwork import ROAD_SILVER
+from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..character import Character
 from ..i18n import tr
 from ..world import World
 from ..world_language.inscriptions import inscribe_new_caches
 from .engine import Simulator
-from .transport_plans import RepairForecast
+from .inscription_studies import StudyOption, _copy_on_arrival, study_options
+from .transport_plans import RepairForecast, cargo_destinations, cargo_options
 
 # The two couriers still own their cargo after dropping it off. Only Mira has silver.
 JOURNEYS = (
@@ -56,14 +56,17 @@ def new_crossroads() -> Simulator:
     for key, _, target in JOURNEYS:
         sim.start_cargo_transport(key, target, "monster_trophy", 1, source_kind="site")
 
-    sim.advance_days(16)
+    sim.advance_days(15)
     for key, _, target in JOURNEYS:
         actor = world.get_character_by_id(key)
-        if actor is None or actor.location_id != target:
+        if actor is None or world.character_presence_location_id(actor) != target:
             raise ValueError("Crossroads courier has not reached the archive")
         holder = AssetRef("character", key)
         world.assets.move_artifact(f"artifact:{target}:lore", holder, holder, operation_id=f"crossroads:letter:{key}",
                                    tick=sim.elapsed_days, reason="recovered")
+        _copy_on_arrival(sim, world.assets.artifacts[f"artifact:{target}:lore"])
+    sim.advance_days(1)
+    for _, _, target in JOURNEYS:
         for route in world.get_routes_for_site(target):
             world.apply_route_blocked_change(route.route_id, True, recording=sim._world_change_recording())
     sim.advance_days(14)
@@ -71,13 +74,28 @@ def new_crossroads() -> Simulator:
 
 
 def opening_repairs(sim: Simulator) -> list[RepairForecast]:
-    """Offer the two direct roads home. All other options remain in the normal freight menu."""
+    """Offer home roads and any other routes the couriers actually inspected."""
     world = sim.world
-    carrier = world.get_character_by_id("mira")
-    if carrier is None:
+    carrier = next((actor for actor, resource, source, quantity in cargo_options(world)
+                    if actor.char_id == "mira" and resource == "moon_silver"
+                    and source == "site" and quantity >= ROAD_SILVER), None)
+    if carrier is None or sim.adventure_steps_per_year <= 0:
         return []
+    _, eligible = cargo_destinations(world, carrier, "moon_silver", ROAD_SILVER)
+    plans = [order for _, home, target in JOURNEYS
+             for order in eligible if order.destination == home and order.other_end == target]
+    for note in world.get_events_by_kind("inscription_studied"):
+        if note.render_params.get("survey"):
+            order = RepairOrder.from_dict(note.render_params["survey"])
+            if order in eligible and order not in plans:
+                plans.append(order)
+    return [sim.preview_road_repair(carrier, order) for order in plans]
+
+
+def opening_surveys(sim: Simulator) -> list[StudyOption]:
+    choices = study_options(sim)
     return [
-        sim.preview_road_repair(carrier, order)
-        for _, home, target in JOURNEYS
-        for order in available_repairs(world, [home]) if order.other_end == target
+        option for reader, home, target in JOURNEYS for option in choices
+        if option.reader_id == reader and option.site_id == target
+        and option.survey is not None and option.survey.destination != home
     ]

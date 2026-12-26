@@ -1,0 +1,227 @@
+"""A fixed source, a day's work, two readings, and a word that outlives its teacher."""
+
+from copy import deepcopy
+from dataclasses import replace
+
+import pytest
+
+from fantasy_simulator.app import FantasyAppService
+from fantasy_simulator.assets.models import AssetRef
+from fantasy_simulator.character_model.death_resolution import mark_character_dead
+from fantasy_simulator.i18n import tr, use_locale
+from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
+from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.simulation.crossroads import new_crossroads, opening_repairs, opening_surveys
+from fantasy_simulator.simulation.inscription_studies import study_inscription, study_options
+from fantasy_simulator.ui.screen_crossroads import play_opening
+from fantasy_simulator.ui.screen_results import _update_dirty_state_for_action
+from fantasy_simulator.ui.screen_studies import show_studies
+from fantasy_simulator.world_history.retention import compact_world_history
+from fantasy_simulator.world_language.inscriptions import reading_for
+from fantasy_simulator.world_language.studies import saved_reading
+from tests.test_adventure_decisions import _ctx
+from tests.test_crossroads import silver
+
+
+@pytest.fixture(scope="module")
+def initial():
+    return new_crossroads().to_dict()
+
+
+@pytest.fixture
+def game(initial):
+    return Simulator.from_dict(deepcopy(initial))
+
+
+def notes(sim, reader="tess"):
+    return [n for n in sim.world.get_events_by_kind("inscription_studied") if n.primary_actor_id == reader]
+
+
+def test_opening_letters_are_copied_on_site_and_viewing_is_free(game):
+    before = deepcopy(game.to_dict())
+    assert len(notes(game)) == len(notes(game, "ivo")) == 1
+    assert notes(game)[0].absolute_day == 16
+    for locale in ("ja", "en"):
+        with use_locale(locale):
+            ctx = _ctx("99", "")
+            assert not _update_dirty_state_for_action("studies", game, ctx)
+            assert saved_reading(notes(game)[0]).partial_gloss(locale) in ctx.out.text
+            assert tr("study.cost") in ctx.out.text
+            assert tr("invalid_input") in ctx.out.text
+    assert game.to_dict() == before
+
+
+def test_inspection_requires_a_local_readable_source_and_a_new_closure(game):
+    world = game.world
+    first, second = opening_surveys(game)
+    assert [first.survey.route_id, second.survey.route_id] == ["route_001", "route_009"]
+    tess = world.get_character_by_id(first.reader_id)
+    tess.known_languages.clear()
+    assert first not in study_options(game)
+    tess.known_languages["sindral"] = 62
+    before = deepcopy(game.to_dict())
+    with pytest.raises(ValueError):
+        study_inscription(game, replace(first, survey=second.survey))
+    assert game.to_dict() == before
+    note = study_inscription(game, first)
+    assert game.elapsed_days == 31 and silver(game) == 3
+    assert note.cause_event_ids == [notes(game)[0].record_id, first.survey.closure_event_id]
+    assert not world.get_events_by_kind("route_reopened")
+    assert opening_surveys(game) == [second]
+    assert opening_repairs(game)[-1].order == first.survey
+    late, = opening_repairs(game)[-1].waiting
+    assert late.days_left == 15 and not late.in_time
+    world.apply_route_blocked_change(first.survey.route_id, False, recording=game._world_change_recording())
+    world.apply_route_blocked_change(first.survey.route_id, True, recording=game._world_change_recording())
+    assert len(opening_repairs(game)) == 2
+    assert opening_surveys(game)[0].survey.closure_event_id != first.survey.closure_event_id
+    before = deepcopy(game.to_dict())
+    with pytest.raises(ValueError):
+        study_inscription(game, first)
+    assert game.to_dict() == before
+    assert Simulator.from_dict(before).to_dict() == before
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_crossroads_survey_can_change_the_actual_road_taken(game, locale):
+    with use_locale(locale):
+        ctx = _ctx("5", "3")
+        play_opening(game, ctx)
+        work, = game.world.get_events_by_kind("adventure_road_repaired")
+        crossing, = game.world.get_events_by_kind("adventure_repaired_crossing")
+        assert game.elapsed_days == 30 + 1 + 46
+        assert silver(game) == 0
+        assert notes(game, "ivo")[-1].render_params["survey"] == work.render_params["repair"]
+        assert "Eastwatch Tower" in ctx.out.text and crossing.primary_actor_id == "ivo"
+        assert work.render_params["repair"]["route_id"] == "route_009"
+        assert not [c for c in game.world.language_evolution_history if c.kind == "borrowing"]
+        assert Simulator.from_dict(game.to_dict()).to_dict() == game.to_dict()
+
+
+def test_blank_after_survey_keeps_the_note_but_never_authorizes_work(game):
+    play_opening(game, _ctx("4", ""))
+    assert game.elapsed_days == 31 and silver(game) == 3
+    assert len(opening_repairs(game)) == 3
+    assert not game.world.get_events_by_kind("adventure_road_repaired")
+    assert len(notes(game)) == 2
+
+
+def test_time_stops_with_a_pending_choice(game):
+    old, _ = opening_surveys(game)
+    play_opening(game, _ctx("1", ""))
+    before = deepcopy(game.to_dict())
+    assert game.get_pending_adventure_choices()
+    assert not study_options(game)
+    with pytest.raises(ValueError):
+        study_inscription(game, old)
+    assert not show_studies(game, _ctx())
+    assert game.to_dict() == before
+
+
+def test_service_round_trip_does_not_leak_mutable_history_or_accept_forged_orders(game):
+    api = FantasyAppService(game)
+    command = {"command": "get_inscription_studies"}
+    before = deepcopy(game.to_dict())
+    result = api.handle_command(command).data
+    assert result["cost_days"] == 1
+    option = result["options"][0]
+    assert "original" not in result["notes"][0]
+    result["notes"][0]["words"].append("road")
+    with pytest.raises(ValueError):
+        api.handle_command({"command": "study_inscription", "option": dict(option, site_id="other")})
+    assert game.to_dict() == before
+    action = {"command": "study_inscription", "option": option}
+    response = api.handle_command(action).data
+    assert response["days_advanced"] == 1 and game.elapsed_days == 31
+    latest = api.handle_command(command).data["notes"][-1]
+    assert latest["record_id"] == response["record_id"]
+    latest["survey"].clear()
+    after = deepcopy(game.to_dict())
+    with pytest.raises(ValueError):
+        api.handle_command(action)
+    assert game.to_dict() == after
+
+
+def _lesson(game, relation):
+    play_opening(game, _ctx("1", "4"))
+    teacher, pupil = (game.world.get_character_by_id(key) for key in ("tess", "mira"))
+    pupil.known_languages.clear()
+    pupil.location_id = teacher.location_id
+    assert not [o for o in study_options(game) if o.pupil_id]
+    if relation == "child":
+        pupil.add_relation_tag("tess", "parent")
+        teacher.add_relation_tag("mira", "child")
+    else:
+        teacher.add_relation_tag("mira", "mentor")
+        pupil.add_relation_tag("tess", "disciple")
+    lesson, = [o for o in study_options(game) if o.taught_root == "road"]
+    return teacher, pupil, lesson
+
+
+@pytest.mark.parametrize("relation", ["child", "disciple"])
+def test_a_lesson_preserves_one_word_after_death_and_transfer(game, relation, tmp_path):
+    teacher, pupil, lesson = _lesson(game, relation)
+    pupil.location_id = "loc_ashenvale"
+    with pytest.raises(ValueError):
+        study_inscription(game, lesson)
+    pupil.location_id = teacher.location_id
+    note = study_inscription(game, lesson)
+    assert note.secondary_actor_ids == [pupil.char_id]
+    assert saved_reading(notes(game)[0]).words == {"old"}
+    assert saved_reading(note).words == {"old", "road"}
+    assert not any(o.taught_root == "road" for o in study_options(game))
+    assert not pupil.known_languages
+    mark_character_dead(teacher, game.world)
+    recipient = AssetRef("character", pupil.char_id)
+    game.world.assets.move_artifact(lesson.artifact_id, recipient, recipient,
+                                    operation_id="inherit:copy", tick=game.elapsed_days, reason="transferred")
+    game.world.year += 30
+    compact_world_history(game.world, max_event_records=1, recent_years=0, max_completed_adventures=0,
+                          completed_adventure_recent_years=0)
+    path = str(tmp_path / "legacy.json")
+    assert save_simulation(game, path)
+    restored = load_simulation(path, restore_locale=False)
+    assert restored.to_dict() == game.to_dict()
+    assert not restored.world.get_character_by_id(teacher.char_id).alive
+    item = restored.world.assets.artifacts[lesson.artifact_id]
+    new_reader = restored.world.get_character_by_id(pupil.char_id)
+    reading = reading_for(restored.world, item, new_reader)
+    assert reading.words == {"road"} and reading.text == saved_reading(notes(restored)[0]).text
+    another = restored.world.assets.artifacts[notes(restored, "ivo")[0].render_params["artifact_id"]]
+    assert not reading_for(restored.world, another, new_reader).words
+    choice, = [o for o in study_options(restored) if o.reader_id == pupil.char_id]
+    new_note = study_inscription(restored, choice)
+    assert note.record_id in new_note.cause_event_ids and new_note.year == note.year + 30
+    assert saved_reading(new_note).words == {"road"}
+    for locale in ("ja", "en"):
+        with use_locale(locale):
+            ctx = _ctx("")
+            assert not show_studies(restored, ctx)
+            assert teacher.name in ctx.out.text and pupil.name in ctx.out.text
+            assert reading.partial_gloss(locale) in ctx.out.text
+
+
+def test_later_interpretation_is_separate_from_the_original_and_not_duplicated(game):
+    original = saved_reading(notes(game)[0])
+    play_opening(game, _ctx("1", "4"))
+    assert _update_dirty_state_for_action("studies", game, _ctx("1"))
+    assert game.elapsed_days == 77
+    early, late = notes(game)
+    assert original == saved_reading(early)
+    assert saved_reading(late).words == original.words | {"road"}
+    assert saved_reading(late).text == original.text
+    assert not [o for o in study_options(game) if o.reader_id == "tess"]
+    assert early.record_id in late.cause_event_ids
+
+
+@pytest.mark.parametrize("field,value", [
+    ("words", ["invented"]), ("words", [["old"]]), ("custody_operation", "crossroads:letter:ivo"),
+    ("proficiency", True), ("proficiency", 100), ("taught_root", "old"), ("artifact_id", "missing"),
+    ("survey", {}), ("original", {"surface": "forged"}),
+])
+def test_stored_interpretation_requires_its_original_custody_and_words(initial, field, value):
+    data = deepcopy(initial)
+    note = next(n for n in data["world"]["event_records"] if n["kind"] == "inscription_studied")
+    note["render_params"][field] = value
+    with pytest.raises(ValueError):
+        Simulator.from_dict(data)
