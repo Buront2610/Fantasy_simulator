@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..adventure import AdventureRun
 from ..assets.ledger import AssetLedger
 from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
@@ -11,6 +12,7 @@ from ..world import World
 from ..world_language.inscriptions import inscribe_new_caches
 from ..simulation.engine import Simulator
 from .inscription_studies import StudyOption, _copy_on_arrival, study_options
+from .relief import rescue_calls, start_rescue
 from .transport_plans import RepairForecast, cargo_destinations, cargo_options
 
 # The two couriers still own their cargo after dropping it off. Only Mira has silver.
@@ -19,6 +21,8 @@ JOURNEYS = (
     ("ivo", "loc_ironvein_mine", "loc_stormwatch_keep"),
 )
 DEPOT = "loc_ashenvale"
+OPENING_DAYS = 46
+LEGACY_YEARS = 65
 
 
 def _courier(world: World, key: str, home: str, skill: str, language: str) -> None:
@@ -94,6 +98,36 @@ def opening_repairs(sim: Simulator) -> list[RepairForecast]:
             if order in eligible and order not in plans:
                 plans.append(order)
     return [sim.preview_road_repair(carrier, order) for order in plans]
+
+
+def send_mira(sim: Simulator, order: RepairOrder) -> AdventureRun:
+    return sim.start_cargo_transport(
+        "mira", order.destination, "moon_silver", ROAD_SILVER, source_kind="site", repair=order,
+    )
+
+
+def crossroads_legacy() -> Simulator:
+    """Replay the Tess road, delegate the crossing and ask Tess to rescue Ivo.
+
+    The family, loss and archive visit must arise from the simulation. If the
+    opening changes, hand back the playable world where that plan stopped.
+    """
+    sim = new_crossroads()
+    home = next(site for key, site, _ in JOURNEYS if key == "tess")
+    order = next((plan.order for plan in opening_repairs(sim) if plan.order.destination == home), None)
+    if order is None:
+        return sim
+    run = send_mira(sim, order)
+    days = sim.advance_until_decision(OPENING_DAYS)
+    if not sim.resolve_adventure_choice(run.adventure_id):
+        return sim
+    sim.advance_days(OPENING_DAYS - days)
+    rescue = next((p for call in rescue_calls(sim) if call.target_id == "ivo"
+                   for p in call.plans if p.leader_id == "tess"), None)
+    if rescue is not None:
+        start_rescue(sim, rescue)
+        sim.advance_years(LEGACY_YEARS)
+    return sim
 
 
 def opening_surveys(sim: Simulator) -> list[StudyOption]:

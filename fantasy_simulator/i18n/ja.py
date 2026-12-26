@@ -132,6 +132,16 @@ TEXT_JA: Dict[str, str] = {
     "study.prompt": "何をする？　番号で選択、空欄で戻る > ",
     "crossroads.inspect": "{name}が銘文を手掛かりに{site}でもう一つの道を探す。1日かかる。",
     "crossroads.title": "月銀三つ、帰り道は二つ",
+    "crossroads.legacy.help": "テスの道を選び、救助を依頼してから{years}年後に始める",
+    "crossroads.legacy.wait": "ミラをテスの道へ。あの日からの{years}年を進めています……",
+    "crossroads.legacy.title": "{year}年　残された写し",
+    "crossroads.legacy.entry": "{year}年　{news}",
+    "crossroads.legacy.copy": (
+        "{year}年に{writer}が残した写しが、今も{site}にある。"
+        "子の{student}は、そこに落とした原物も探せる。写しだけを読んで帰ることもできる。"
+    ),
+    "crossroads.legacy.next": "「{study}」で旅を選び、「{watch}」でその後を追えます。",
+    "crossroads.legacy.other": "今、この家族が取りに行ける原物はありません。ここから自由に続けられます。",
     "crossroads.lang": "表示言語を選ぶ",
     "crossroads.tess": "テス",
     "crossroads.ivo": "イヴォ",

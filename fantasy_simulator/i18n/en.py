@@ -136,6 +136,16 @@ TEXT_EN: Dict[str, str] = {
     "study.prompt": "Pick an action, or leave blank to return > ",
     "crossroads.inspect": "{name} follows the inscription to look for another road at {site}. Takes one day.",
     "crossroads.title": "Three pieces of moon silver, two roads home",
+    "crossroads.legacy.help": "Take Tess’s road and begin {years} years after sending help.",
+    "crossroads.legacy.wait": "Mira sets out on Tess’s road. Simulating the next {years} years…",
+    "crossroads.legacy.title": "{year}  The copy left behind",
+    "crossroads.legacy.entry": "{year}  {news}",
+    "crossroads.legacy.copy": (
+        "The copy {writer} made in {year} is still at {site}. "
+        "Their child, {student}, can look for the lost original there or just read the copy."
+    ),
+    "crossroads.legacy.next": "Choose a trip in “{study}”, then follow it in “{watch}”.",
+    "crossroads.legacy.other": "The family has no original to retrieve today. Continue from here.",
     "crossroads.lang": "Choose display language",
     "crossroads.tess": "Tess",
     "crossroads.ivo": "Ivo",

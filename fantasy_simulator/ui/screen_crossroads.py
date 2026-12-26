@@ -8,7 +8,11 @@ from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER
 from ..i18n import set_locale, tr
 from .screen_simulation import Simulator
-from ..app.crossroads import JOURNEYS, new_crossroads, opening_repairs, opening_surveys
+from ..app.archive_visits import archive_visits
+from ..app.crossroads import (
+    JOURNEYS, LEGACY_YEARS, OPENING_DAYS,
+    crossroads_legacy, new_crossroads, opening_repairs, opening_surveys, send_mira,
+)
 from ..app.inscription_studies import study_inscription
 from ..app.transport_plans import RepairForecast
 from ..world_event.rendering import render_event_record
@@ -120,11 +124,39 @@ def play_opening(sim: Simulator, ctx: UIContext) -> None:
     shipment = None
     if index < len(plans):
         order = plans[index].order
-        run = sim.start_cargo_transport("mira", order.destination, "moon_silver", ROAD_SILVER,
-                                        source_kind="site", repair=order)
-        shipment = run.adventure_id
-    _follow_days(sim, ctx, 46)
+        shipment = send_mira(sim, order).adventure_id
+    _follow_days(sim, ctx, OPENING_DAYS)
     _news(sim, ctx, start, first_event, shipment)
+
+
+def _show_legacy(sim: Simulator, ctx: UIContext) -> None:
+    """Introduce the surviving copy using this world's events and custody records."""
+    world, out = sim.world, ctx.out
+    out.print_heading(tr("crossroads.legacy.title", year=world.year))
+    visit = next((v for v in archive_visits(sim) if v.recovery_operation), None)
+    if visit is None:
+        out.print_dim(tr("crossroads.legacy.other"))
+        return
+    note = world.get_event_by_id(visit.note_id)
+    student = world.get_character_by_id(visit.student_id)
+    if not note or not student:
+        raise ValueError("Missing family archive participants")
+    writer = note.primary_actor_id
+    seen = set()
+    for event in world.event_records:
+        key = (event.kind, event.primary_actor_id)
+        if key in seen:
+            continue
+        if (key == ("adventure_road_repaired", "mira")
+                or key == ("adventure_rescued", "tess") and writer in event.secondary_actor_ids
+                or key == ("adventure_rescued", writer) and "mira" in event.secondary_actor_ids
+                or key == ("marriage", writer) or key == ("birth", student.char_id)
+                or key in (("death", writer), ("adventure_death", writer))):
+            seen.add(key)
+            out.print_line(tr("crossroads.legacy.entry", year=event.year, news=render_event_record(event, world=world)))
+    out.print_line(tr("crossroads.legacy.copy", writer=note.render_params["reader"], year=note.year,
+                      student=student.name, site=world.location_name(visit.destination)))
+    out.print_dim(tr("crossroads.legacy.next", study=tr("study.menu"), watch=tr("watch.menu")))
 
 
 def start_crossroads(argv: list[str], ctx: UIContext) -> Simulator:
@@ -134,7 +166,12 @@ def start_crossroads(argv: list[str], ctx: UIContext) -> Simulator:
     set_locale(locale.lang)
     parser = argparse.ArgumentParser(description=tr("crossroads.title"), allow_abbrev=False)
     parser.add_argument("--lang", choices=("ja", "en"), default="ja", help=tr("crossroads.lang"))
-    parser.parse_args(argv)
+    parser.add_argument("--legacy", action="store_true", help=tr("crossroads.legacy.help", years=LEGACY_YEARS))
+    if parser.parse_args(argv).legacy:
+        ctx.out.print_line(tr("crossroads.legacy.wait", years=LEGACY_YEARS))
+        sim = crossroads_legacy()
+        _show_legacy(sim, ctx)
+        return sim
     sim = new_crossroads()
     play_opening(sim, ctx)
     return sim
