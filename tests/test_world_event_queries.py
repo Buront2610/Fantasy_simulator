@@ -128,3 +128,39 @@ def test_causal_query_helpers_return_direct_causes_and_effects() -> None:
     assert event_causes(event_index, records, "missing") == []
     assert events_caused_by(records, "cause") == [effect]
     assert events_caused_by(records, "missing") == []
+
+
+def test_clearing_history_after_an_append_cannot_revive_a_previous_index() -> None:
+    from fantasy_simulator.world import World
+
+    world = World()
+    world.record_event(WorldEventRecord(record_id="old", kind="meeting"))
+    assert world.get_events_by_kind("meeting") == world.event_records
+    world._event_index.ensure_current(world.event_records)
+    world.record_event(WorldEventRecord(record_id="new", kind="journey"))
+    world.event_records.clear()
+
+    assert world.get_event_by_id("old") is None
+    assert world.get_events_by_kind("meeting") == []
+    world._event_index.ensure_current(world.event_records)
+    assert world._event_index.by_id == {}
+    assert world._event_index.record_ids == set()
+    world.record_event(WorldEventRecord(record_id="old", kind="journey"))
+    assert world.get_event_by_id("old") is world.event_records[0]
+
+
+def test_multiple_causes_follow_reference_order_and_live_object_identity() -> None:
+    index = EventHistoryIndex()
+    first = WorldEventRecord(record_id="a", kind="meeting")
+    second = WorldEventRecord(record_id="b", kind="journey")
+    effect = WorldEventRecord(record_id="end", kind="battle", cause_event_ids=["b", "missing", "a"])
+    records = [first, second, effect]
+    assert event_causes(index, records, "end") == [second, first]
+
+    replacement = WorldEventRecord(record_id="b", kind="journey")
+    records[1] = replacement
+    assert event_causes(index, records, "end")[0] is replacement
+    first.record_id = "new"
+    assert event_causes(index, records, "end") == [replacement]
+    effect.cause_event_ids[:] = ["new", "b"]
+    assert event_causes(index, records, "end") == [first, replacement]

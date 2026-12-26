@@ -90,14 +90,13 @@ def event_causes(
 ) -> List[WorldEventRecord]:
     """Return direct cause records for one event, preserving stored cause order."""
     record = event_by_id(event_index, event_records, record_id)
-    if record is None:
+    if record is None or not record.cause_event_ids:
         return []
-    causes: List[WorldEventRecord] = []
-    for cause_event_id in record.cause_event_ids:
-        cause = event_by_id(event_index, event_records, cause_event_id)
-        if cause is not None:
-            causes.append(cause)
-    return causes
+    if len(record.cause_event_ids) == 1:
+        cause = event_by_id(event_index, event_records, record.cause_event_ids[0])
+        return [cause] if cause is not None else []
+    event_index.ensure_current(event_records)
+    return [event_index.by_id[key] for key in record.cause_event_ids if key in event_index.by_id]
 
 
 def events_caused_by(

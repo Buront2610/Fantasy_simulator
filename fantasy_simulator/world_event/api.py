@@ -65,8 +65,8 @@ class WorldEventRecorderPort:
     def snapshot(self, *, include_index: bool = True) -> WorldEventRecorderSnapshot:
         """Save authoritative history only. The old include_index flag is accepted for callers.
 
-        Query tables derive from these same records. Rebuilding them on a failed write also
-        works if a compatibility edit had invalidated them before the transaction began.
+        The ID lookup derives from these same records. Discard it on failure, even if a
+        compatibility edit had invalidated it before the transaction began.
         """
         locations = chain(self._owner._location_id_index.values(), self._owner.grid.values())
         locations_by_identity = {id(location): location for location in locations}
