@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, List
 from math import ceil
 
 from ..character_model.life_stages import can_depart, require_departure
-from ..adventure.schedule import AdventureSchedule
+from ..adventure.schedule import AdventureSchedule, mission_intervals
 from ..adventure.cargo import load_cargo
 from ..adventure.roles import choose_companions
 
@@ -25,7 +25,12 @@ from .calendar import annual_probability_to_fraction
 from .population import population_pressure_factor
 
 if TYPE_CHECKING:
+    from random import Random
+    from typing import Any
+
     from ..character import Character
+    from ..world import World
+    from ..world_event.models import WorldEventRecord
 
 
 # Maximum party size for auto-formed parties
@@ -36,6 +41,15 @@ _PARTY_FORMATION_CHANCE = 0.30
 
 class AdventureStartMixin:
     """Mixin for creating solo and party adventures."""
+
+    if TYPE_CHECKING:
+        world: World
+        adventure_steps_per_year: int
+        elapsed_days: int
+        rng: Random
+        id_rng: Random
+
+        def _record_world_event(self, description: str, *, kind: str, **kwargs: Any) -> WorldEventRecord: ...
 
     def _adventure_interval(self) -> int:
         return max(1, ceil(self.world.days_per_year / max(1, self.adventure_steps_per_year)))
@@ -139,12 +153,14 @@ class AdventureStartMixin:
         for member in members:
             require_departure(member, self.world, leader=member.char_id == run.character_id, purpose=purpose)
         with AdventureTransaction(self, run):
-            interval = self._adventure_interval()
-            prepare_objective(self.world, run, members)
-            if run.objective.purpose == "rescue":
-                interval = min(interval, 7)
-            run.schedule = AdventureSchedule.begin(self.elapsed_days + 1, interval, len(members))
-            run.schedule.segment_mode = run.objective.pace
+            objective = prepare_objective(self.world, run)
+            route_days, work_days = mission_intervals(
+                objective.purpose, self._adventure_interval(),
+                self.world._setting_bundle.world_definition.route_days_per_cost,
+            )
+            run.schedule = AdventureSchedule.begin(self.elapsed_days + 1, work_days, len(members),
+                                                   route_days=route_days)
+            run.schedule.segment_mode = objective.pace
             initialize_itinerary(self.world, run, self.elapsed_days + 1)
             asset_operations = load_cargo(self.world, run, self.elapsed_days + 1)
             for member in members:

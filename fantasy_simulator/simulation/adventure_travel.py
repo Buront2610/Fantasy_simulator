@@ -7,7 +7,7 @@ from ..adventure.itinerary import AdventureItinerary, TravelLeg
 from ..adventure.rewards import drop_casualty_assets
 from ..world_topology.connectivity import has_path, open_links
 from .adventure_schedule import prepare_scheduled_step
-from ..adventure.schedule import PACE_DURATION
+from ..adventure.schedule import PACE_DURATION, mission_intervals
 from ..adventure.roles import capability
 from ..adventure.results import AdventureFactKind, AdventureStepResult, step_fact_result
 from ..adventure.routing import capture_travel_network, leg_is_passable, shortest_itinerary
@@ -74,8 +74,8 @@ def _leg_days(leg: TravelLeg, interval: int, pace: float, scout: float) -> int:
     return max(1, ceil(leg.cost * interval * pace * navigation))
 
 
-def _mission_budget(path: list[TravelLeg], interval: int) -> int:
-    return 2 * sum(ceil(leg.cost * interval) for leg in path) + 4 * interval
+def _mission_budget(outward: list[TravelLeg], homeward: list[TravelLeg], travel: int, work: int) -> int:
+    return sum(ceil(leg.cost * travel) for leg in (*outward, *homeward)) + 4 * work
 
 
 class TransportEstimate(NamedTuple):
@@ -94,13 +94,14 @@ def estimate_transport(world: Any, carrier: Any, destination: str, interval: int
     if not outward or not homeward:
         raise ValueError("No round trip is available")
     scout = capability([carrier], "scout").score
+    travel, work = mission_intervals("transport", interval, world._setting_bundle.world_definition.route_days_per_cost)
 
     def days(legs: list[TravelLeg]) -> int:
-        return sum(_leg_days(leg, interval, PACE_DURATION["standard"], scout) for leg in legs)
+        return sum(_leg_days(leg, travel, PACE_DURATION["standard"], scout) for leg in legs)
 
     return TransportEstimate(
         (carrier.location_id, *(leg.destination for leg in outward)),
-        days(outward), interval, days(homeward), _mission_budget(outward, interval),
+        days(outward), work, days(homeward), _mission_budget(outward, homeward, travel, work),
     )
 
 
@@ -110,8 +111,10 @@ def initialize_itinerary(world: Any, run: Any, tick: int) -> None:
     if path is None:
         raise ValueError("Adventure destination is no longer reachable")
     run.itinerary = AdventureItinerary(run.origin, visited_destination=run.origin == run.destination)
-    interval = run.schedule.interval_days
-    duration = _mission_budget(path, interval)
+    homeward = shortest_itinerary(network, run.destination, run.origin)
+    if homeward is None:
+        raise ValueError("No return itinerary is available")
+    duration = _mission_budget(path, homeward, run.schedule.route_days, run.schedule.interval_days)
     run.schedule.deadline_tick = tick + duration
     run.schedule.initial_provisions = run.schedule.provisions = duration * len(run.member_ids)
     plan_departure(network, run, tick, members=[world.get_character_by_id(mid) for mid in run.member_ids])
@@ -188,5 +191,5 @@ def plan_departure(network: Any, run: Any, tick: int, *, members: list[Any] | No
     itinerary.departure_tick = tick
     pace = PACE_DURATION[run.objective.pace] if run.objective is not None else 1.0
     scout = capability(members or [], "scout").score if run.objective is not None else 0.0
-    itinerary.arrival_tick = tick + _leg_days(path[0], run.schedule.interval_days, pace, scout)
+    itinerary.arrival_tick = tick + _leg_days(path[0], run.schedule.route_days, pace, scout)
     run.schedule.next_step_tick = itinerary.arrival_tick

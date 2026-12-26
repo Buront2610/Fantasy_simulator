@@ -8,6 +8,18 @@ PACE_DURATION = {"standard": 1.0, "cautious": 1.5, "swift": 0.75}
 PACE_RISK = {"standard": 1.0, "cautious": 0.70, "swift": 1.20}
 PACE_DISCOVERY = {"standard": 1.0, "cautious": 1.10, "swift": 0.90}
 
+DEFAULT_ROUTE_DAYS = 7
+MAX_SURVEY_DAYS = 30
+MAX_RESCUE_DAYS = 7
+
+
+def mission_intervals(purpose: str, step_days: int, route_days: int | None) -> tuple[int, int]:
+    """Days per route cost unit and per task. Preserve accelerated simulation settings."""
+    travel = min(step_days, DEFAULT_ROUTE_DAYS) if route_days is None else route_days
+    if purpose == "transport":
+        return travel, 1
+    return travel, min(step_days, MAX_RESCUE_DAYS if purpose == "rescue" else MAX_SURVEY_DAYS)
+
 
 @dataclass
 class AdventureSchedule:
@@ -18,6 +30,7 @@ class AdventureSchedule:
     provisions: int
     initial_provisions: int
     segment_mode: str = "standard"
+    travel_days_per_cost: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("next_step_tick", "last_tick", "interval_days", "deadline_tick",
@@ -31,11 +44,22 @@ class AdventureSchedule:
             raise ValueError("Inconsistent adventure schedule")
         if self.segment_mode not in PACE_DURATION:
             raise ValueError("Unknown adventure segment mode")
+        travel = self.travel_days_per_cost
+        if travel is not None and (type(travel) is not int or travel < 1):
+            raise ValueError("travel_days_per_cost must be a positive integer")
+
+    @property
+    def route_days(self) -> int:
+        # Earlier schedules used the task interval on every leg, including the return.
+        return self.interval_days if self.travel_days_per_cost is None else self.travel_days_per_cost
 
     @classmethod
-    def begin(cls, tick: int, interval: int, members: int) -> "AdventureSchedule":
+    def begin(cls, tick: int, interval: int, members: int, *, route_days: int | None = None) -> "AdventureSchedule":
         provisions = interval * 6 * members
-        return cls(tick + interval, tick, interval, tick + interval * 6, provisions, provisions)
+        if type(route_days) is int and route_days == interval:
+            route_days = None
+        return cls(tick + interval, tick, interval, tick + interval * 6, provisions, provisions,
+                   travel_days_per_cost=route_days)
 
     def remaining_provisions(self, tick: int, members: int) -> int:
         return max(0, self.provisions - max(0, tick - self.last_tick) * members)
@@ -55,7 +79,10 @@ class AdventureSchedule:
             self.next_step_tick = min(self.next_step_tick, max(tick + 1, self.deadline_tick))
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        result = asdict(self)
+        if self.travel_days_per_cost is None:
+            result.pop("travel_days_per_cost")
+        return result
 
     @classmethod
     def from_dict(cls, data: dict) -> "AdventureSchedule":

@@ -6,7 +6,7 @@ from random import Random
 import pytest
 
 from fantasy_simulator.adventure import AdventureChoice, AdventureRun
-from fantasy_simulator.adventure.schedule import AdventureSchedule
+from fantasy_simulator.adventure.schedule import AdventureSchedule, mission_intervals
 from fantasy_simulator.character import Character
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.world import World
@@ -174,6 +174,25 @@ def test_invalid_schedule_rejected(field, value):
     data[field] = value
     with pytest.raises(ValueError):
         AdventureSchedule.from_dict(data)
+
+
+@pytest.mark.parametrize("bad", [0, -7, True, 3.5, "3"])
+def test_invalid_route_speed_is_rejected(bad):
+    payload = AdventureSchedule.begin(4, 120, 1).to_dict()
+    with pytest.raises(ValueError, match="travel_days_per_cost"):
+        AdventureSchedule.from_dict(dict(payload, travel_days_per_cost=bad))
+
+
+def test_old_schedule_preserves_unified_pace_and_new_missions_share_roads():
+    legacy = dict(next_step_tick=121, last_tick=1, interval_days=120, deadline_tick=721,
+                  provisions=720, initial_provisions=720, segment_mode="standard")
+    old = AdventureSchedule.from_dict(legacy)
+    assert old.route_days == old.interval_days == 120
+    assert old.to_dict() == legacy
+    assert mission_intervals("explore", 120, None) == (7, 30)
+    assert mission_intervals("transport", 120, None) == (7, 1)
+    assert mission_intervals("rescue", 120, None) == (7, 7)
+    assert mission_intervals("explore", 1, None) == (1, 1)
 
 
 def test_cumulative_hazard_tradeoff_is_not_extra_rolls_for_waiting(simulation):

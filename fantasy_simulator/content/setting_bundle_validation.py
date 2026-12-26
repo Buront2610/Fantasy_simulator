@@ -26,6 +26,9 @@ def validate_setting_bundle(bundle: SettingBundle, *, source: str) -> None:
     validate_bundle_identity(bundle, world, source=source)
     validate_bundle_unique_names(world, source=source)
     validate_life_stages(world, source=source)
+    days = world.route_days_per_cost
+    if days is not None and (type(days) is not int or days < 1):
+        raise ValueError(f"{source}: route_days_per_cost must be a positive integer")
     site_ids, canonical_ids = validate_site_seeds(world, source=source)
     validate_route_seeds(world, canonical_ids, source=source)
     validate_faction_relationships(world, canonical_ids, source=source)

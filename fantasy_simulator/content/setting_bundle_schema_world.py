@@ -40,17 +40,19 @@ DEFAULT_CIVILIZATION_PHASES = ["stable", "crisis", "transition", "new_era", "aft
 DEFAULT_WORLD_SCORE_KEYS = ["prosperity", "safety", "traffic", "mood"]
 
 
-def _encode_lifecycle(definition: WorldDefinition) -> Dict[str, Any]:
+def _encode_simulation_rules(definition: WorldDefinition) -> Dict[str, Any]:
     """Omit new keys entirely for old settings, including their embedded save copies."""
     payload: Dict[str, Any] = {}
     if definition.lifecycle_reference_lifespan_years is not None:
         payload["lifecycle_reference_lifespan_years"] = definition.lifecycle_reference_lifespan_years
     if definition.lifecycle_minimum_stages:
         payload["lifecycle_minimum_stages"] = dict(definition.lifecycle_minimum_stages)
+    if definition.route_days_per_cost is not None:
+        payload["route_days_per_cost"] = definition.route_days_per_cost
     return payload
 
 
-def _decode_lifecycle(data: Dict[str, Any]) -> Dict[str, Any]:
+def _decode_simulation_rules(data: Dict[str, Any]) -> Dict[str, Any]:
     """Copy authored rules without normalizing invalid scalar types before validation."""
     rules = data.get("lifecycle_minimum_stages", {})
     if not isinstance(rules, dict):
@@ -58,6 +60,7 @@ def _decode_lifecycle(data: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "lifecycle_reference_lifespan_years": data.get("lifecycle_reference_lifespan_years"),
         "lifecycle_minimum_stages": dict(rules),
+        "route_days_per_cost": data.get("route_days_per_cost"),
     }
 
 
@@ -123,6 +126,7 @@ class WorldDefinition:
     propagation_rules: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     lifecycle_reference_lifespan_years: int | None = None
     lifecycle_minimum_stages: Dict[str, str] = field(default_factory=dict)
+    route_days_per_cost: int | None = None
 
     def site_seed_index(self) -> Dict[str, SiteSeedDefinition]:
         """Return location_id -> site seed lookup for authoring helpers."""
@@ -194,7 +198,7 @@ class WorldDefinition:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "world_key": self.world_key,
-            **_encode_lifecycle(self),
+            **_encode_simulation_rules(self),
             "display_name": self.display_name,
             "lore_text": self.lore_text,
             "era": self.era,
@@ -240,7 +244,7 @@ class WorldDefinition:
         )
         return cls(
             world_key=data["world_key"],
-            **_decode_lifecycle(data),
+            **_decode_simulation_rules(data),
             display_name=data["display_name"],
             lore_text=data["lore_text"],
             era=data.get("era", ""),
@@ -263,22 +267,10 @@ class WorldDefinition:
                 for item in data.get("glossary", [])
             ],
             calendar=calendar,
-            races=[
-                RaceDefinition.from_dict(item)
-                for item in data.get("races", [])
-            ],
-            jobs=[
-                JobDefinition.from_dict(item)
-                for item in data.get("jobs", [])
-            ],
-            site_seeds=[
-                SiteSeedDefinition.from_dict(item)
-                for item in data.get("site_seeds", [])
-            ],
-            route_seeds=[
-                RouteSeedDefinition.from_dict(item)
-                for item in data.get("route_seeds", [])
-            ],
+            races=[RaceDefinition.from_dict(item) for item in data.get("races", [])],
+            jobs=[JobDefinition.from_dict(item) for item in data.get("jobs", [])],
+            site_seeds=[SiteSeedDefinition.from_dict(item) for item in data.get("site_seeds", [])],
+            route_seeds=[RouteSeedDefinition.from_dict(item) for item in data.get("route_seeds", [])],
             naming_rules=NamingRulesDefinition.from_dict(data.get("naming_rules", {})),
             languages=[
                 LanguageDefinition.from_dict(item)

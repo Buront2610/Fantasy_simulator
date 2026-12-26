@@ -97,11 +97,11 @@ def known_rescue_targets(world: Any, leader: Any) -> list[tuple[Any, str | None]
     return _targets(world, leader, casualties, _current_reports(world, casualties))
 
 
-def prepare_objective(world: Any, run: Any, members: list[Any]) -> None:
+def prepare_objective(world: Any, run: Any) -> AdventureObjective:
     if run.objective is None:
         run.objective = default_objective(run.policy)
     if run.objective.purpose != "rescue":
-        return
+        return run.objective
     target = world.get_character_by_id(run.objective.target_id)
     if target is None or not target.alive or target.char_id in run.member_ids:
         raise ValueError("Rescue requires a live target outside the rescuing party")
@@ -115,6 +115,7 @@ def prepare_objective(world: Any, run: Any, members: list[Any]) -> None:
               location=world.location_name(location_id))
     run.summary_log[:] = [text]
     run.detail_log.append(text)
+    return run.objective
 
 
 def rescue_source_run(world: Any, run: Any) -> Any:

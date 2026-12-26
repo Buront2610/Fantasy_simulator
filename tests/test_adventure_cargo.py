@@ -11,6 +11,7 @@ from fantasy_simulator.adventure.policy import AdventurePolicyEngine
 from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.character import Character
 from fantasy_simulator.character_model.death_resolution import mark_character_dead
+from fantasy_simulator.content.setting_bundle import validate_setting_bundle
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.cargo_dispatch import start_transport
 from fantasy_simulator.terrain import RouteEdge
@@ -312,6 +313,7 @@ def test_cargo_estimate_matches_uninterrupted_travel_and_is_read_only(cargo_worl
     before = sim.to_dict()
     estimate = sim.estimate_cargo_transport(hero.char_id, "destination")
     assert estimate.route == ("home", "waypoint", "destination")
+    assert estimate.handling == 1
     assert sim.to_dict() == before
     run = depart(sim, hero)
     start = run.schedule.last_tick
@@ -325,6 +327,37 @@ def test_cargo_estimate_matches_uninterrupted_travel_and_is_read_only(cargo_worl
     finish(sim, run)
     assert run.outcome == "safe_return"
     assert run.schedule.last_tick - start == estimate.outbound + estimate.handling + estimate.returning
+
+
+@pytest.mark.parametrize("authored,days", [(None, 7), (5, 5), (14, 14)])
+def test_road_distance_and_unloading_have_independent_clocks_after_reload(cargo_world, authored, days):
+    sim, hero = cargo_world
+    sim.adventure_steps_per_year = 3
+    sim.world._setting_bundle.world_definition.route_days_per_cost = authored
+    estimate = sim.estimate_cargo_transport(hero.char_id, "destination")
+    assert (estimate.outbound, estimate.handling, estimate.returning) == (3 * days, 1, 3 * days)
+    run = depart(sim, hero)
+    start = run.schedule.last_tick
+    assert run.itinerary.arrival_tick == start + days
+    advance_due(sim, run)
+    loaded = Simulator.from_dict(sim.to_dict())
+    assert loaded.world._setting_bundle.world_definition.route_days_per_cost == authored
+    saved = loaded.world.get_adventure_by_id(run.adventure_id)
+    assert saved.schedule.route_days == days and saved.schedule.interval_days == 1
+    loaded.world._setting_bundle.world_definition.route_days_per_cost = 20
+    loaded.adventure_steps_per_year = 1
+    finish(loaded, saved)
+    assert saved.objective.cargo.state == "delivered"
+    assert saved.schedule.last_tick - start == 6 * days + 1
+    assert saved.schedule.initial_provisions == estimate.budget == 6 * days + 4
+
+
+@pytest.mark.parametrize("bad", [0, -1, 1.2, True, "2"])
+def test_invalid_authored_route_scale_is_rejected(cargo_world, bad):
+    sim, _ = cargo_world
+    sim.world._setting_bundle.world_definition.route_days_per_cost = bad
+    with pytest.raises(ValueError, match="route_days_per_cost"):
+        validate_setting_bundle(sim.world._setting_bundle, source="test")
 
 
 def test_cargo_estimate_precedes_quantity_and_blank_preserves_stock(cargo_world):
