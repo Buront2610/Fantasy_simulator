@@ -11,6 +11,7 @@ from fantasy_simulator.persistence.save_load import load_simulation, save_simula
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.app.archive_visits import archive_visits, consult_copy
 from fantasy_simulator.app.crossroads import new_crossroads
+from fantasy_simulator.app.relief import rescue_calls, start_rescue
 from fantasy_simulator.world_event.watch import WatchTarget
 from fantasy_simulator.app.watch import advance_until_watch, tracked_journeys, watch_summary
 from fantasy_simulator.ui.screen_crossroads import play_opening
@@ -209,3 +210,33 @@ def test_last_repair_points_to_its_first_independent_crossing(repaired):
         lines = watch_lines(game)
     assert any(game.world.get_character_by_id("tess").name in line for line in lines)
     assert any(game.world.get_character_by_id("mira").name in line for line in lines)
+
+
+@pytest.mark.parametrize("mission", ["rescue", "study"])
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_watch_keeps_the_destination_named_on_departure_after_rename_and_reload(repaired, mission, locale):
+    with use_locale(locale):
+        if mission == "rescue":
+            game = Simulator.from_dict(deepcopy(repaired))
+            run = start_rescue(game, rescue_calls(game)[0].plans[1])
+        else:
+            game, run, _ = _trip(repaired)
+        old = game.world.location_name(run.destination)
+        order = game.world.get_event_by_id(run.related_event_ids[0]).to_dict()
+        assert watch_summary(game)["journeys"][0]["destination_at_departure"] == old
+        game.world.rename_location(run.destination, "First name")
+        game.world.rename_location(run.destination, "Ashuford")
+        game = Simulator.from_dict(game.to_dict())
+        before = game.to_dict()
+        data = FantasyAppService(game).handle_command({"command": "get_watch"}).to_dict()["data"]
+        journey, = data["journeys"]
+        assert journey["destination"] == run.destination
+        assert journey["destination_at_departure"] == old and journey["destination_now"] == "Ashuford"
+        expected = tr("watch.renamed", original=old, current="Ashuford")
+        assert any(expected in line for line in watch_lines(game))
+        assert game.to_dict() == before
+        result = advance_until_watch(game, 360)
+        changed, = result["changed_journeys"]
+        assert changed["destination_at_departure"] == old
+        assert changed["destination_now"] == game.world.location_name(run.destination)
+        assert game.world.get_event_by_id(run.related_event_ids[0]).to_dict() == order

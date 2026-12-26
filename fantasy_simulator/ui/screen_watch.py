@@ -10,7 +10,7 @@ from ..app.inscription_studies import departure_surveys, rescue_lessons
 from ..app.relief import RescueCall, rescue_calls, start_rescue
 from ..app.repair_outings import repair_outings
 from ..world_event.watch import WatchTarget
-from ..app.watch import advance_until_watch, tracked_journeys, watch_summary
+from ..app.watch import advance_until_watch, departure_destination, tracked_journeys, watch_summary
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
 from ..world_language.studies import saved_reading
@@ -93,7 +93,11 @@ def _journey(world: World, run: AdventureRun) -> str:
         patient = world.get_character_by_id(goal.target_id or "")
         if patient:
             objective = tr(f"watch.{goal.status}", patient=patient.name, site=world.location_name(run.origin))
-    return tr("watch.journey", name=run.character_name, place=world.location_name(run.destination), purpose=purpose,
+    place = world.location_name(run.destination)
+    former = departure_destination(world, run)
+    if former and former != place:
+        place = tr("watch.renamed", current=place, original=former)
+    return tr("watch.journey", name=run.character_name, place=place, purpose=purpose,
               objective=objective, outcome=outcome, conditions=", ".join(conditions))
 
 

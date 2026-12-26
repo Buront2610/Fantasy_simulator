@@ -9,6 +9,7 @@ from .relief import rescue_calls
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
+    from ..world import World
     from ..world_event.models import WorldEventRecord
     from ..simulation.engine import Simulator
 
@@ -28,12 +29,33 @@ def tracked_journeys(sim: Simulator) -> list[AdventureRun]:
     return journeys
 
 
-def journey_result(run: AdventureRun) -> dict[str, Any]:
+def departure_destination(world: World, run: AdventureRun) -> str | None:
+    """Read the place as named in the order. A missing record is not evidence for any particular alias."""
+    for key in run.related_event_ids:
+        event = world.get_event_by_id(key)
+        if not event or event.kind != "adventure_started":
+            continue
+        params = event.render_params
+        if params.get("adventure_id") != run.adventure_id:
+            continue
+        if "rescue_site_id" in params:
+            if params["rescue_site_id"] != run.destination:
+                return None
+            name = params.get("location")
+        else:
+            name = params.get("destination")
+        return name if isinstance(name, str) and name else None
+    return None
+
+
+def journey_result(world: World, run: AdventureRun) -> dict[str, Any]:
     goal = run.objective
     return {
         "adventure_id": run.adventure_id, "leader_id": run.character_id, "state": run.state,
         "purpose": goal.purpose if goal else None, "objective": goal.status if goal else None,
         "outcome": run.outcome, "destination": run.destination,
+        "destination_at_departure": departure_destination(world, run),
+        "destination_now": world.location_name(run.destination),
         **({"sought_asset": goal.sought_asset} if goal and goal.sought_asset else {}),
     }
 
@@ -47,7 +69,7 @@ def watch_summary(sim: Simulator) -> dict[str, Any]:
         "target": target.to_dict() if target else None,
         "latest_event_id": latest.record_id if latest else None,
         "last_action_id": action.record_id if action else None,
-        "journeys": [journey_result(run) for run in tracked_journeys(sim)],
+        "journeys": [journey_result(sim.world, run) for run in tracked_journeys(sim)],
     }
 
 
@@ -127,6 +149,6 @@ def advance_until_watch(sim: Simulator, max_days: int) -> dict[str, Any]:
     choices = sim.get_pending_adventure_choices()
     if choices:
         reasons.insert(0, "decision")
-    results = [journey_result(run) for key in changed if (run := world.get_adventure_by_id(key)) is not None]
+    results = [journey_result(world, run) for key in changed if (run := world.get_adventure_by_id(key)) is not None]
     return {"days_advanced": days, "reasons": reasons or ["limit"], "event_ids": updates,
             "changed_journeys": results, "choices": choices}
