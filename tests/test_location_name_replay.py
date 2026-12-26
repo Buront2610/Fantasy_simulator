@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from fantasy_simulator.content.setting_bundle import (
     LanguageDefinition, NamingRulesDefinition, SettingBundle, SiteSeedDefinition, WorldDefinition,
 )
@@ -76,6 +78,58 @@ def test_missing_surface_uses_last_observed_endonym_without_adding_history() -> 
     restored = World.from_dict(payload)
     assert restored.get_location_by_id("loc_the_grey_pass").generated_endonym == "Earlier Spelling"
     assert restored.to_dict()["location_name_history"] == history
+
+
+def test_official_adoption_then_replacement_preserves_the_local_name_and_old_aliases() -> None:
+    # A public rename can coincide with the local form without any phonological change.
+    world = _world_with_attested_rename()
+    site = world.get_location_by_id("loc_valley")
+    local = site.generated_endonym
+    assert local
+    world.rename_location(site.id, local)  # Isolate public naming from any further sound change.
+    for name in (local, "River Market", "Bridgehead"):
+        if name != local:
+            world.rename_location(site.id, name)
+            assert local in site.aliases
+        data = world.to_dict()
+        rebuilt = World.from_dict(data)
+        assert rebuilt.get_location_by_id(site.id).generated_endonym == local
+        assert rebuilt.get_location_by_id(site.id).aliases == site.aliases
+        assert rebuilt.to_dict()["grid"] == data["grid"]
+        assert rebuilt.location_name_history == world.location_name_history
+        world, site = rebuilt, rebuilt.get_location_by_id(site.id)
+
+
+def test_local_form_known_to_be_empty_is_distinct_from_a_missing_legacy_field() -> None:
+    payload = _world_with_attested_rename().to_dict()
+    item = payload["grid"][0]
+    item["generated_endonym"] = ""
+    assert World.from_dict(payload).to_dict()["grid"] == payload["grid"]
+    item.pop("generated_endonym")
+    assert World.from_dict(payload).get_location_by_id(item["id"]).generated_endonym
+
+
+def test_two_public_names_can_exchange_sites_without_a_transient_conflict_on_load() -> None:
+    world = World()
+    first, second = list(world.grid.values())[:2]
+    a, b = first.canonical_name, second.canonical_name
+    world.rename_location(first.id, "Temporary capital")
+    world.rename_location(second.id, a)
+    world.rename_location(first.id, b)
+    data = world.to_dict()
+    restored = World.from_dict(data)
+    assert restored.get_location_by_id(first.id).canonical_name == b
+    assert restored.get_location_by_id(second.id).canonical_name == a
+    assert restored.get_location_by_name(a) is restored.get_location_by_id(second.id)
+    assert restored.get_location_by_name(b) is restored.get_location_by_id(first.id)
+    assert restored.to_dict()["grid"] == data["grid"]
+
+
+def test_duplicate_grid_id_is_rejected_before_overlay() -> None:
+    payload = World().to_dict()
+    payload["grid"][1]["id"] = payload["grid"][0]["id"]
+    with pytest.raises(ValueError, match="duplicate location id"):
+        World.from_dict(payload)
 
 
 def test_legacy_missing_name_history_seeds_only_the_initial_layer() -> None:

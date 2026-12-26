@@ -31,6 +31,19 @@ if TYPE_CHECKING:
     from ..world_core.records import MemorialRecord
 
 
+def _restored_name_index(
+    current_by_id: Dict[str, LocationState], restored_by_id: Dict[str, LocationState],
+) -> Dict[str, LocationState]:
+    """Two sites can trade names. Validate the final index before updating the bundle grid."""
+    by_name: Dict[str, LocationState] = {}
+    for current in current_by_id.values():
+        name = restored_by_id.get(current.id, current).canonical_name
+        if name in by_name:
+            raise ValueError(f"duplicate location canonical name: {name}")
+        by_name[name] = current
+    return by_name
+
+
 class WorldStructureMixin:
     if TYPE_CHECKING:
         _fallback_location_id_resolver: Callable[[str], str]
@@ -120,21 +133,6 @@ class WorldStructureMixin:
             height=self.height,
         )
 
-    def _overlay_location_runtime_state_from_dict(self, data: Dict[str, Any]) -> None:
-        """Overlay serialized runtime state onto an existing bundle-backed location."""
-        restored = self._location_state_from_dict(data)
-        current = self._location_id_index.get(restored.id)
-        if current is None:
-            return
-        self._copy_location_runtime_state(restored, current)
-        if restored.canonical_name != current.canonical_name:
-            existing = self._location_name_index.get(restored.canonical_name)
-            if existing is not None and existing is not current:
-                raise ValueError(f"duplicate location canonical name: {restored.canonical_name}")
-            self._location_name_index.pop(current.canonical_name, None)
-            current.canonical_name = restored.canonical_name
-            self._location_name_index[current.canonical_name] = current
-
     def _register_serialized_grid_locations(self, serialized_grid: List[Dict[str, Any]]) -> None:
         """Restore serialized locations as authoritative grid structure."""
         for loc_data in serialized_grid:
@@ -142,8 +140,21 @@ class WorldStructureMixin:
 
     def _overlay_serialized_grid_runtime_state(self, serialized_grid: List[Dict[str, Any]]) -> None:
         """Overlay serialized runtime state onto an already-built bundle-backed grid."""
+        restored_by_id: Dict[str, LocationState] = {}
         for loc_data in serialized_grid:
-            self._overlay_location_runtime_state_from_dict(loc_data)
+            restored = self._location_state_from_dict(loc_data)
+            if restored.id in restored_by_id:
+                raise ValueError(f"duplicate location id: {restored.id}")
+            restored_by_id[restored.id] = restored
+
+        by_name = _restored_name_index(self._location_id_index, restored_by_id)
+        for current in by_name.values():
+            if current.id in restored_by_id:
+                restored = restored_by_id[current.id]
+                self._copy_location_runtime_state(restored, current)
+                current.canonical_name = restored.canonical_name
+        self._location_name_index.clear()
+        self._location_name_index.update(by_name)
 
     def _serialized_grid_is_compatible_with_active_bundle(self, grid_data: List[Dict[str, Any]]) -> bool:
         """Return whether serialized locations can be mapped onto the active bundle."""
