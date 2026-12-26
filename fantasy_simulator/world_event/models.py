@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import uuid
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from typing import Any, Dict, List, Optional, Protocol
 
@@ -122,6 +122,16 @@ def _validate_render_params_payload(payload: Any) -> Dict[str, Any]:
     return deepcopy(payload)
 
 
+def _validate_impacts_payload(payload: Any) -> List[Dict[str, Any]]:
+    if payload is None:
+        raise ValueError("impacts must be a list of dicts when provided")
+    if not isinstance(payload, list):
+        raise ValueError("impacts must be a list of dicts")
+    for i, impact in enumerate(payload):
+        _validate_json_object_payload(impact, f"impacts[{i}]")
+    return deepcopy(payload)
+
+
 def _validate_json_object_payload(payload: Any, field_name: str) -> None:
     if not isinstance(payload, dict):
         raise ValueError(f"{field_name} must be a dict")
@@ -197,33 +207,38 @@ class WorldEventRecord:
         self.render_params = _validate_render_params_payload(self.render_params)
         self.cause_event_ids = _normalize_cause_event_ids_payload(self.cause_event_ids, self.render_params)
         self.tags = self._validate_string_list_payload(self.tags, "tags")
-        self.impacts = self._validate_impacts_payload(self.impacts)
+        self.impacts = _validate_impacts_payload(self.impacts)
         world_score_changes(self)
 
     def to_dict(self) -> Dict[str, Any]:
-        world_score_changes(self)
+        # Rows remain editable. Reapply the constructor contract and detach nested values
+        # once, before writing anything that a later load would reject or reinterpret.
+        try:
+            row = replace(self)
+        except RecursionError as exc:
+            raise ValueError("Event payload is cyclic or too deeply nested") from exc
         payload = {
-            "record_id": self.record_id,
-            "kind": self.kind,
-            "year": self.year,
-            "month": self.month,
-            "day": self.day,
-            "absolute_day": self.absolute_day,
-            "location_id": self.location_id,
-            "primary_actor_id": self.primary_actor_id,
-            "secondary_actor_ids": list(self.secondary_actor_ids),
-            "description": self.description,
-            "severity": self.severity,
-            "visibility": self.visibility,
-            "calendar_key": self.calendar_key,
-            "summary_key": self.summary_key,
+            "record_id": row.record_id,
+            "kind": row.kind,
+            "year": row.year,
+            "month": row.month,
+            "day": row.day,
+            "absolute_day": row.absolute_day,
+            "location_id": row.location_id,
+            "primary_actor_id": row.primary_actor_id,
+            "secondary_actor_ids": row.secondary_actor_ids,
+            "description": row.description,
+            "severity": row.severity,
+            "visibility": row.visibility,
+            "calendar_key": row.calendar_key,
+            "summary_key": row.summary_key,
         }
-        if self.render_params:
-            payload["render_params"] = deepcopy(self.render_params)
-        if self.cause_event_ids:
-            payload["cause_event_ids"] = list(self.cause_event_ids)
-        payload["tags"] = list(self.tags)
-        payload["impacts"] = deepcopy(self.impacts)
+        if row.render_params:
+            payload["render_params"] = row.render_params
+        if row.cause_event_ids:
+            payload["cause_event_ids"] = row.cause_event_ids
+        payload["tags"] = row.tags
+        payload["impacts"] = row.impacts
         return payload
 
     @staticmethod
@@ -242,6 +257,8 @@ class WorldEventRecord:
 
     @staticmethod
     def _validate_summary_key(payload: str) -> str:
+        if not isinstance(payload, str):
+            raise ValueError("summary_key must be a string")
         if payload == "":
             return payload
         normalized = payload.strip()
@@ -265,43 +282,31 @@ class WorldEventRecord:
             raise ValueError(f"{field_name} must be an integer")
         return payload
 
-    @staticmethod
-    def _validate_impacts_payload(payload: Any) -> List[Dict[str, Any]]:
-        if payload is None:
-            raise ValueError("impacts must be a list of dicts when provided")
-        if not isinstance(payload, list):
-            raise ValueError("impacts must be a list of dicts")
-        if any(not isinstance(item, dict) for item in payload):
-            raise ValueError("impacts entries must be dicts")
-        return deepcopy(payload)
-
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "WorldEventRecord":
         # Standalone pre-ID records are still valid inputs. World history requires
         # migrated IDs at hydration so that saved references can never be reassigned.
         record_id = data["record_id"] if "record_id" in data else generate_record_id()
+        # __post_init__ validates types, applies legacy defaults and copies the containers.
         return cls(
-            record_id=cls._validate_string_payload(record_id, "record_id"),
-            kind=cls._validate_string_payload(data.get("kind", "generic"), "kind"),
-            year=cls._validate_int_payload(data.get("year", 0), "year"),
-            month=cls._validate_int_payload(data.get("month", 1), "month"),
-            day=cls._validate_int_payload(data.get("day", 1), "day"),
-            absolute_day=cls._validate_int_payload(data.get("absolute_day", 0), "absolute_day"),
-            location_id=cls._validate_optional_string_payload(data.get("location_id"), "location_id"),
-            primary_actor_id=cls._validate_optional_string_payload(data.get("primary_actor_id"), "primary_actor_id"),
-            secondary_actor_ids=cls._validate_string_list_payload(
-                data.get("secondary_actor_ids", []),
-                "secondary_actor_ids",
-            ),
-            description=cls._validate_string_payload(data.get("description", ""), "description"),
-            severity=cls._validate_int_payload(data.get("severity", 1), "severity"),
-            visibility=cls._validate_string_payload(data.get("visibility", "public"), "visibility"),
-            calendar_key=cls._validate_string_payload(data.get("calendar_key", ""), "calendar_key"),
-            summary_key=cls._validate_string_payload(data.get("summary_key", ""), "summary_key"),
-            render_params=_validate_render_params_payload(data.get("render_params", {})),
-            cause_event_ids=cls._validate_string_list_payload(data.get("cause_event_ids", []), "cause_event_ids"),
-            tags=cls._validate_string_list_payload(data.get("tags", []), "tags"),
-            impacts=cls._validate_impacts_payload(data.get("impacts", [])),
+            record_id=record_id,
+            kind=data.get("kind", "generic"),
+            year=data.get("year", 0),
+            month=data.get("month", 1),
+            day=data.get("day", 1),
+            absolute_day=data.get("absolute_day", 0),
+            location_id=data.get("location_id"),
+            primary_actor_id=data.get("primary_actor_id"),
+            secondary_actor_ids=data.get("secondary_actor_ids", []),
+            description=data.get("description", ""),
+            severity=data.get("severity", 1),
+            visibility=data.get("visibility", "public"),
+            calendar_key=data.get("calendar_key", ""),
+            summary_key=data.get("summary_key", ""),
+            render_params=data.get("render_params", {}),
+            cause_event_ids=data.get("cause_event_ids", []),
+            tags=data.get("tags", []),
+            impacts=data.get("impacts", []),
         )
 
     @classmethod

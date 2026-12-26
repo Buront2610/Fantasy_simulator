@@ -16,7 +16,7 @@ from .terrain import (
 )
 
 
-def _serialize_base_world_state(world: Any) -> Dict[str, Any]:
+def _serialize_base_world_state(world: Any, events: list[Dict[str, Any]]) -> Dict[str, Any]:
     """Build the payload fields that are always serialized."""
     lore_text = world._setting_bundle.world_definition.lore_text
     return {
@@ -26,7 +26,7 @@ def _serialize_base_world_state(world: Any) -> Dict[str, Any]:
         "height": world.height,
         "year": world.year,
         "grid": [loc.to_dict() for loc in world.grid.values()],
-        "event_records": [r.to_dict() for r in world.event_records],
+        "event_records": events,
         "world_arcs": [arc.to_dict() for arc in world.world_arcs],
         "rumors": [r.to_dict() for r in world.rumors],
         "rumor_archive": [r.to_dict() for r in world.rumor_archive],
@@ -68,12 +68,13 @@ def _append_topology_payload(world: Any, result: Dict[str, Any]) -> None:
 def serialize_world_state(world: Any, *, validate_characters: bool = False) -> Dict[str, Any]:
     """Build the serialized payload for a world instance."""
     world._ensure_unique_event_record_ids()
+    events = [record.to_dict() for record in world.event_records]
     validate_world_evidence(world, characters=validate_characters)
     saved_integer(world.year, "world.year")
     saved_integer(world.language_origin_year, "language_origin_year")
     validate_language_history(world._setting_bundle.world_definition, world.language_evolution_history, world.year)
     validate_innovation_origins(world, world._setting_bundle.world_definition)
-    result = _serialize_base_world_state(world)
+    result = _serialize_base_world_state(world, events)
     _append_topology_payload(world, result)
     if world.assets.seeded_sites or world.assets.stocks or world.assets.artifacts or world.assets.operations:
         result["assets"] = world.assets.to_dict()

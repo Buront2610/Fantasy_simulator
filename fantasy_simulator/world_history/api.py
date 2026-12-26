@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 from ..world_event.api import WorldChangeRecording, WorldEventRecorderPort
@@ -56,7 +57,7 @@ class WorldHistoryMixin:
 
         Returns the canonical stored record (may be a normalized copy).
         """
-        record = event_record_with_semantic_render_params(WorldEventRecord.from_dict(record.to_dict()))
+        record = event_record_with_semantic_render_params(replace(record))
         protected = None
         if len(self.event_records) >= self.MAX_EVENT_RECORDS:
             protected = protected_event_ids(self)

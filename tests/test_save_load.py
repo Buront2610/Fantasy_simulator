@@ -1711,3 +1711,46 @@ class TestLoadSimulation:
         assert len(restored.world.event_records) == 1
         assert restored.world.event_records[0].primary_actor_id == "char_1"
         assert restored.world.event_records[0].secondary_actor_ids == ["char_2"]
+
+
+@pytest.mark.parametrize("field,invalid", [
+    ("year", True),
+    ("summary_key", 3),
+    ("secondary_actor_ids", "traveler"),
+    ("tags", ["journey", None]),
+    ("cause_event_ids", "cause"),
+    ("render_params", {"site": {1: "lost"}}),
+    ("render_params", {"path": (1, 2)}),
+    ("render_params", None),
+    ("impacts", [{"delta": {"danger": float("inf")}}]),
+])
+def test_edited_event_cannot_replace_readable_save(tmp_path, field, invalid):
+    path = str(tmp_path / "world.json")
+    sim = Simulator(World(), seed=17)
+    record = sim.world.record_event(WorldEventRecord(record_id="subject", kind="meeting"))
+    assert save_simulation(sim, path)
+    previous = (tmp_path / "world.json").read_bytes()
+    setattr(record, field, invalid)
+    assert not save_simulation(sim, path)
+    assert (tmp_path / "world.json").read_bytes() == previous
+    restored = load_simulation(path, restore_locale=False)
+    assert restored.world.get_event_by_id("subject").kind == "meeting"
+
+
+def test_event_rechecks_nested_mutations_and_does_not_share_exported_values():
+    record = WorldEventRecord(record_id="id", render_params={"sites": ["a"]},
+                              impacts=[{"type": "camp", "log": [1]}])
+    snapshot = record.to_dict()
+    snapshot["impacts"][0]["log"].append(2)
+    snapshot["render_params"]["sites"].append("b")
+    assert record.impacts[0]["log"] == [1]
+    assert record.render_params == {"sites": ["a"]}
+    record.impacts[0]["log"].append(float("nan"))
+    with pytest.raises(ValueError, match="impacts"):
+        record.to_dict()
+    with pytest.raises(ValueError, match="impacts"):
+        WorldEventRecord.from_dict({"record_id": "id", "impacts": record.impacts})
+    record.impacts.clear()
+    record.render_params["loop"] = record.render_params
+    with pytest.raises(ValueError, match="cyclic"):
+        record.to_dict()
