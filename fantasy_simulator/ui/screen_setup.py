@@ -5,10 +5,10 @@ from __future__ import annotations
 from secrets import randbelow
 from typing import List
 
+from ..app.campaign import campaign_world
 from ..character import Character
 from ..character_creator import CharacterCreator
 from ..i18n import tr, tr_term
-from ..world import World
 from .screen_input import _read_bounded_int
 from .screen_results import _show_results
 from .screen_simulation import _build_default_world, _run_simulation
@@ -45,6 +45,7 @@ def screen_new_simulation(ctx: UIContext | None = None) -> None:
     out.print_heading(f"  {tr('new_simulation')} - {tr('default_world')}")
     out.print_separator("=")
 
+    out.print_dim(tr("simulation.growth"))
     num = _read_bounded_int(
         f"  > {tr('number_of_characters')}: ",
         default=12,
@@ -71,8 +72,9 @@ def screen_custom_simulation(ctx: UIContext | None = None) -> None:
     out.print_separator("=")
     out.print_heading(f"  {tr('custom_character_simulation')}")
     out.print_separator("=")
-    creator = CharacterCreator()
-    world = World()
+    out.print_dim(tr("simulation.growth"))
+    world = campaign_world()
+    creator = CharacterCreator(world.setting_bundle)
     custom_chars: List[Character] = []
 
     while True:

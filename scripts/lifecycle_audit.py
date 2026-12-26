@@ -14,8 +14,8 @@ from pathlib import Path
 from statistics import mean
 from tempfile import TemporaryDirectory
 
+from fantasy_simulator.app.campaign import campaign_world
 from fantasy_simulator.character import Character
-from fantasy_simulator.character_creator import CharacterCreator
 from fantasy_simulator.character_model.life_stages import life_stages
 from fantasy_simulator.events.lifecycle import natural_death_chance, resolve_aging_event
 from fantasy_simulator.i18n import set_locale
@@ -25,7 +25,7 @@ from fantasy_simulator.testing.world_metrics import collect_world_health_metrics
 from fantasy_simulator.world import World
 
 
-class _Observer(Simulator):
+class LifecycleObserver(Simulator):
     """Count at commit, before history retention can discard any old evidence."""
 
     def __init__(self, world: World, seed: int):
@@ -57,20 +57,8 @@ class _Observer(Simulator):
         return record
 
 
-def _build(seed: int, reference: int | None) -> _Observer:
-    world = World()
-    if reference is not None:
-        bundle = world.setting_bundle
-        bundle.world_definition.lifecycle_reference_lifespan_years = reference
-        world.apply_setting_bundle(bundle)
-    rng = random.Random(seed)
-    creator = CharacterCreator(world.setting_bundle)
-    places = [loc.id for loc in world.grid.values() if loc.region_type != "dungeon"]
-    for _ in range(20):
-        actor = creator.create_random(rng=rng)
-        actor.location_id = rng.choice(places)
-        world.add_character(actor, rng=rng)
-    return _Observer(world, seed)
+def _build(seed: int, reference: int | None) -> LifecycleObserver:
+    return LifecycleObserver(campaign_world(20, seed, reference=reference), seed)
 
 
 def _age_survey(world: World) -> dict:

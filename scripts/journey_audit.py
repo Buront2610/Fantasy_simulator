@@ -1,7 +1,8 @@
 """Measure time spent away, opportunities to decide, and the costs of adventuring.
 
 Run with python -m scripts.journey_audit --seeds 7 14 17 --years 20 --output audit.json
-The observer only reads the world after each day. It never resolves a choice itself.
+Participation is counted at each event. Locations and health are sampled at the end of each day.
+Use --legacy-ages for Aethoria without species-specific age scaling and eligibility.
 """
 
 from __future__ import annotations
@@ -13,10 +14,12 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
+from fantasy_simulator.app.campaign import REFERENCE_LIFESPAN, campaign_world
+from fantasy_simulator.app.exploration import exploration_leaders
 from fantasy_simulator.character import Character
 from fantasy_simulator.i18n import set_locale
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.ui.screen_simulation import _build_default_world
+from scripts.lifecycle_audit import LifecycleObserver
 
 
 def family_days(living: dict[str, Character]) -> tuple[int, int]:
@@ -38,11 +41,12 @@ def family_days(living: dict[str, Character]) -> tuple[int, int]:
     return len(eligible), len(together)
 
 
-class JourneyObserver(Simulator):
-    def __init__(self, seed: int) -> None:
-        super().__init__(_build_default_world(12, seed), seed=1000 + seed, world_changes_per_year=1,
-                         events_per_year=8, adventure_steps_per_year=3)
+class JourneyObserver(LifecycleObserver):
+    def __init__(self, seed: int, *, legacy_ages: bool = False) -> None:
+        reference = None if legacy_ages else REFERENCE_LIFESPAN
+        super().__init__(campaign_world(12, seed, reference=reference), seed=1000 + seed)
         self.totals: Counter[str] = Counter()
+        self.totals["can_start"] = int(bool(exploration_leaders(self)))
         self.concurrency: Counter[int] = Counter()
 
     def _run_day(self, month: int, day: int) -> None:
@@ -89,10 +93,13 @@ def _first_pause(sim: JourneyObserver, years: int) -> dict[str, Any] | None:
     return first
 
 
-def measure(seed: int, years: int) -> dict[str, Any]:
-    sim = JourneyObserver(seed)
+def measure(seed: int, years: int, *, legacy_ages: bool = False) -> dict[str, Any]:
+    sim = JourneyObserver(seed, legacy_ages=legacy_ages)
     first = _first_pause(sim, years)
     totals = sim.totals
+    totals.update({"below_maturity_" + kind: count for kind, count in sim.immature.items()})
+    totals["births"] = sim.counts["birth"] // 2
+    totals["immigrants"] = len(sim.world.characters) - 12 - totals["births"]
     for count, days in sim.concurrency.items():
         totals["expedition_days"] += count * days
         if count > 1:
@@ -109,7 +116,8 @@ def measure(seed: int, years: int) -> dict[str, Any]:
             totals["artifacts_" + receipt["reason"]] += 1
     persisted = sim.to_dict()
     return {
-        "seed": seed, "years": years, "totals": dict(totals), "concurrency": dict(sim.concurrency),
+        "seed": seed, "years": years, "legacy_ages": legacy_ages,
+        "totals": dict(totals), "concurrency": dict(sim.concurrency),
         "first": first, "roundtrip": persisted == Simulator.from_dict(persisted).to_dict(),
     }
 
@@ -134,19 +142,21 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, nargs="+", default=[7, 11, 14, 17])
     parser.add_argument("--years", type=int, default=20)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--legacy-ages", action="store_true")
     args = parser.parse_args()
     if args.years < 1 or len(set(args.seeds)) != len(args.seeds):
         parser.error("Provide a positive duration and distinct seeds")
     if args.output and args.output.exists():
         parser.error("Use a new output file")
     set_locale("ja")
-    rows = [measure(seed, args.years) for seed in args.seeds]
+    rows = [measure(seed, args.years, legacy_ages=args.legacy_ages) for seed in args.seeds]
     summary = aggregate(rows)
     if args.output:
         with args.output.open("x", encoding="utf-8") as file:
             json.dump({"summary": summary, "runs": rows}, file, ensure_ascii=False, indent=2)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
-    if summary["roundtrips"] != len(rows):
+    violations = any(k.startswith("below_maturity_") and n for k, n in summary["totals"].items())
+    if summary["roundtrips"] != len(rows) or (violations and not args.legacy_ages):
         raise SystemExit(1)
 
 

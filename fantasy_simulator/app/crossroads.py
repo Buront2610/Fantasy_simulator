@@ -11,6 +11,7 @@ from ..i18n import tr
 from ..world import World
 from ..world_language.inscriptions import inscribe_new_caches
 from ..simulation.engine import Simulator
+from .campaign import campaign_world
 from .inscription_studies import StudyOption, _copy_on_arrival, study_options
 from .relief import rescue_calls, start_rescue
 from .transport_plans import RepairForecast, cargo_destinations, cargo_options
@@ -43,11 +44,7 @@ def _courier(world: World, key: str, home: str, skill: str, language: str) -> No
 
 def new_crossroads() -> Simulator:
     """Start on the first playable morning after the deliveries and the closures."""
-    world = World()
-    # Future readers can inherit a copy as children, then lead a journey once they come of age.
-    bundle = world.setting_bundle
-    bundle.world_definition.lifecycle_reference_lifespan_years = 80
-    world.apply_setting_bundle(bundle)
+    world = campaign_world()
     stores = AssetLedger()
     stores.seed_site(DEPOT)
     for _, home, target in JOURNEYS:

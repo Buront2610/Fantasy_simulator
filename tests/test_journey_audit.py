@@ -50,10 +50,21 @@ def test_both_audits_keep_counting_autonomous_rescues_without_recording_a_player
             assert sim.counts["leader"] == 1
 
 
+def test_cli_age_comparison_counts_the_legacy_infant_expedition_at_departure():
+    legacy = measure(49, 20, legacy_ages=True)
+    current = measure(49, 20)
+    assert legacy["totals"]["below_maturity_leader"] > 0
+    assert not any(k.startswith("below_maturity_") for k in current["totals"])
+    assert all(row["roundtrip"] for row in (legacy, current))
+
+
 def test_pooled_counts_use_the_number_of_observed_days():
     row = measure(14, 1)
     result = aggregate([row])
     assert result["roundtrips"] == 1
+    assert result["totals"]["can_start"] == 1
+    assert row["legacy_ages"] is False
+    assert not any(k.startswith("below_maturity_") for k in row["totals"])
     assert result["totals"]["days"] == sum(row["concurrency"].values()) == 360
     assert result["totals"]["family_together_days"] <= result["totals"]["family_eligible_days"]
     assert result["totals"]["critical_days"] <= result["totals"]["injury_days"]

@@ -444,12 +444,13 @@ TEXT_EN: Dict[str, str] = {
     'exit': 'Exit',
     'new_simulation': 'NEW SIMULATION',
     'default_world': 'Default World',
+    'simulation.growth': 'Each race comes of age at a different time. Only adults can fight or join expeditions.',
     'number_of_characters': 'Number of characters (default 12)',
     'simulation_length': (
         'Enter for the first decision within 20 years, 0 to send an explorer or follow someone on day one, '
         '1–200 to generate that many years'
     ),
-    'world_created': "World '{world}' created with {count} adventurers.",
+    'world_created': "World '{world}' created with {count} residents.",
     'custom_character_simulation': 'CUSTOM CHARACTER SIMULATION',
     'add_character_or_start': 'Add a character or start simulation',
     'create_character_interactively': 'Create character interactively',

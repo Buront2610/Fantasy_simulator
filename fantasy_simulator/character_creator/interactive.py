@@ -32,8 +32,13 @@ class _InteractiveOutput(Protocol):
 
 
 class InteractiveContext(Protocol):
-    inp: _InteractiveInput
-    out: _InteractiveOutput
+    @property
+    def inp(self) -> _InteractiveInput:
+        ...
+
+    @property
+    def out(self) -> _InteractiveOutput:
+        ...
 
 
 class _StdInput:

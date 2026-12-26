@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from ..character_creator import CharacterCreator
+from ..app.campaign import campaign_world
 from ..i18n import tr
 from ..simulation import Simulator as Simulator
 from ..world import World
@@ -17,28 +17,19 @@ LIVE_LOG_DELAY_SECONDS = 0.08
 
 
 def _build_default_world(num_characters: int = 12, seed: int | None = None) -> World:
-    world = World()
-    creator = CharacterCreator()
-    location_ids = [loc.id for loc in world.grid.values() if loc.region_type != "dungeon"]
-
-    import random as _random
-
-    rng: Any = _random.Random(seed) if seed is not None else _random
-    for _ in range(num_characters):
-        char = creator.create_random(rng=rng)
-        char.location_id = rng.choice(location_ids)
-        world.add_character(char)
-    return world
+    return campaign_world(num_characters, seed)
 
 
 def _run_simulation(
     world: World, years: int, ctx: UIContext | None = None, *, interactive: bool = False, seed: int | None = None,
 ) -> Simulator:
     ctx = _default_ctx(ctx)
+    sim = Simulator(world, events_per_year=8, world_changes_per_year=1, seed=seed)
+    if years == 0:
+        return sim
     out = ctx.out
     out.print_line()
     out.print_heading(f"  {tr('running_simulation_details', years=years, events=8)}")
-    sim = Simulator(world, events_per_year=8, world_changes_per_year=1, seed=seed)
     for _ in range(years):
         if interactive:
             sim.advance_until_decision(world.days_per_year)
