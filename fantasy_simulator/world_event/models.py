@@ -174,6 +174,8 @@ class WorldEventRecord:
     def __post_init__(self) -> None:
         # Contract checks / normalization for persistence compatibility.
         self.record_id = self._validate_string_payload(self.record_id, "record_id")
+        if not self.record_id.strip():
+            raise ValueError("record_id must not be blank")
         self.kind = self._validate_string_payload(self.kind, "kind")
         self.year = self._validate_int_payload(self.year, "year")
         self.month = max(1, self._validate_int_payload(self.month, "month"))
@@ -272,7 +274,7 @@ class WorldEventRecord:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "WorldEventRecord":
         return cls(
-            record_id=cls._validate_string_payload(data.get("record_id", uuid.uuid4().hex), "record_id"),
+            record_id=cls._validate_string_payload(data.get("record_id"), "record_id"),
             kind=cls._validate_string_payload(data.get("kind", "generic"), "kind"),
             year=cls._validate_int_payload(data.get("year", 0), "year"),
             month=cls._validate_int_payload(data.get("month", 1), "month"),

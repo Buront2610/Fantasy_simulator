@@ -210,6 +210,45 @@ def test_append_canonical_event_record_keeps_identity_when_location_is_none() ->
     assert stored is record
 
 
+def test_direct_id_edit_after_append_keeps_collision_check_current() -> None:
+    world = World()
+    first = world.record_event(WorldEventRecord(record_id="old", kind="battle"))
+    first.record_id = "taken"
+    with pytest.raises(ValueError, match="Duplicate event record ID"):
+        world.record_event(WorldEventRecord(record_id="taken", kind="journey"))
+    assert world.event_records == [first]
+    second = world.record_event(WorldEventRecord(record_id="old", kind="journey"))
+    assert world.get_event_by_id("taken") is first
+    assert world.get_event_by_id("old") is second
+
+
+def test_duplicate_history_cannot_be_extended_or_serialized_after_direct_edit() -> None:
+    world = World()
+    world.record_event(WorldEventRecord(record_id="a", kind="battle"))
+    world.record_event(WorldEventRecord(record_id="b", kind="meeting")).record_id = "a"
+    with pytest.raises(ValueError, match="Duplicate event record ID"):
+        world.to_dict()
+    with pytest.raises(ValueError, match="Duplicate event record ID"):
+        world.record_event(WorldEventRecord(record_id="c", kind="journey"))
+    assert len(world.event_records) == 2
+
+
+@pytest.mark.parametrize("bad_id", [None, "", "   "])
+def test_invalid_event_identity_cannot_be_saved_or_invented_on_load(bad_id: str | None) -> None:
+    world = World()
+    record = world.record_event(WorldEventRecord(record_id="valid", kind="meeting"))
+    payload = world.to_dict()
+    if bad_id is None:
+        del payload["event_records"][0]["record_id"]
+    else:
+        payload["event_records"][0]["record_id"] = bad_id
+    with pytest.raises(ValueError, match="record_id"):
+        World.from_dict(payload)
+    record.record_id = bad_id  # type: ignore[assignment]
+    with pytest.raises(ValueError, match="record_id"):
+        world.to_dict()
+
+
 def test_append_canonical_event_record_rejects_duplicate_record_id() -> None:
     world = World()
     first = WorldEventRecord(record_id="r1", kind="battle", year=1000, location_id="loc_thornwood")

@@ -8,15 +8,6 @@ from typing import Any, Dict, List, Set, Tuple
 from .models import LOCATION_TAG_PREFIX, WorldEventRecord
 
 
-def _freeze_payload(value: Any) -> Any:
-    """Return a hashable representation of JSON-like record metadata."""
-    if isinstance(value, dict):
-        return tuple((key, _freeze_payload(item)) for key, item in sorted(value.items(), key=lambda pair: str(pair[0])))
-    if isinstance(value, list):
-        return tuple(_freeze_payload(item) for item in value)
-    return value
-
-
 def location_ids_for_record(record: WorldEventRecord) -> List[str]:
     """Return all location ids directly attached to a record."""
     location_ids: List[str] = []
@@ -52,16 +43,16 @@ def _event_signature(records: List[WorldEventRecord]) -> Tuple[Any, ...]:
 
 def _record_signature(record: WorldEventRecord) -> Tuple[Any, ...]:
     return (
+        # The tables hold live record references. A replacement needs reindexing even
+        # when all its keys match. In-place edits only matter if they change a key.
+        id(record),
         record.record_id,
         record.kind,
         record.year,
         record.month,
-        record.location_id or "",
-        record.primary_actor_id or "",
+        record.primary_actor_id,
         tuple(record.secondary_actor_ids),
-        tuple(record.tags),
-        _freeze_payload(record.render_params),
-        _freeze_payload(record.impacts),
+        tuple(location_ids_for_record(record)),
     )
 
 
@@ -113,9 +104,11 @@ class EventHistoryIndex:
         tables; those remain a read-side concern and are rebuilt by
         ``ensure_current`` when queried.
         """
-        if len(self.record_ids) == len(records) and not self.signature:
-            return
+        # A direct edit can replace an ID between two appends without changing
+        # the length. An invalidated read index cannot certify the ID set.
         record_ids = {record.record_id for record in records}
+        if len(record_ids) != len(records):
+            raise ValueError("Duplicate event record ID in existing history")
         if record_ids == self.record_ids:
             return
         self.record_ids = record_ids

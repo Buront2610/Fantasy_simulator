@@ -56,6 +56,26 @@ def test_event_query_helpers_return_index_snapshots() -> None:
     assert events_by_kind(event_index, records, "battle") == [records[0]]
 
 
+def test_query_cache_tracks_replacements_and_only_the_current_location_references() -> None:
+    index = EventHistoryIndex()
+    initial = WorldEventRecord(record_id="id", description="old", kind="meeting")
+    records = [initial]
+    assert index.by_record_id(records, "id") is initial
+    replacement = WorldEventRecord(record_id="id", description="new", kind="meeting")
+    records[0] = replacement
+    assert index.by_record_id(records, "id") is replacement
+    assert index.by_kind_value(records, "meeting")[0] is replacement
+    replacement.impacts = [{"target_type": "location", "target_id": "ridge"}]
+    replacement.render_params["endpoint_location_ids"] = ["pass"]
+    assert index.by_location_id(records, "ridge") == records
+    assert index.by_location_id(records, "pass") == records
+    replacement.impacts[0]["target_id"] = "valley"
+    replacement.render_params["endpoint_location_ids"].clear()
+    assert index.by_location_id(records, "ridge") == []
+    assert index.by_location_id(records, "pass") == []
+    assert index.by_location_id(records, "valley") == records
+
+
 def test_location_queries_include_record_location_metadata() -> None:
     event_index = EventHistoryIndex()
     records = [

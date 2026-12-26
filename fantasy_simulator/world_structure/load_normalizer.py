@@ -21,8 +21,10 @@ def ensure_unique_event_record_ids(event_records: Sequence[WorldEventRecord]) ->
     """Fail fast when canonical history contains duplicate record IDs."""
     seen: set[str] = set()
     for record in event_records:
+        if not isinstance(record.record_id, str) or not record.record_id.strip():
+            raise ValueError("record_id must be a nonblank string")
         if record.record_id in seen:
-            raise ValueError(f"Duplicate event record ID during rebuild: {record.record_id!r}")
+            raise ValueError(f"Duplicate event record ID: {record.record_id!r}")
         seen.add(record.record_id)
 
 

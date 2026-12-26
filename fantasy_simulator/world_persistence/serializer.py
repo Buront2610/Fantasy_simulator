@@ -66,6 +66,7 @@ def _append_topology_payload(world: Any, result: Dict[str, Any]) -> None:
 
 def serialize_world_state(world: Any) -> Dict[str, Any]:
     """Build the serialized payload for a world instance."""
+    world._ensure_unique_event_record_ids()
     saved_integer(world.year, "world.year")
     saved_integer(world.language_origin_year, "language_origin_year")
     validate_language_history(world._setting_bundle.world_definition, world.language_evolution_history, world.year)
