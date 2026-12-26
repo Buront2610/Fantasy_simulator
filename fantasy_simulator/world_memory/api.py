@@ -110,12 +110,18 @@ class WorldConflictMixin:
             raise ValueError("war requires two faction IDs")
         first, second = first.strip(), second.strip()
         a, b = aliases.get(first, first), aliases.get(second, second)
-        if a and a == b:
-            raise ValueError("war requires two distinct factions")
         known = aliases.keys() if allowed is None else allowed
         if (not ending or allowed is not None) and (first not in known or second not in known):
             # The command validator reports unknown IDs against the caller's explicit list.
             return first, second, known
+        if ending:
+            # v9 allowed simultaneous spellings of a pair, even a key against its own display name.
+            # Close the exact legacy declaration first. Never create a new self-war.
+            exact = world_arcs.find_active_war_arc(self, first, second)
+            if exact is not None:
+                return first, second, exact.participant_faction_ids
+        if a and a == b:
+            raise ValueError("war requires two distinct factions")
         for arc in world_arcs.active_world_arcs(self, kind="war"):
             participants = {aliases.get(name, name): name for name in arc.participant_faction_ids}
             if a in participants and b in participants:

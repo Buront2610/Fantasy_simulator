@@ -253,3 +253,79 @@ def test_migration_reuses_one_war_until_peace_and_starts_a_fresh_one_afterwards(
     bad["world_arcs"][0]["metadata"]["resolution_record_id"] = renewed.record_id
     with pytest.raises(ValueError, match="resolution"):
         World.from_dict(bad)
+
+
+@pytest.mark.parametrize("edit", ["missing", "hide", "revert", "detach"])
+def test_war_log_cannot_be_deleted_or_rewound_past_recorded_peace(edit) -> None:
+    world = _war_world()
+    arc, = world.world_arcs
+    previous = arc.to_dict()
+    world.apply_war_ended(*arc.participant_faction_ids, day=3)
+    saved = world.to_dict()
+    assert not World.from_dict(saved).world_arcs[0].is_active
+    if edit == "missing":
+        saved.pop("world_arcs")
+    elif edit == "hide":
+        saved["world_arcs"][0]["kind"] = "weather"
+    elif edit == "revert":
+        saved["world_arcs"] = [previous]
+    else:
+        saved["world_arcs"] = []
+    with pytest.raises(ValueError):
+        World.from_dict(saved)
+    world.world_arcs.clear()
+    with pytest.raises(ValueError, match="missing its war"):
+        world.to_dict()
+
+
+@pytest.mark.parametrize("edit", ["attacker", "winner", "participants", "order", "gap", "last_year", "belligerents"])
+def test_war_battles_require_their_actual_sides_and_place_in_the_log(edit) -> None:
+    from random import Random
+
+    world = _war_world()
+    for seed in (7, 9):
+        battle = generate_war_arc_pulse(world, month=1, day=1, rng=Random(seed))
+        assert battle and battle.kind == "war_battle"
+    saved = world.to_dict()
+    assert World.from_dict(saved).to_dict() == saved
+    arc, = saved["world_arcs"]
+    first = next(event for event in saved["event_records"] if event["kind"] == "war_battle")
+    if edit == "order":
+        arc["related_event_ids"][1:] = reversed(arc["related_event_ids"][1:])
+    elif edit == "gap":
+        arc["related_event_ids"].pop(1)
+    elif edit == "last_year":
+        arc["last_year"] = 0
+    elif edit == "belligerents":
+        saved["event_records"][0]["render_params"]["belligerent_faction_ids"][0] = "third-party"
+    elif edit == "participants":
+        first["render_params"]["participant_faction_ids"][0] = "third-party"
+    else:
+        first["render_params"][f"{edit}_faction_id"] = "third-party"
+    with pytest.raises(ValueError):
+        World.from_dict(saved)
+
+
+def test_standalone_peace_can_resolve_a_war_from_the_setting() -> None:
+    world = World()
+    world.apply_war_ended("stormwatch_wardens", "silverbrook_merchant_league")
+    assert not World.from_dict(world.to_dict()).world_arcs
+
+
+def test_legacy_duplicate_faction_spellings_can_finish_but_cannot_restart() -> None:
+    world = _war_world()
+    faction = world.setting_bundle.world_definition.faction_entries()[0]
+    data = world.to_dict()
+    arc, = data["world_arcs"]
+    event = data["event_records"][0]["render_params"]
+    a, b = faction.key, faction.display_name
+    arc["participant_faction_ids"] = [a, b]
+    event["belligerent_faction_ids"] = [a, b]
+    for info in (arc["metadata"], event):
+        info.update(aggressor_faction_id=a, target_faction_id=b)
+    restored = World.from_dict(data)
+    restored.apply_war_ended(b, a)
+    ended = World.from_dict(restored.to_dict())
+    assert not ended.world_arcs[0].is_active
+    with pytest.raises(ValueError, match="distinct factions"):
+        ended.apply_war_declaration(a, b)

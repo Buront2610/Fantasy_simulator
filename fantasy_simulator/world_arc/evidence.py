@@ -24,7 +24,22 @@ def _participants(event: WorldEventRecord) -> tuple[str, str]:
         raise ValueError("War record requires two faction IDs")
     if aggressor.strip() == target.strip():
         raise ValueError("War record must identify two distinct factions")
+    belligerents = params.get("belligerent_faction_ids", [aggressor, target])
+    if not isinstance(belligerents, (tuple, list)) or list(belligerents) != [aggressor, target]:
+        raise ValueError("War record belligerents disagree with its factions")
     return aggressor, target
+
+
+def _validate_battle(event: WorldEventRecord, pair: tuple[str, str]) -> None:
+    # v8 location-only battles may have none of these fields.
+    params = event.render_params
+    factions = params.get("participant_faction_ids", pair)
+    if not isinstance(factions, (list, tuple)) or tuple(factions) not in (pair, pair[::-1]):
+        raise ValueError("Battle belongs to another faction pair")
+    for first, second in (("attacker_faction_id", "defender_faction_id"), ("winner_faction_id", "loser_faction_id")):
+        if first in params or second in params:
+            if (params.get(first), params.get(second)) not in (pair, pair[::-1]):
+                raise ValueError("Battle names factions outside the war")
 
 
 def _validate_declaration(world: World, arc: WorldArc, event: WorldEventRecord) -> tuple[str, str]:
@@ -51,7 +66,7 @@ def _validate_declaration(world: World, arc: WorldArc, event: WorldEventRecord) 
     return war_pair(aggressor, target)
 
 
-def _validate_war(world: World, arc: WorldArc, history: list[WorldEventRecord]) -> tuple[str, str]:
+def _validate_war(world: World, arc: WorldArc, history: list[WorldEventRecord]) -> None:
     if not history or arc.phase not in ("active", "resolved"):
         raise ValueError("War arc requires a declaration and a valid phase")
     pair = _validate_declaration(world, arc, history[0])
@@ -63,6 +78,8 @@ def _validate_war(world: World, arc: WorldArc, history: list[WorldEventRecord]) 
             raise ValueError("War event belongs to another arc")
         if event.kind in ("war_declared", "war_ended") and war_pair(*_participants(event)) != pair:
             raise ValueError("War event refers to another faction pair")
+        if event.kind == "war_battle":
+            _validate_battle(event, pair)
         if event.kind == "war_ended" and event is not last:
             raise ValueError("War arc continued after its resolution")
     resolved = last.kind == "war_ended"
@@ -70,13 +87,45 @@ def _validate_war(world: World, arc: WorldArc, history: list[WorldEventRecord]) 
         raise ValueError("War arc phase differs from its last event")
     if arc.metadata.get("resolution_record_id") != (last.record_id if resolved else None):
         raise ValueError("War arc has an inconsistent resolution record")
-    return pair
+
+
+def _check_war_timelines(world: World, owners: dict[str, WorldArc]) -> None:
+    """Cross-check from the map's side too. A truncated arc cannot undo a recorded peace."""
+    open_wars: dict[tuple[str, str], WorldArc] = {}
+    positions: dict[str, int] = {}
+    for event in world.event_records:
+        owner = owners.get(event.record_id)
+        if owner is not None:
+            position = positions.get(owner.arc_id, 0)
+            if owner.related_event_ids[position] != event.record_id:
+                raise ValueError("War events must follow the order of the world history")
+            positions[owner.arc_id] = position + 1
+        if event.kind == "war_battle" and "arc_id" in event.render_params and owner is None:
+            raise ValueError("Battle refers to a war that does not contain it")
+        if event.kind not in ("war_declared", "war_ended"):
+            continue
+        # Older descriptive entries may have only a kind. They did not start a process.
+        if owner is None and not _is_war_command(event):
+            continue
+        pair = war_pair(*_participants(event))
+        if event.kind == "war_declared":
+            if owner is None or open_wars.setdefault(pair, owner) is not owner:
+                raise ValueError("Declaration is missing its war or starts a second one before peace")
+        elif open_wars.pop(pair, None) is not owner:
+            # A war already in the setting can end without a declaration in the log.
+            raise ValueError("Peace is missing from the declared war")
+
+
+def _is_war_command(event: WorldEventRecord) -> bool:
+    return event.summary_key == f"events.{event.kind}.summary" or (
+        "aggressor_faction_id" in event.render_params and "target_faction_id" in event.render_params
+    )
 
 
 def validate_world_arcs(world: World, records: Mapping[str, WorldEventRecord]) -> None:
     """Both serialization directions must keep the evidence needed by the next war pulse."""
     seen: set[str] = set()
-    active: set[tuple[str, str]] = set()
+    owners: dict[str, WorldArc] = {}
     for arc in world.world_arcs:
         if not arc.arc_id.strip() or arc.arc_id in seen:
             raise ValueError("World arc IDs must be unique and non-empty")
@@ -87,8 +136,9 @@ def validate_world_arcs(world: World, records: Mapping[str, WorldEventRecord]) -
         if len(set(links)) != len(links) or any(key not in records for key in links):
             raise ValueError("World arc has duplicate or unknown events")
         if arc.kind == "war":
-            pair = _validate_war(world, arc, [records[key] for key in links])
-            if arc.is_active:
-                if pair in active:
-                    raise ValueError("Two active wars between the same factions")
-                active.add(pair)
+            _validate_war(world, arc, [records[key] for key in links])
+            for key in links:
+                if key in owners:
+                    raise ValueError("Two wars cannot own the same event")
+                owners[key] = arc
+    _check_war_timelines(world, owners)

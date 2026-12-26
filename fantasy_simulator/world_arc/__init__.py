@@ -39,13 +39,11 @@ class WorldArc:
         self.last_month = max(1, int(self.last_month))
         self.last_day = max(1, int(self.last_day))
         self.cause_event_id = self._optional_string(self.cause_event_id, "cause_event_id")
-        self.related_event_ids = list(dict.fromkeys(
-            self._string_list(self.related_event_ids, "related_event_ids")
-        ))
-        self.location_ids = tuple(dict.fromkeys(self._string_list(self.location_ids, "location_ids")))
-        self.participant_faction_ids = tuple(dict.fromkeys(
+        self.related_event_ids = self._string_list(self.related_event_ids, "related_event_ids")
+        self.location_ids = tuple(self._string_list(self.location_ids, "location_ids"))
+        self.participant_faction_ids = tuple(
             self._string_list(self.participant_faction_ids, "participant_faction_ids")
-        ))
+        )
         if not isinstance(self.metadata, dict):
             raise ValueError("metadata must be a dict")
         self.metadata = deepcopy(self.metadata)
@@ -92,7 +90,7 @@ class WorldArc:
         last_day = saved_integer(data.get("last_day", start_day), "last_day")
         if min(start_month, start_day, last_month, last_day) < 1:
             raise ValueError("World arc months and days must be positive")
-        return cls(
+        arc = cls(
             arc_id=cls._require_string(data.get("arc_id"), "arc_id"),
             kind=cls._require_string(data.get("kind"), "kind"),
             phase=cls._require_string(data.get("phase", "active"), "phase"),
@@ -111,6 +109,9 @@ class WorldArc:
             )),
             metadata=deepcopy(data.get("metadata", {})),
         )
+        # 0 defaults to start_year only for a newly constructed arc. It may be a real saved date.
+        arc.last_year = last_year
+        return arc
 
     @staticmethod
     def _require_string(value: Any, field_name: str) -> str:
