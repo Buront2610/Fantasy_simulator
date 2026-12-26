@@ -119,9 +119,18 @@ def can_participate(char: Character, world: World, event: str) -> bool:
     return life_stages(char, world).allows(char.age, event)
 
 
+def available_for_event(actor: Character) -> bool:
+    """Ambient events cannot move, commit or fight actors already on a mission."""
+    return actor.alive and actor.active_adventure_id is None and actor.injury_status != "dying"
+
+
 def require_participants(world: World, event: str, *actors: Character) -> None:
     """Reject an ineligible direct command before it can mutate state or consume randomness."""
+    if len(actors) > 1 and len({actor.char_id for actor in actors}) != len(actors):
+        raise ValueError(f"Expected distinct participants for {event}")
     for actor in actors:
+        if not available_for_event(actor):
+            raise ValueError(f"Character {actor.char_id} unavailable for {event}")
         if not can_participate(actor, world, event):
             raise ValueError(f"Life stage does not allow {event} for {actor.char_id}")
 

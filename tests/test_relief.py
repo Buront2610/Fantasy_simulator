@@ -417,7 +417,9 @@ def test_the_worlds_reply_is_visible_after_the_menu_and_disappears_on_next_redra
         _show_results(sim, UIContext(inp, out), has_unsaved_changes=False)
         assert sim.elapsed_days == 280
         start, after, cancel = [i for i, text in enumerate(out.lines) if text == tr("what_to_view")]
-        notice = tr("watch.closed", name=sim.world.get_character_by_id("ivo").name)
+        patient = sim.world.get_character_by_id("ivo")
+        assert patient.injury_status == "serious"
+        notice = tr("watch.closed", name=patient.name, condition=tr("injury_status_serious"))
         assert tr("watch.send_hint", number=5) in "\n".join(out.lines[start:after])
         last = next(i for i in range(after, cancel) if tr("watch.last", event="").strip() in out.lines[i])
         assert out.lines.count(notice) == 1 and after < last < out.lines.index(notice) < cancel

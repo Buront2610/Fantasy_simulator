@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..character_model.culture import MarriageCustoms, prefer_sparring
 from ..character_model.kinship import spouse_status
-from ..character_model.life_stages import can_participate, life_stages
+from ..character_model.life_stages import available_for_event, can_participate, life_stages
 from .lifecycle import is_character_mature
 from ..world_event.models import EventResult
 from .combat import resolve_sparring_event
@@ -41,8 +41,7 @@ def eligible_random_event_characters(
     return [
         char
         for char in characters
-        if char.alive and char.active_adventure_id is None and char.injury_status != "dying"
-        and (world is None or _matches_stage(char, world, event))
+        if available_for_event(char) and (world is None or _matches_stage(char, world, event))
     ]
 
 

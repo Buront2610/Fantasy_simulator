@@ -296,7 +296,7 @@ def _show_update(sim: Simulator, ctx: UIContext, result: dict[str, Any], header:
         if call["status"] == "closed":
             actor = sim.world.get_character_by_id(call["target_id"])
             if actor:
-                ctx.out.print_wrapped(tr("watch.closed", name=actor.name), indent=2)
+                ctx.out.print_wrapped(tr("watch.closed", name=actor.name, condition=_condition(actor)), indent=2)
     for item in result["changed_journeys"]:
         run = sim.world.get_adventure_by_id(item["adventure_id"])
         if run:

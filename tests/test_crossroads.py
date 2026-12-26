@@ -10,12 +10,26 @@ from fantasy_simulator.i18n import get_locale, set_locale, tr, use_locale
 from fantasy_simulator.main import main
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.app.crossroads import DEPOT, JOURNEYS, new_crossroads, opening_repairs
+from fantasy_simulator.app.crossroads import DEPOT, JOURNEYS, new_crossroads, opening_repairs, send_mira
 from fantasy_simulator.ui.screen_cargo import repair_lines
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_language.inscriptions import read_inscription
 from tests.test_adventure_decisions import _ctx
+
+
+def test_a_journey_cannot_pull_a_courier_off_their_itinerary(tmp_path):
+    sim = new_crossroads()
+    send_mira(sim, opening_repairs(sim)[0].order)
+    sim.advance_days(1)
+    carrier = sim.world.get_character_by_id("mira")
+    before = deepcopy(sim.to_dict())
+    with pytest.raises(ValueError, match="unavailable"):
+        sim.event_system.event_journey(carrier, sim.world, rng=sim.rng)
+    assert sim.to_dict() == before
+    path = str(tmp_path / "courier.json")
+    assert save_simulation(sim, path)
+    assert load_simulation(path, restore_locale=False).to_dict() == before
 
 
 def silver(sim):

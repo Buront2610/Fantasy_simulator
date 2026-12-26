@@ -251,23 +251,43 @@ def test_newborn_learns_only_from_present_parents_then_can_depart(world):
 
 @pytest.mark.parametrize("event", ["battle", "marriage", "birth", "meeting", "journey", "skill_training",
                                    "discovery", "relationship_turning_point"])
-def test_direct_ineligible_event_is_atomic(world, event):
-    young = actor(world, "young", 0)
+@pytest.mark.parametrize("case", ["child", "dead", "dying", "away"])
+def test_direct_ineligible_event_is_atomic(world, event, case):
+    candidate = actor(world, "candidate", 0 if case == "child" else 20)
     adult = actor(world, "adult", 20)
+    if case == "dead":
+        candidate.alive = False
+    elif case == "dying":
+        candidate.injury_status = "dying"
+    elif case == "away":
+        candidate.active_adventure_id = "working"
     es = EventSystem()
     rng = random.Random(5)
-    before = (world.to_dict(), young.to_dict(), adult.to_dict(), rng.getstate())
-    assert es.generate_random_event([young], world, rng) is None
-    with pytest.raises(ValueError, match="Life stage"):
+    before = (world.to_dict(), candidate.to_dict(), adult.to_dict(), rng.getstate())
+    assert es.generate_random_event([candidate], world, rng) is None
+    error = "Life stage" if case == "child" else "unavailable"
+    if case == "dead" and event == "birth":
+        error = "living parents"
+    with pytest.raises(ValueError, match=error):
         if event == "birth":
-            resolve_birth_event(adult, young, world, rng)
+            resolve_birth_event(adult, candidate, world, rng)
         elif event == "relationship_turning_point":
-            resolve_relationship_turning_point_event(adult, young, world, rng)
+            resolve_relationship_turning_point_event(adult, candidate, world, rng)
         elif event in ("battle", "marriage", "meeting"):
-            getattr(es, "event_" + event)(adult, young, world, rng)
+            getattr(es, "event_" + event)(adult, candidate, world, rng)
         else:
-            getattr(es, "event_" + event)(young, world, rng)
-    assert (world.to_dict(), young.to_dict(), adult.to_dict(), rng.getstate()) == before
+            getattr(es, "event_" + event)(candidate, world, rng)
+    assert (world.to_dict(), candidate.to_dict(), adult.to_dict(), rng.getstate()) == before
+
+
+@pytest.mark.parametrize("event", ["battle", "meeting", "marriage"])
+def test_one_person_cannot_play_both_roles_in_a_pair_event(world, event):
+    adult = actor(world, "adult", 20)
+    rng = random.Random(3)
+    before = (adult.to_dict(), rng.getstate())
+    with pytest.raises(ValueError, match="distinct"):
+        getattr(EventSystem(), "event_" + event)(adult, adult, world, rng)
+    assert (adult.to_dict(), rng.getstate()) == before
 
 
 def test_formation_filters_leader_and_members_before_random_draws(world):
