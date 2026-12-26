@@ -11,11 +11,12 @@ from ..character_model.culture import validate_memberships
 from ..i18n import get_locale
 from ..narrative.template_history import TemplateHistory
 from ..world_core.schema import CURRENT_SCHEMA_VERSION, saved_integer
-from .timeline_seasons import SEASONAL_ATTRIBUTES
 from ..world_event.watch import WatchTarget
+from .timeline_seasons import SEASONAL_ATTRIBUTES, SeasonalDelta
 
 if TYPE_CHECKING:
     from ..world import World
+    from ..world_location.state import LocationState
 
 
 def _validate_progress(data: Dict[str, Any]) -> None:
@@ -50,6 +51,28 @@ def _validate_active_journeys(world: World) -> None:
             raise ValueError(f"Character references an unrelated active adventure: {actor.char_id!r}")
 
 
+def _seasonal_delta(
+    entry: object, sites: dict[str, LocationState], seen: set[tuple[str, str]],
+) -> SeasonalDelta:
+    """Each reversal must affect one live site and field exactly once."""
+    if not isinstance(entry, dict):
+        raise ValueError("Invalid seasonal modifier entry")
+    site_id = entry.get("location_id")
+    attr = entry.get("attribute")
+    if not isinstance(site_id, str) or not site_id or site_id not in sites:
+        raise ValueError("Unknown seasonal modifier location")
+    if not isinstance(attr, str) or attr not in SEASONAL_ATTRIBUTES:
+        raise ValueError("Unknown seasonal modifier attribute")
+    if (site_id, attr) in seen:
+        raise ValueError("Duplicate seasonal modifier")
+    delta = saved_integer(entry.get("applied_delta"), "seasonal modifier delta")
+    # Store the actual difference between two clamped values, independent of later rule changes.
+    if not -100 <= delta <= 100:
+        raise ValueError("Impossible seasonal modifier delta")
+    seen.add((site_id, attr))
+    return sites[site_id], attr, delta
+
+
 class EnginePersistenceMixin:
     """Persist and restore simulator-owned state."""
 
@@ -67,7 +90,7 @@ class EnginePersistenceMixin:
         starting_population: int
         rng: random.Random
         id_rng: random.Random
-        _active_seasonal_deltas: list[tuple[Any, str, int]]
+        _active_seasonal_deltas: list[SeasonalDelta]
         memorial_template_history: TemplateHistory
         alias_template_history: TemplateHistory
 
@@ -112,43 +135,25 @@ class EnginePersistenceMixin:
 
     def _serialize_active_seasonal_deltas(self) -> list[dict[str, Any]]:
         """Return in-progress seasonal modifiers in a save-friendly shape."""
+        sites = {site.id: site for site in self.world.grid.values()}
+        seen: set[tuple[str, str]] = set()
         payload: list[dict[str, Any]] = []
         for loc, attr, applied_delta in self._active_seasonal_deltas:
-            location_id = getattr(loc, "id", None)
-            if not location_id:
-                continue
-            payload.append({
-                "location_id": location_id,
-                "attribute": str(attr),
-                "applied_delta": int(applied_delta),
-            })
+            entry = {"location_id": getattr(loc, "id", None), "attribute": attr, "applied_delta": applied_delta}
+            bound, _, _ = _seasonal_delta(entry, sites, seen)
+            if bound is not loc:
+                raise ValueError("Detached seasonal modifier location")
+            payload.append(entry)
         return payload
 
     @staticmethod
-    def _restore_active_seasonal_deltas(world: Any, payload: Any) -> list[tuple[Any, str, int]]:
+    def _restore_active_seasonal_deltas(world: World, payload: object) -> list[SeasonalDelta]:
         """Rebind serialized seasonal modifiers to loaded LocationState objects."""
         if not isinstance(payload, list):
-            return []
-        active_deltas: list[tuple[Any, str, int]] = []
-        for entry in payload:
-            if not isinstance(entry, dict):
-                continue
-            location_id = entry.get("location_id")
-            attr = entry.get("attribute")
-            applied_delta = entry.get("applied_delta")
-            if not isinstance(attr, str) or attr not in SEASONAL_ATTRIBUTES:
-                raise ValueError("Unknown seasonal modifier attribute")
-            if not isinstance(location_id, str) or applied_delta is None:
-                continue
-            loc = world.get_location_by_id(location_id)
-            if loc is None:
-                continue
-            try:
-                delta_value = int(applied_delta)
-            except (TypeError, ValueError):
-                continue
-            active_deltas.append((loc, attr, delta_value))
-        return active_deltas
+            raise ValueError("Invalid seasonal modifier list")
+        sites = {site.id: site for site in world.grid.values()}
+        seen: set[tuple[str, str]] = set()
+        return [_seasonal_delta(entry, sites, seen) for entry in payload]
 
     def to_dict(self) -> Dict[str, Any]:
         """Serialise simulator state.

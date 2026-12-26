@@ -1356,15 +1356,18 @@ class TestSeasonalModifiers:
     def test_summer_sea_increases_traffic(self):
         world = World(name="TestWorld", year=1000)
         sim = Simulator(world, events_per_year=0, seed=1)
-        sea_locs = [loc for loc in world.grid.values() if loc.region_type == "sea"]
-        if not sea_locs:
-            pytest.skip("No sea locations in default world")
-        loc = sea_locs[0]
-        original_traffic = loc.traffic
+        loc = next((site for site in world.grid.values() if site.region_type == "sea"), None)
+        if loc is None:
+            loc = next(iter(world.grid.values()))
+            loc.region_type = "sea"
+        loc.traffic, loc.danger = 93, 6
         sim._apply_seasonal_modifiers(7)  # July = summer
-        assert loc.traffic > original_traffic or loc.traffic == 100
-        sim._revert_seasonal_modifiers()
-        assert loc.traffic == original_traffic
+        assert (loc.traffic, loc.danger) == (100, 0)
+        restored = Simulator.from_dict(sim.to_dict())
+        for current in (sim, restored):
+            current._revert_seasonal_modifiers()
+            site = current.world.get_location_by_id(loc.id)
+            assert (site.traffic, site.danger) == (93, 6)
 
     def test_winter_forest_increases_danger(self):
         world = World(name="TestWorld", year=1000)

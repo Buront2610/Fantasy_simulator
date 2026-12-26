@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from types import SimpleNamespace
 
 import pytest
@@ -55,6 +56,46 @@ def test_all_normal_seasonal_fields_roundtrip() -> None:
         restored._revert_seasonal_modifiers()
         assert restored.world.to_dict()["grid"] == sim.world.to_dict()["grid"]
     assert sampled == SEASONAL_ATTRIBUTES
+
+
+@pytest.mark.parametrize("bad", [
+    None, {}, ["danger"], [{"attribute": "danger"}],
+    {"location_id": "missing"}, {"location_id": ""}, {"attribute": "id"}, {"attribute": []},
+    {"applied_delta": "1"}, {"applied_delta": True}, {"applied_delta": 1.5}, {"applied_delta": None},
+    {"applied_delta": 101}, {"applied_delta": -101},
+])
+def test_corrupt_seasonal_reversals_are_not_silently_dropped_or_coerced(bad) -> None:
+    sim = Simulator(World(), seed=17)
+    sim._apply_seasonal_modifiers(1)
+    state = sim.to_dict()
+    if isinstance(bad, dict) and bad:
+        state["active_seasonal_deltas"][0].update(bad)
+    else:
+        state["active_seasonal_deltas"] = bad
+    with pytest.raises(ValueError, match="seasonal"):
+        Simulator.from_dict(state)
+
+
+def test_seasonal_reversions_must_apply_exactly_once_to_the_live_site() -> None:
+    sim = Simulator(World(), seed=17)
+    sim._apply_seasonal_modifiers(1)
+    state = sim.to_dict()
+    entries = state["active_seasonal_deltas"]
+    entries.append(dict(entries[0]))
+    with pytest.raises(ValueError, match="seasonal"):
+        Simulator.from_dict(state)
+    del state["active_seasonal_deltas"]
+    assert Simulator.from_dict(state).to_dict()["active_seasonal_deltas"] == []
+
+    loc, attr, delta = sim._active_seasonal_deltas[0]
+    sim._active_seasonal_deltas.append((loc, attr, delta))
+    with pytest.raises(ValueError, match="seasonal"):
+        sim.to_dict()
+    sim._active_seasonal_deltas.pop()
+    for invalid in ((copy(loc), attr, delta), (loc, attr, True), (loc, "id", 1), (None, attr, delta)):
+        sim._active_seasonal_deltas[0] = invalid
+        with pytest.raises(ValueError, match="seasonal"):
+            sim.to_dict()
 
 
 @pytest.mark.parametrize("locale", ["ja", "en"])
