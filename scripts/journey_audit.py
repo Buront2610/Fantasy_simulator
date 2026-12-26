@@ -57,8 +57,8 @@ class JourneyObserver(Simulator):
         self.totals["critical_days"] += sum(a.injury_status in ("serious", "dying") for a in living.values())
         self.concurrency[len(self.world.active_adventures)] += 1
 
-    def _commit_adventure_start(self, run: Any, members: list[Character]) -> None:
-        super()._commit_adventure_start(run, members)
+    def _commit_adventure_start(self, run: Any, members: list[Character], *, requested: bool = False) -> None:
+        super()._commit_adventure_start(run, members, requested=requested)
         self.totals["starts"] += 1
         if run.objective and run.objective.purpose == "rescue":
             self.totals["rescue_starts"] += 1

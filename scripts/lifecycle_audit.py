@@ -41,8 +41,8 @@ class _Observer(Simulator):
         if not life_stages(actor, self.world).mature(actor.age):
             self.immature[kind] += 1
 
-    def _commit_adventure_start(self, run, members):
-        super()._commit_adventure_start(run, members)
+    def _commit_adventure_start(self, run, members, *, requested=False):
+        super()._commit_adventure_start(run, members, requested=requested)
         for member in members:
             self._note("leader" if member.char_id == run.character_id else "companion", member)
 

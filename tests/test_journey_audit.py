@@ -1,8 +1,10 @@
 """Measurement must neither reserve people nor change simulation outcomes."""
 
 from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.simulation.adventure_objectives import try_start_rescue
 from fantasy_simulator.ui.screen_simulation import _build_default_world
 from scripts.journey_audit import JourneyObserver, _first_pause, aggregate, family_days, measure
+from scripts.lifecycle_audit import _build
 
 
 def test_family_opportunity_is_per_person_not_per_pair():
@@ -32,6 +34,20 @@ def test_observing_and_pausing_preserve_the_entire_simulation():
     assert sum(sim.concurrency.values()) == sim.elapsed_days
     if first:
         assert first["estimated"] and first["reason"] and first["deadline"] is not None
+
+
+def test_both_audits_keep_counting_autonomous_rescues_without_recording_a_player_order():
+    for sim in (JourneyObserver(7), _build(7, 80)):
+        leader, patient = sim.world.characters[:2]
+        patient.residence_location_id = next(site for site in sim.world.location_ids if site != leader.location_id)
+        patient.location_id = leader.location_id
+        patient.injury_status = "serious"
+        assert try_start_rescue(sim, [leader])
+        assert "player_action" not in sim.world.event_records[-1].render_params
+        if isinstance(sim, JourneyObserver):
+            assert sim.totals["rescue_starts"] == 1
+        else:
+            assert sim.counts["leader"] == 1
 
 
 def test_pooled_counts_use_the_number_of_observed_days():
