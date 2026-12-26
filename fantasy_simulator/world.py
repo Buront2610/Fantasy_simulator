@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
 
 from .assets.ledger import AssetLedger
+from .world_arc import WorldArc
 from .world_event.models import WorldEventRecord
 from .language.engine import LanguageEngine, fallback_evolution_targets
 from .language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
@@ -130,7 +131,7 @@ class World(
         # - event_records is the canonical structured history for all new reads.
         # - event_log is a read-only projection from canonical history.
         self.event_records: List[WorldEventRecord] = []
-        self.world_arcs: List[Any] = []
+        self.world_arcs: List[WorldArc] = []
         self._event_index = EventHistoryIndex()
         self.event_impact_rules: Dict[str, Dict[str, int]] = clone_default_event_impact_rules()
         self.propagation_rules: Dict[str, Dict[str, Any]] = clone_default_propagation_rules()

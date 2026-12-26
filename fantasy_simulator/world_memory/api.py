@@ -40,11 +40,10 @@ from . import (
 )
 from ..world_core.records import MemorialRecord
 
+if TYPE_CHECKING:
+    from ..content.setting_bundle import SettingBundle
+
 __all__ = ["WorldConflictMixin", "WorldLocationLookupMixin", "WorldMemoryMixin"]
-
-
-def _setting_entry_key(name: str) -> str:
-    return name.strip().lower().replace(" ", "_").replace("-", "_").replace("'", "")
 
 
 def _render_world_change_description(
@@ -83,7 +82,7 @@ class WorldConflictMixin:
         MAX_LIVE_TRACES: int
         _location_id_index: Dict[str, LocationState]
 
-        def _known_faction_ids_from_setting_bundle(self) -> set[str] | None: ...
+        def _known_faction_ids_from_setting_bundle(self) -> set[str]: ...
 
         def _world_change_description(
             self,
@@ -230,6 +229,7 @@ class WorldMemoryMixin:
         grid: Dict[Tuple[int, int], LocationState]
         routes: Any
         terrain_map: Any
+        _setting_bundle: SettingBundle
         memorials: Dict[str, MemorialRecord]
         _location_id_index: Dict[str, LocationState]
         _location_name_index: Dict[str, LocationState]
@@ -259,25 +259,9 @@ class WorldMemoryMixin:
             world_context=self,
         )
 
-    def _known_faction_ids_from_setting_bundle(self) -> set[str] | None:
-        bundle = getattr(self, "_setting_bundle", None)
-        if bundle is None:
-            bundle = getattr(self, "setting_bundle", None)
-        world_definition = getattr(bundle, "world_definition", None)
-        faction_entries = getattr(world_definition, "faction_entries", None)
-        if not callable(faction_entries):
-            return None
-
-        faction_ids: set[str] = set()
-        for entry in faction_entries():
-            key = getattr(entry, "key", "")
-            display_name = getattr(entry, "display_name", "")
-            if isinstance(key, str) and key:
-                faction_ids.add(key)
-            if isinstance(display_name, str) and display_name:
-                faction_ids.add(display_name)
-                faction_ids.add(_setting_entry_key(display_name))
-        return faction_ids
+    def _known_faction_ids_from_setting_bundle(self) -> set[str]:
+        entries = self._setting_bundle.world_definition.faction_entries()
+        return {name for entry in entries for name in (entry.key, entry.display_name) if name}
 
     def _restore_location_rename_state(
         self,

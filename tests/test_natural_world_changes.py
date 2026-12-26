@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from fantasy_simulator.observation import (
     build_era_timeline_projection,
     build_location_history_projection,
@@ -436,3 +438,27 @@ def test_natural_route_changes_preserve_bridges_repair_cuts_and_allow_detours():
     closed = generate_route_world_change(world, month=1, day=1, rng=FirstChoiceRng())
     assert closed.kind == "route_blocked" and closed.render_params["route_id"] != "bridge"
     assert end in world.reachable_location_ids(home)
+
+
+def test_rename_rejects_a_broken_name_lookup_instead_of_assuming_the_name_is_free(monkeypatch) -> None:
+    world = World()
+    before = world.to_dict()
+
+    def unavailable(_name: str) -> None:
+        raise ValueError("index unavailable")
+
+    monkeypatch.setattr(world, "get_location_by_name", unavailable)
+    with pytest.raises(ValueError, match="index unavailable"):
+        generate_rename_world_change(world, month=2, day=3, rng=FirstChoiceRng())
+    assert world.to_dict() == before
+
+
+def test_faction_keys_and_display_names_remain_valid_with_authored_entries() -> None:
+    world = World()
+    entries = world.setting_bundle.world_definition.faction_entries()
+    assert len(entries) >= 2
+    names = [entry.display_name for entry in entries[:2]]
+    assert names != [entry.key for entry in entries[:2]]
+    declaration = world.apply_war_declaration(*names)
+    assert declaration.render_params["aggressor_faction_id"] == names[0]
+    assert declaration.render_params["target_faction_id"] == names[1]

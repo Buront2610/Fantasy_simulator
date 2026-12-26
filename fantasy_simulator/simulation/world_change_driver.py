@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from random import Random
+from typing import TYPE_CHECKING
 
 from ..combat_system.resolution import resolve_combat
 from ..world_event.api import WorldChangeRecording
@@ -14,7 +15,11 @@ from ..world_topology.connectivity import route_change_candidates
 from ..terrain import BIOME_TYPES
 from ..world_language import facade as world_language_facade
 from ..world_arc.management import active_world_arcs, attach_record_to_arc, last_arc_event_id
-from ..world_location.state import clamp_state
+from ..world_location.state import LocationState, clamp_state
+
+if TYPE_CHECKING:
+    from ..world import World
+    from ..world_arc import WorldArc
 
 NATURAL_ERA_KEYS = (
     "age_of_reckoning",
@@ -58,7 +63,7 @@ class WarBandCombatant:
     def apply_stat_delta(self, deltas: dict[str, int]) -> None:
         del deltas
 
-    def update_mutual_relationship(self, other: Any, delta: int, delta_other: int | None = None) -> None:
+    def update_mutual_relationship(self, other: object, delta: int, delta_other: int | None = None) -> None:
         del other, delta, delta_other
 
     def worsen_injury(self) -> str:
@@ -71,50 +76,24 @@ class WarBandCombatant:
         del other_id, tag, source_event_id
 
 
-def _setting_entry_key(name: str) -> str:
-    return name.strip().lower().replace(" ", "_").replace("-", "_").replace("'", "")
-
-
 def _bounded_delta(value: int, *, delta: int) -> int:
     return max(0, min(255, int(value) + delta))
 
 
-def _next_biome(current_biome: str, rng: Any) -> str:
+def _next_biome(current_biome: str, rng: Random) -> str:
     candidates = [biome for biome in BIOME_TYPES if biome != current_biome]
     if not candidates:
         return current_biome
     return rng.choice(sorted(candidates))
 
 
-def _authored_faction_ids(world: Any) -> list[str]:
-    bundle = getattr(world, "_setting_bundle", None)
-    if bundle is None:
-        bundle = getattr(world, "setting_bundle", None)
-    world_definition = getattr(bundle, "world_definition", None)
-    faction_entries = getattr(world_definition, "faction_entries", None)
-    if not callable(faction_entries):
-        return []
-
-    faction_ids: list[str] = []
-    for entry in faction_entries():
-        key = getattr(entry, "key", "")
-        display_name = getattr(entry, "display_name", "")
-        faction_id = key if isinstance(key, str) and key else _setting_entry_key(str(display_name))
-        if faction_id and faction_id not in faction_ids:
-            faction_ids.append(faction_id)
-    return sorted(faction_ids)
+def _authored_faction_ids(world: World) -> list[str]:
+    entries = world._setting_bundle.world_definition.faction_entries()
+    return sorted({entry.key for entry in entries if entry.key})
 
 
-def _authored_faction_relationships(world: Any) -> list[Any]:
-    bundle = getattr(world, "_setting_bundle", None)
-    if bundle is None:
-        bundle = getattr(world, "setting_bundle", None)
-    world_definition = getattr(bundle, "world_definition", None)
-    return list(getattr(world_definition, "faction_relationships", ()))
-
-
-def _affected_location_ids(world: Any, rng: Any) -> tuple[str, ...]:
-    location_ids = sorted(getattr(world, "location_ids", []))
+def _affected_location_ids(world: World, rng: Random) -> tuple[str, ...]:
+    location_ids = sorted(world.location_ids)
     if len(location_ids) <= 2:
         return tuple(location_ids)
     first = rng.choice(location_ids)
@@ -123,15 +102,12 @@ def _affected_location_ids(world: Any, rng: Any) -> tuple[str, ...]:
     return tuple(sorted((first, second)))
 
 
-def _record_and_track_world_change(world: Any, record: Any | None) -> Any | None:
+def _record_and_track_world_change(world: World, record: WorldEventRecord | None) -> WorldEventRecord | None:
     if record is None:
         return None
-    existing_source_event_ids = {getattr(rumor, "source_event_id", None) for rumor in getattr(world, "rumors", [])}
-    existing_source_event_ids.update(
-        getattr(rumor, "source_event_id", None)
-        for rumor in getattr(world, "rumor_archive", [])
-    )
-    if getattr(record, "record_id", None) in existing_source_event_ids:
+    if any(rumor.source_event_id == record.record_id for rumor in world.rumors) or any(
+        rumor.source_event_id == record.record_id for rumor in world.rumor_archive
+    ):
         return record
     rumor = generate_tracked_rumor_from_world_change(record, world=world)
     if rumor is not None:
@@ -143,22 +119,15 @@ def _faction_tag(faction_id: str) -> str:
     return f"faction:{faction_id}"
 
 
-def _location_name_exists(world: Any, name: str) -> bool:
-    try:
-        return world.get_location_by_name(name) is not None
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return False
-
-
 def _faction_name_prefix(faction_id: str) -> str:
     words = faction_id.replace("_", " ").replace("-", " ").title().split()
     return words[0] if words else "Frontier"
 
 
-def _rename_candidates(location: Any) -> list[str]:
+def _rename_candidates(location: LocationState) -> list[str]:
     current_name = str(location.canonical_name).strip()
     base_word = current_name.split()[-1] if current_name.split() else "Hold"
-    faction_id = getattr(location, "controlling_faction_id", None)
+    faction_id = location.controlling_faction_id
     if isinstance(faction_id, str) and faction_id.strip():
         prefix = _faction_name_prefix(faction_id)
         return [
@@ -175,23 +144,23 @@ def _rename_candidates(location: Any) -> list[str]:
     ]
 
 
-def _site_language_for_location(world: Any, location_id: str) -> tuple[str, str]:
-    for seed in world.setting_bundle.world_definition.site_seeds:
+def _site_language_for_location(world: World, location_id: str) -> tuple[str, str]:
+    for seed in world._setting_bundle.world_definition.site_seeds:
         if seed.location_id == location_id:
             return seed.language_key, seed.region_type
     language = world.language_engine.resolve_language(region=location_id)
     return (language.language_key if language is not None else "", "")
 
 
-def _language_rename_candidate_payloads(world: Any, location: Any) -> list[dict[str, str]]:
-    location_id = str(getattr(location, "id", "")).strip()
+def _language_rename_candidate_payloads(world: World, location: LocationState) -> list[dict[str, str]]:
+    location_id = location.id.strip()
     if not location_id:
         return []
     language_key, region_type = _site_language_for_location(world, location_id)
     if not language_key:
         return []
     current_name = str(location.canonical_name).strip()
-    faction_id = str(getattr(location, "controlling_faction_id", "") or "").strip()
+    faction_id = (location.controlling_faction_id or "").strip()
     return [
         {
             "new_name": world.language_engine.generate_toponym(
@@ -208,7 +177,7 @@ def _language_rename_candidate_payloads(world: Any, location: Any) -> list[dict[
     ]
 
 
-def _natural_rename_payload(world: Any, location: Any) -> dict[str, str] | None:
+def _natural_rename_payload(world: World, location: LocationState) -> dict[str, str] | None:
     current_name = str(location.canonical_name).strip()
     fallback_candidates = [
         {"new_name": candidate, "name_source": "fallback_rename_template"}
@@ -216,7 +185,7 @@ def _natural_rename_payload(world: Any, location: Any) -> dict[str, str] | None:
     ]
     for candidate in _language_rename_candidate_payloads(world, location) + fallback_candidates:
         normalized = candidate["new_name"].strip()
-        if normalized and normalized != current_name and not _location_name_exists(world, normalized):
+        if normalized and normalized != current_name and world.get_location_by_name(normalized) is None:
             return {**candidate, "new_name": normalized}
     return None
 
@@ -230,17 +199,17 @@ def _faction_pairs(faction_ids: list[str]) -> list[tuple[str, str]]:
 
 
 def generate_war_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Generate one natural war declaration or war ending from canonical war history."""
     active_arcs = active_world_arcs(world, kind="war")
     if active_arcs and rng.random() < 0.70:
         return generate_war_arc_pulse(world, month=month, day=day, rng=rng, recording=recording)
 
     projection = build_war_map_projection(
-        event_records=getattr(world, "event_records", []),
-        faction_relationships=_authored_faction_relationships(world),
+        event_records=world.event_records,
+        faction_relationships=world._setting_bundle.world_definition.faction_relationships,
     )
     if active_arcs and rng.random() < 0.55:
         arc = rng.choice(active_arcs)
@@ -296,13 +265,13 @@ def generate_war_world_change(
 
 
 def generate_occupation_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Generate one natural location-control shift from active faction-war history."""
     projection = build_war_map_projection(
-        event_records=getattr(world, "event_records", []),
-        faction_relationships=_authored_faction_relationships(world),
+        event_records=world.event_records,
+        faction_relationships=world._setting_bundle.world_definition.faction_relationships,
     )
     if not projection.active_wars:
         return None
@@ -334,9 +303,9 @@ def generate_occupation_world_change(
 
 
 def generate_war_arc_pulse(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Advance one active persistent war arc with a concrete world-change event."""
     active_arcs = active_world_arcs(world, kind="war")
     if not active_arcs:
@@ -350,20 +319,20 @@ def generate_war_arc_pulse(
     return _record_war_battle(world, arc, month=month, day=day, rng=rng, recording=recording)
 
 
-def _valid_arc_location_ids(world: Any, arc: Any) -> list[str]:
+def _valid_arc_location_ids(world: World, arc: WorldArc) -> list[str]:
     location_ids = [
         location_id for location_id in arc.location_ids
         if isinstance(location_id, str) and world.get_location_by_id(location_id) is not None
     ]
     if location_ids:
         return sorted(location_ids)
-    return sorted(getattr(world, "location_ids", []))
+    return sorted(world.location_ids)
 
 
 def _end_war_arc(
-    world: Any, arc: Any, *, month: int, day: int,
+    world: World, arc: WorldArc, *, month: int, day: int,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     aggressor, target = arc.participant_faction_ids[:2]
     return _record_and_track_world_change(
         world,
@@ -381,9 +350,9 @@ def _end_war_arc(
 
 
 def _occupy_war_arc_location(
-    world: Any, arc: Any, *, month: int, day: int, rng: Any,
+    world: World, arc: WorldArc, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     location_ids = _valid_arc_location_ids(world, arc)
     if not location_ids:
         return None
@@ -412,9 +381,9 @@ def _occupy_war_arc_location(
 
 
 def _record_war_battle(
-    world: Any, arc: Any, *, month: int, day: int, rng: Any,
+    world: World, arc: WorldArc, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     location_ids = _valid_arc_location_ids(world, arc)
     faction_ids = list(arc.participant_faction_ids[:2])
     if not location_ids or len(faction_ids) < 2:
@@ -473,11 +442,11 @@ def _record_war_battle(
     return _record_and_track_world_change(world, stored_record)
 
 
-def _war_band(faction_id: str, location_id: str, world: Any) -> WarBandCombatant:
+def _war_band(faction_id: str, location_id: str, world: World) -> WarBandCombatant:
     location = world.get_location_by_id(location_id)
-    danger = int(getattr(location, "danger", 40)) if location is not None else 40
-    safety = int(getattr(location, "safety", 50)) if location is not None else 50
-    controlled_by_faction = getattr(location, "controlling_faction_id", None) == faction_id if location else False
+    danger = location.danger if location is not None else 40
+    safety = location.safety if location is not None else 50
+    controlled_by_faction = location.controlling_faction_id == faction_id if location else False
     home_bonus = 8 if controlled_by_faction else 0
     return WarBandCombatant(
         faction_id=faction_id,
@@ -497,40 +466,32 @@ def _war_band_faction_id(char_id: str) -> str:
     return char_id[len(prefix):] if char_id.startswith(prefix) else char_id
 
 
-def _apply_war_battle_pressure(world: Any, record: WorldEventRecord) -> None:
+def _apply_war_battle_pressure(world: World, record: WorldEventRecord) -> None:
     location = world.get_location_by_id(record.location_id) if record.location_id else None
     if location is None:
         return
-    for attr, delta in {
-        "danger": 10,
-        "rumor_heat": 14,
-        "safety": -7,
-        "mood": -5,
-        "road_condition": -4,
-    }.items():
-        setattr(location, attr, clamp_state(int(getattr(location, attr)) + delta))
+    location.danger = clamp_state(location.danger + 10)
+    location.rumor_heat = clamp_state(location.rumor_heat + 14)
+    location.safety = clamp_state(location.safety - 7)
+    location.mood = clamp_state(location.mood - 5)
+    location.road_condition = clamp_state(location.road_condition - 4)
 
 
 def generate_rename_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Generate one natural official location rename, if a non-conflicting name is available."""
     locations = [
         location
-        for location_id in sorted(getattr(world, "location_ids", []))
+        for location_id in sorted(world.location_ids)
         for location in [world.get_location_by_id(location_id)]
         if location is not None
     ]
     if not locations:
         return None
 
-    controlled = [
-        location
-        for location in locations
-        if isinstance(getattr(location, "controlling_faction_id", None), str)
-        and str(getattr(location, "controlling_faction_id")).strip()
-    ]
+    controlled = [location for location in locations if (location.controlling_faction_id or "").strip()]
     candidates = controlled or locations
     while candidates:
         location = rng.choice(candidates)
@@ -556,11 +517,11 @@ def generate_rename_world_change(
 
 
 def generate_terrain_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Generate one location-linked terrain mutation, if terrain is available."""
-    terrain_map = getattr(world, "terrain_map", None)
+    terrain_map = world.terrain_map
     if terrain_map is None:
         return None
 
@@ -594,9 +555,9 @@ def generate_terrain_world_change(
 
 
 def generate_civilization_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Generate one civilization-phase drift, if it would change the current phase."""
     runtime = world._world_era_runtime()
     era_rules = world._era_runtime_rules()
@@ -628,12 +589,12 @@ def generate_civilization_world_change(
 
 
 def generate_era_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Generate one natural era shift, if a different era key is available."""
     last_era_shift_year = max(
-        (record.year for record in getattr(world, "event_records", []) if record.kind == "era_shifted"),
+        (record.year for record in world.event_records if record.kind == "era_shifted"),
         default=None,
     )
     if (
@@ -663,9 +624,9 @@ def generate_era_world_change(
 
 
 def generate_route_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
+) -> WorldEventRecord | None:
     """Generate one route disruption/reopening world change, if routes are available."""
     routes = sorted(world.routes, key=lambda route: route.route_id)
     if not routes:
@@ -692,10 +653,10 @@ def generate_route_world_change(
 
 
 def generate_world_change(
-    world: Any, *, month: int, day: int, rng: Any,
+    world: World, *, month: int, day: int, rng: Random,
     recording: WorldChangeRecording | None = None,
-) -> Any | None:
-    """Generate one natural world change across the currently wired PR-K slices."""
+) -> WorldEventRecord | None:
+    """Try natural changes without replacement until one can be applied."""
     generators = [
         generate_route_world_change,
         generate_terrain_world_change,
