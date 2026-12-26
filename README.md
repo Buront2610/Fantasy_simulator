@@ -186,6 +186,15 @@ Two couriers are stranded. Mira has enough moon silver to rebuild one road.
 Compare the opening date with the time each courier has left. Asking a writer
 to investigate a letter costs a day and may reveal a different road.
 
+- Use **6 → 1 → 2** to compare both estimates. Press Enter to return to
+  the choice. The deadline is for reopening the road. The courier can get home
+  later. The percentages show the risk of facing a hazard during the work.
+- At the choice, press Enter to inspect the map (**10**) or save (**19**).
+  Return with **18** while both couriers are waiting and Mira can still leave.
+  A pending decision on a journey takes priority on **18**.
+- Try **5 → 6 → 2 → 3** to compare two approaches for Ivo. Going by
+  Eastwatch Tower lowers the risk but brings Ivo home two weeks later.
+  Press Enter and then **3** to take that road.
 - Try **1 → 4** to repair Tess's road and delegate the choice on the journey.
   In the results menu, **5 → 6 → 2** sends Tess to help Ivo. Use **5 → 1**
   for the next update, then repeat to see who comes home.
