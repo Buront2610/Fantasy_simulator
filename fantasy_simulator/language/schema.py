@@ -57,10 +57,19 @@ class SoundChangeRuleDefinition:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SoundChangeRuleDefinition":
+        # An absent target means deletion. A segment ID sequence is never a spelling.
+        if not isinstance(data, dict):
+            raise ValueError("Sound change rule must be an object")
+        for key in ("source_segments", "target_segments"):
+            if key in data:
+                raise ValueError(f"Unsupported sound change field {key}")
+        for key in ("source", "target"):
+            if not isinstance(data.get(key, ""), str):
+                raise ValueError(f"Sound change {key} must be a string")
         return cls(
             rule_key=str(data.get("rule_key", "")),
-            source=str(data.get("source", "")),
-            target=str(data.get("target", "")),
+            source=data.get("source", ""),
+            target=data.get("target", ""),
             before=str(data.get("before", "")),
             after=str(data.get("after", "")),
             position=str(data.get("position", "any")),
@@ -74,7 +83,10 @@ def sound_change_rules_from_payload(payload: Any, *, field_name: str) -> List[So
         return []
     if not isinstance(payload, list):
         raise ValueError(f"{field_name} must be a list")
-    return [
-        SoundChangeRuleDefinition.from_dict(dict(item))
-        for item in payload
-    ]
+    rules = []
+    for index, item in enumerate(payload):
+        try:
+            rules.append(SoundChangeRuleDefinition.from_dict(item))
+        except (ValueError, TypeError, OverflowError) as error:
+            raise ValueError(f"{field_name}[{index}]: {error}") from error
+    return rules

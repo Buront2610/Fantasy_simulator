@@ -175,6 +175,8 @@ def _hydrate_calendar_and_language(
         calendar_change_record_cls.from_dict(item)
         for item in data.get("calendar_history", [])
     ]
+    if data.get("language_lexical_origins", {}) != {}:
+        raise ValueError("Unsupported language_lexical_origins would be lost on re-save")
     world.language_origin_year = saved_integer(data.get("language_origin_year", world.year), "language_origin_year")
     if not isinstance(data.get("language_evolution_history", []), list):
         raise ValueError("Language history must be an ordered list")

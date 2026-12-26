@@ -13,6 +13,17 @@ from ..language.schema import (
 from .setting_bundle_schema_core import string_list_payload
 
 
+def _check_language_format(data: Dict[str, Any]) -> None:
+    """Reject alternate inventories that cannot round-trip through this engine."""
+    for key in ("phonology_version", "lexicon_version"):
+        version = data.get(key, 1)
+        if type(version) is not int or version != 1:
+            raise ValueError(f"Unsupported {key} for {data.get('language_key')}: {version!r}")
+    for key, empty in (("segment_spellings", {}), ("lexemes", [])):
+        if key in data and data[key] != empty:
+            raise ValueError(f"Unsupported {key} for {data.get('language_key')}")
+
+
 @dataclass
 class LanguageDefinition:
     """Serializable prototype language description for generated naming and vocabulary."""
@@ -88,11 +99,14 @@ class LanguageDefinition:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "LanguageDefinition":
+        _check_language_format(data)
         raw_sound_shifts = data.get("sound_shifts", {})
         if raw_sound_shifts is None:
             raw_sound_shifts = {}
         if not isinstance(raw_sound_shifts, Mapping):
             raise ValueError("sound_shifts must be an object")
+        if any(not isinstance(k, str) or not isinstance(v, str) for k, v in raw_sound_shifts.items()):
+            raise ValueError("sound_shifts must map strings to strings")
         return cls(
             morphology=MorphologyProfile.from_dict(data["morphology"]) if "morphology" in data else None,
             syntax=SyntaxProfile.from_dict(data["syntax"]) if "syntax" in data else None,
@@ -147,7 +161,7 @@ class LanguageDefinition:
                 data.get("toponym_patterns", []),
                 field_name="toponym_patterns",
             ),
-            sound_shifts={str(source): str(target) for source, target in raw_sound_shifts.items()},
+            sound_shifts=dict(raw_sound_shifts),
             sound_change_rules=sound_change_rules_from_payload(
                 data.get("sound_change_rules", []),
                 field_name="sound_change_rules",
