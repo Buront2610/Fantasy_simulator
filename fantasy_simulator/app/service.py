@@ -125,9 +125,8 @@ class FantasyAppService:
             raise ValueError("Expected an exploration plan and target")
         requested = command["plan"]
         options = exploration_options(sim, _required_string(requested, "leader_id"))
-        # Python equality alone treats true as 1. Compare the complete JSON forecast, including numeric types.
-        plan = next((p for p in options if p.to_dict() == requested), None)
-        if plan is None or json.dumps(plan.to_dict(), sort_keys=True) != json.dumps(requested, sort_keys=True):
+        plan = next((p for p in options if _matches_offer(p.to_dict(), requested)), None)
+        if plan is None:
             raise ValueError("Stale or invalid exploration plan")
         if "reopening_id" in command:
             ref = _required_string(command, "reopening_id")
@@ -144,8 +143,8 @@ class FantasyAppService:
             raise ValueError("Expected a rescue plan")
         requested = command["plan"]
         plans = (p for call in calls for p in call.plans)
-        plan = next((p for p in plans if p.to_dict() == requested), None)
-        if plan is None or type(requested["treatment_day"]) is not int:
+        plan = next((p for p in plans if _matches_offer(p.to_dict(), requested)), None)
+        if plan is None:
             raise ValueError("Stale or invalid rescue plan")
         run = start_rescue(self._simulator, plan)
         return {"adventure_id": run.adventure_id}
@@ -186,7 +185,7 @@ class FantasyAppService:
                     "visits": [v.to_dict() for v in archive_visits(sim)], **_archive_history(sim)}
         if set(command) != {"command", "option"}:
             raise ValueError("Expected a single study option")
-        selected = next((o for o in options if o.to_dict() == command["option"]), None)
+        selected = next((o for o in options if _matches_offer(o.to_dict(), command["option"])), None)
         if selected is None:
             raise ValueError("Unknown or stale study option")
         note = study_inscription(sim, selected)
@@ -260,17 +259,23 @@ def _study_records(sim: Simulator) -> list[dict[str, Any]]:
     return notes
 
 
+def _matches_offer(current: dict[str, Any], submitted: object) -> bool:
+    """Compare a returned JSON offer. Python equality alone treats True, 1 and 1.0 as equal."""
+    return (isinstance(submitted, dict) and current == submitted
+            and json.dumps(current, sort_keys=True) == json.dumps(submitted, sort_keys=True))
+
+
 def _visit_command(sim: Simulator, name: str, command: Mapping[str, Any]) -> AdventureRun | WorldEventRecord:
     if name == "copy_estate":
         if set(command) != {"command", "visit"}:
             raise ValueError("Expected one estate visit")
-        estate = next((v for v in estate_visits(sim) if v.to_dict() == command["visit"]), None)
+        estate = next((v for v in estate_visits(sim) if _matches_offer(v.to_dict(), command["visit"])), None)
         if estate is None:
             raise ValueError("Unknown or stale estate visit")
         return copy_estate(sim, estate)
     if set(command) != {"command", "visit", "word"}:
         raise ValueError("Expected an archive visit and one word")
-    visit = next((v for v in archive_visits(sim) if v.to_dict() == command["visit"]), None)
+    visit = next((v for v in archive_visits(sim) if _matches_offer(v.to_dict(), command["visit"])), None)
     if visit is None:
         raise ValueError("Unknown or stale archive visit")
     word = None if command["word"] is None else _required_string(command, "word")

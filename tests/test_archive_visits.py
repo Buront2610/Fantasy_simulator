@@ -1,5 +1,6 @@
 """Reach the writer’s copy, spend a day, and learn one attested word about this source."""
 
+import json
 from copy import deepcopy
 
 import pytest
@@ -175,7 +176,11 @@ def test_public_service_requires_a_current_offer_and_one_attested_word(game, loc
     result = api.handle_command(query).data
     choice = next(v for v in result["visits"] if v["student_id"] == "mira" and v["note_id"] == visit.note_id)
     assert (choice["travel"] is None) == local
-    action = {"command": "consult_copy", "visit": choice, "word": "old"}
+    action = {"command": "consult_copy", "visit": json.loads(json.dumps(choice, sort_keys=True)), "word": "old"}
+    if not local:
+        travel = dict(choice["travel"], outbound=float(choice["travel"]["outbound"]))
+        with pytest.raises(ValueError, match="archive visit"):
+            api.handle_command(dict(action, visit=dict(choice, travel=travel)))
     for invalid in (dict(action, word="road"), dict(action, visit=dict(choice, destination="nowhere")),
                     dict(action, force=True)):
         with pytest.raises(ValueError):

@@ -68,6 +68,8 @@ def test_reader_can_preserve_a_text_the_finder_never_copied(found, duel):
     plan = next(v for v in page["estates"] if v["reader_id"] == reader.char_id)
     assert plan["travel"] is None and plan["estate_event_id"] == death.record_id
     assert plan["keeper_id"] == item.custodian.reference_id and "surface" not in plan
+    with pytest.raises(ValueError, match="estate visit"):
+        _copy(sim, dict(plan, words_recognized=float(plan["words_recognized"])))
     assert sim.to_dict() == before
     result = _copy(sim, plan)
     assert result["days_advanced"] == 1

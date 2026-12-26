@@ -132,6 +132,9 @@ def test_service_round_trip_does_not_leak_mutable_history_or_accept_forged_order
     result["notes"][0]["words"].append("road")
     with pytest.raises(ValueError):
         api.handle_command({"command": "study_inscription", "option": dict(option, site_id="other")})
+    with pytest.raises(ValueError, match="study option"):
+        modified = dict(option, proficiency=float(option["proficiency"]))
+        api.handle_command({"command": "study_inscription", "option": modified})
     assert game.to_dict() == before
     action = {"command": "study_inscription", "option": option}
     response = api.handle_command(action).data
