@@ -50,10 +50,10 @@ def prune_runtime_states(
 
 def build_language_engine(
     world_definition: WorldDefinition,
-    runtime_states: Dict[str, LanguageRuntimeState],
+    runtime_states: Dict[str, LanguageRuntimeState] | None,
     history: Sequence[LanguageEvolutionRecord] = (),
 ) -> LanguageEngine:
-    """Create a language engine for the active world definition and history."""
+    """Reuse live states or pass None to rebuild the naming pools from history."""
     return LanguageEngine(world_definition, runtime_states=runtime_states, evolution_history=history)
 
 

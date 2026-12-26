@@ -235,3 +235,42 @@ def test_parent_must_exist_at_an_authored_or_registered_daughter_split(register)
     languages = [child] if register else [child, descendant]
     with pytest.raises(ValueError, match="Parent language.*later"):
         _engine(parent, history, *languages)
+
+
+def test_engine_can_replay_a_complete_history_without_a_runtime_cache():
+    world = World()
+    history = [_voice(added_name_stem="bir", added_toponym_suffix="bel")]
+    definition = world.setting_bundle.world_definition
+    engine = LanguageEngine(definition, evolution_history=history)
+    assert engine.evolve_surface_form("khazic", "papa") == "baba"
+    assert engine.runtime_state("khazic").derived_name_stems == ["bir"]
+    assert engine.runtime_state("khazic").derived_toponym_suffixes == ["bel"]
+    assert not engine.apply_evolution_record(history[0])
+    with pytest.raises(ValueError, match="Unknown language"):
+        LanguageEngine(definition, evolution_history=[_voice(language_key="missing")])
+
+
+def test_replaying_a_whole_save_only_copies_the_final_runtime_state(monkeypatch):
+    data = World().to_dict()
+    changes = [
+        LanguageEvolutionRecord(900 + i, "khazic", *pair, rule_key=f"record_{i}")
+        for i, pair in enumerate([("p", "b"), ("b", "p")] * 12)
+    ]
+    data["language_evolution_history"] = [c.to_dict() for c in changes]
+    data["language_runtime_states"] = {"sindral": LanguageRuntimeState("sindral").to_dict()}
+    copied = []
+    snapshot = LanguageEngine.runtime_states_snapshot
+
+    def count_copies(engine):
+        states = snapshot(engine)
+        copied.append(sum(len(state.applied_rules) for state in states.values()))
+        return states
+
+    monkeypatch.setattr(LanguageEngine, "runtime_states_snapshot", count_copies)
+    restored = World.from_dict(data)
+    states = restored._language_runtime_states
+    assert states["sindral"] == LanguageRuntimeState("sindral")
+    assert states["khazic"].applied_rules == [change.to_rule_definition() for change in changes]
+    assert sum(copied) <= len(changes)
+    assert restored.language_engine.apply_evolution_record(_voice())
+    assert len(states["khazic"].applied_rules) == len(changes)

@@ -12,7 +12,7 @@ from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, Loca
 from ..terrain import AtlasLayout
 from ..assets.ledger import AssetLedger
 from ..world_event.record_updates import normalize_event_record_locations
-from ..world_language import location_endonym
+from ..world_language import build_language_engine, location_endonym
 from ..world_arc import WorldArc
 from .evidence import validate_world_evidence
 from .roster import hydrate_roster
@@ -201,14 +201,16 @@ def _hydrate_calendar_and_language(
     if world.language_evolution_history:
         # Keep the existing cache shape (including languages with no changes).
         # Never replay on top of saved rules: history is authoritative.
-        validate_language_history(world._setting_bundle.world_definition, world.language_evolution_history, world.year)
-        validate_innovation_origins(world, world._setting_bundle.world_definition)
-        valid_keys = {lang.language_key for lang in world.language_engine.language_definitions}
-        world._language_runtime_states = {
-            key: LanguageRuntimeState(language_key=key) for key in persisted_runtime_states if key in valid_keys
-        }
-        for record in world.language_evolution_history:
-            world._apply_language_evolution_record(record)
+        definition = world._setting_bundle.world_definition
+        validate_language_history(definition, world.language_evolution_history, world.year)
+        validate_innovation_origins(world, definition)
+        engine = build_language_engine(definition, None, world.language_evolution_history)
+        world._language_engine = engine
+        world._language_runtime_states = engine.runtime_states_snapshot()
+        valid_keys = {lang.language_key for lang in engine.language_definitions}
+        for key in persisted_runtime_states:
+            if key in valid_keys:
+                world._language_runtime_states.setdefault(key, LanguageRuntimeState(language_key=key))
     else:
         validate_cached_languages(world._setting_bundle.world_definition, persisted_runtime_states)
         world._language_runtime_states = persisted_runtime_states
