@@ -182,6 +182,9 @@ TEXT_EN: Dict[str, str] = {
     "study.source": "Fragment from {site} · Original from year {year} · {text}",
     "study.road_clue": "The reader recognized “{word}” in the inscription.",
     "study.local_clue": "The reader recognized “{word}” and remembers the approach from {year}/{month}/{day}.",
+    "study.before_leaving": "{name} found a clue. Today only, use {action} to stay a day and check the road "
+                            "to {destination}.",
+    "study.delay": "Today only. Leave a day later and spend a day's provisions.",
     "study.survey": "{name} checks the start of the road from {site} to {destination}",
     "study.teach": "{name} teaches {pupil} “{word}” at {site}",
     "study.record": "{name} writes down the current reading at {site}",

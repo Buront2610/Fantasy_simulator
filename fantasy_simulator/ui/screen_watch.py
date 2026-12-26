@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
+from ..app.inscription_studies import departure_surveys
 from ..app.relief import RescueCall, rescue_calls, start_rescue
 from ..app.repair_outings import repair_outings
 from ..world_event.watch import WatchTarget
@@ -148,7 +149,7 @@ def _last_journey(sim: Simulator, run: AdventureRun, number: int | None) -> list
     return lines
 
 
-def watch_lines(sim: Simulator, *, number: int | None = None) -> list[str]:
+def watch_lines(sim: Simulator, *, number: int | None = None, studies: int | None = None) -> list[str]:
     """Give the last choice, its outcome and the bookmark without consuming any updates."""
     world = sim.world
     info = watch_summary(sim)
@@ -177,9 +178,21 @@ def watch_lines(sim: Simulator, *, number: int | None = None) -> list[str]:
             event = world.get_event_by_id(info["latest_event_id"])
             if event and (message := _dated(world, event)) not in lines:
                 lines.append(message)
+    lines.extend(_field_notices(sim, studies))
     calls = rescue_calls(sim)
     for call in calls[:2]:
         lines.append(_notice(world, call))
+    return lines
+
+
+def _field_notices(sim: Simulator, studies: int | None) -> list[str]:
+    lines = []
+    for option in departure_surveys(sim):
+        reader = sim.world.get_character_by_id(option.reader_id)
+        if reader and option.survey:
+            action = f"[{studies}]" if studies is not None else tr("study.menu")
+            lines.append(tr("study.before_leaving", name=reader.name, action=action,
+                            destination=sim.world.location_name(option.survey.destination)))
     return lines
 
 
@@ -279,10 +292,10 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
     return False
 
 
-def show_watch_header(sim: Simulator, ctx: UIContext, number: int) -> None:
+def show_watch_header(sim: Simulator, ctx: UIContext, number: int, studies: int | None = None) -> None:
     date = _simulation_date_label(sim, sim.world.year, sim.current_month, sim.current_day)
     ctx.out.print_dim(tr("watch.hint", date=date, number=number))
     if sim.elapsed_days == 0 and sim.adventure_steps_per_year > 0 and not sim.world.active_adventures:
         ctx.out.print_dim(tr("search.day_one", number=number))
-    for line in watch_lines(sim, number=number):
+    for line in watch_lines(sim, number=number, studies=studies):
         ctx.out.print_wrapped(line, indent=2)

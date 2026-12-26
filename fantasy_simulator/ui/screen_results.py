@@ -179,7 +179,7 @@ def _show_result_view(action: str, sim: Any, ctx: UIContext) -> bool:
 def _show_result_context(sim: Any, options: list[tuple[str, str]], ctx: UIContext) -> None:
     numbers = {key: i for i, (key, _) in enumerate(options, 1)}
     if isinstance(sim, Simulator):
-        show_watch_header(sim, ctx, numbers["advance_auto"])
+        show_watch_header(sim, ctx, numbers["advance_auto"], numbers["studies"])
     if not any(run.pending_choice is not None for run in sim.world.active_adventures):
         return
     pending = sim.get_pending_adventure_choices()

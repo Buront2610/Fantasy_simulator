@@ -15,6 +15,7 @@ from ..world_language.inscriptions import InscriptionReading, ReadingSession
 from ..world_language.studies import survey_root
 
 if TYPE_CHECKING:
+    from ..adventure import AdventureRun
     from ..world import World
     from ..world_event.models import WorldEventRecord
     from ..simulation.engine import Simulator
@@ -32,6 +33,7 @@ class StudyOption:
     taught_root: str | None = None
     clue_root: str | None = None
     arrival_id: str | None = None
+    departure_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -41,12 +43,17 @@ class StudyOption:
             "survey": self.survey.to_dict() if self.survey else None,
             **({"clue_root": self.clue_root, "arrival_id": self.arrival_id} if self.survey else {}),
             "pupil_id": self.pupil_id, "taught_root": self.taught_root,
+            **({"departure_id": self.departure_id, "delay_days": 1} if self.departure_id else {}),
         }
 
 
+def _can_read(world: World, actor: Character) -> bool:
+    return (actor.alive and actor.injury_status not in ("serious", "dying")
+            and can_participate(actor, world, "skill_training"))
+
+
 def _present(world: World, actor: Character) -> str | None:
-    if (not actor.alive or actor.injury_status in ("serious", "dying")
-            or not can_participate(actor, world, "skill_training")):
+    if not _can_read(world, actor):
         return None
     if actor.active_adventure_id:
         run = world.get_adventure_by_id(actor.active_adventure_id)
@@ -113,6 +120,54 @@ def _surveys(world: World, item: Artifact, base: StudyOption, notes: list[WorldE
     return options
 
 
+def _can_delay(run: AdventureRun, today: int) -> bool:
+    """The owner may still cancel today's first return leg, never a leg already travelled."""
+    trip = run.itinerary
+    return (run.state == "returning" and run.objective is not None and run.objective.sought_asset == "lore_fragment"
+            and trip is not None and trip.active_leg is not None and trip.departure_tick == today
+            and trip.current_site_id == run.destination and trip.visited_destination
+            and run.schedule is not None and run.schedule.limit_at(today + 1, len(run.member_ids)) is None)
+
+
+def _new_find(sim: Simulator, run: AdventureRun) -> tuple[Artifact, Character] | None:
+    if not _can_delay(run, sim.elapsed_days):
+        return None
+    world = sim.world
+    item = world.assets.artifacts.get(f"artifact:{run.destination}:lore")
+    if (not item or not item.history or item.custodian.kind != "character"
+            or item.custodian.reference_id != run.character_id or item.origin_site_id != run.destination):
+        return None
+    receipt = world.assets.operations[item.history[-1]]
+    if (receipt.get("reason") != "discovered" or receipt.get("tick") != sim.elapsed_days
+            or receipt.get("event_id") not in run.related_event_ids):
+        return None
+    actor = world.get_character_by_id(run.character_id)
+    if actor is None or actor.active_adventure_id != run.adventure_id or not _can_read(world, actor):
+        return None
+    return item, actor
+
+
+def departure_surveys(sim: Simulator, readings: ReadingSession | None = None) -> list[StudyOption]:
+    """Only field checks require delaying departure. Ordinary transcription can wait until home."""
+    if sim.adventure_steps_per_year <= 0 or sim.get_pending_adventure_choices():
+        return []
+    world = sim.world
+    options = []
+    for run in world.active_adventures:
+        found = _new_find(sim, run)
+        if found is None:
+            continue
+        item, actor = found
+        readings = readings or ReadingSession(world)
+        reading = readings.read(item, actor)
+        if reading:
+            base = StudyOption(item.artifact_id, run.character_id, run.destination, item.history[-1], reading,
+                               departure_id=run.adventure_id)
+            notes = [note for note in readings.notes if note.render_params["artifact_id"] == base.artifact_id]
+            options.extend(_surveys(world, item, base, notes))
+    return options
+
+
 def study_options(sim: Simulator) -> list[StudyOption]:
     if sim.get_pending_adventure_choices():
         return []
@@ -132,7 +187,7 @@ def study_options(sim: Simulator) -> list[StudyOption]:
             options.append(base)
         options.extend(_lessons(world, item, base, readings))
         options.extend(_surveys(world, item, base, notes))
-    return options
+    return options + departure_surveys(sim, readings)
 
 
 def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False) -> WorldEventRecord:
@@ -180,6 +235,14 @@ def study_inscription(sim: Simulator, option: StudyOption) -> WorldEventRecord:
     """Recheck actual custody, physical presence, knowledge and the particular closure before acting."""
     if option not in study_options(sim):
         raise ValueError("Inscription study is no longer available")
+    run = sim.world.get_adventure_by_id(option.departure_id) if option.departure_id else None
     note = _write_note(sim, option, requested=True)
+    if run and run.itinerary and run.schedule:
+        # Spend the day here. The usual travel step charges provisions and replans against tomorrow's roads.
+        trip = run.itinerary
+        trip.active_leg = None
+        trip.remaining_legs = []
+        trip.departure_tick = trip.arrival_tick = None
+        run.schedule.next_step_tick = sim.elapsed_days + 1
     sim.advance_until_decision(1)
     return note
