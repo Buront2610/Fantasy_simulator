@@ -85,6 +85,9 @@ WATCH_JA = {
     "watch.disabled": "冒険の進行を停止中です。",
     "watch.send": "負傷の報告を確かめ、救助に向かう人を選ぶ",
     "watch.plan": "{index}. {name}が{origin}から急行。順調なら今日を含めて{day}日目に手当て、{home}日目に二人で帰還。",
+    "watch.return_road": "以前ここに着いた時の記録　{event}",
+    "watch.only_road": "今回は{builder}が直した{origin}から{destination}への道がなければ、現地まで行けません。",
+    "watch.shortcut": "今回は{builder}が直した{origin}から{destination}への道を通ると、往路が迂回より{days}日短くなります。",
     "watch.one_word": "帰還後、{reader}が回復すれば、{pupil}の原本をあと一語読んでもらえそうです。",
     "watch.words": "帰還後、{reader}が回復すれば、{pupil}の原本をあと{count}語読んでもらえそうです。",
     "watch.risk": "現地で判断を求められると日程が延びます。道の封鎖や負傷にも注意。手当てには食料が要ります。",
@@ -181,6 +184,11 @@ WATCH_EN = {
     "watch.send": "Review injury reports and send help",
     "watch.plan": "{index}. Send {name} from {origin}. If all goes well, treat on day {day} counting today, "
                   "then return together on day {home}.",
+    "watch.return_road": "Earlier arrival here — {event}",
+    "watch.only_road": "There is no way to reach the patient without the road from {origin} to {destination} "
+                       "that {builder} repaired.",
+    "watch.shortcut": "The road {builder} repaired from {origin} to {destination} saves {days} days "
+                      "on the outward trip.",
     "watch.one_word": "Once home, {reader} may be able to help {pupil} read one more word.",
     "watch.words": "Once home, {reader} may be able to help {pupil} read {count} more words.",
     "watch.risk": "A decision on arrival can delay treatment. Roads can close and rescuers may be injured. "

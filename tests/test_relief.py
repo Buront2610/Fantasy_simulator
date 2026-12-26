@@ -282,3 +282,35 @@ def test_rescue_forecasts_only_gaps_and_teaches_nothing_before_the_return(sim, l
             patient.known_languages.clear()
             with pytest.raises(ValueError, match="stale"):
                 start_rescue(sim, second)
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_a_repair_on_the_rescuers_last_way_home_is_not_an_outbound_shortcut(sim, locale):
+    with use_locale(locale):
+        world = sim.world
+        mira, tess = rescue_calls(sim)[0].plans
+        assert not mira.last_crossing_id and not mira.road
+        event = world.get_event_by_id(tess.last_crossing_id)
+        assert event.kind == "adventure_repaired_crossing" and event.absolute_day == 55
+        assert event.primary_actor_id == "tess" and event.render_params["builder_id"] == "mira"
+        assert not tess.road
+        ctx = _ctx("6", "")
+        assert not show_watch(sim, ctx)
+        assert tr("watch.return_road", event="").strip() in ctx.out.text
+        assert "watch." not in ctx.out.text
+        actor = world.get_character_by_id("tess")
+        actor.location_id = "loc_frostpeak_summit"
+        plan = next(p for p in rescue_calls(sim)[0].plans if p.leader_id == "tess")
+        assert not plan.last_crossing_id and plan.road
+        assert plan.road.route_id == "route_002" and plan.road.outbound_days_saved is None
+        ctx = _ctx("6", "")
+        assert not show_watch(sim, ctx)
+        assert tr("watch.only_road", builder=world.get_character_by_id("mira").name,
+                  origin=world.location_name("loc_frostpeak_summit"),
+                  destination=world.location_name("loc_thornwood")) in ctx.out.text
+        run = start_rescue(sim, plan)
+        advance_until_watch(sim, 100)
+        witness = world.get_event_by_id(run.related_event_ids[-1])
+        assert witness.kind == "adventure_repaired_crossing"
+        assert witness.render_params["days_saved"] is None
+        assert witness.render_params["reopening_id"] == plan.road.reopening_id

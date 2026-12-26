@@ -21,6 +21,7 @@ from .screen_simulation import _advance_auto, _simulation_date_label
 
 if TYPE_CHECKING:
     from ..adventure import AdventureObjective, AdventureRun
+    from ..app.relief import RescuePlan
     from ..character import Character
     from .screen_simulation import Simulator
     from ..world import World
@@ -126,19 +127,27 @@ def _repair_news(sim: Simulator, run: AdventureRun, number: int | None) -> list[
     return lines
 
 
+def _search_follow_up(world: World, run: AdventureRun) -> list[str]:
+    """Point to the goods that are still in the traveler's hands."""
+    goal = run.objective
+    if not goal or not goal.sought_asset or goal.status != "completed":
+        return []
+    owner = AssetRef("character", run.character_id)
+    if goal.sought_asset == "moon_silver":
+        if world.assets.stocks.get(("moon_silver", owner, owner), 0) > 0:
+            return [tr("search.follow_up", action=tr("cargo.menu"))]
+    else:
+        item = world.assets.artifacts.get(f"artifact:{run.destination}:lore")
+        if item and item.custodian == owner and item.inscription_stage:
+            return [tr("search.follow_up", action=tr("study.menu"))]
+    return []
+
+
 def _last_journey(sim: Simulator, run: AdventureRun, number: int | None) -> list[str]:
     world = sim.world
     lines = [tr("watch.result", journey=_journey(world, run))]
+    lines.extend(_search_follow_up(world, run))
     goal = run.objective
-    if goal and goal.sought_asset and goal.status == "completed":
-        owner = AssetRef("character", run.character_id)
-        if goal.sought_asset == "moon_silver":
-            if world.assets.stocks.get(("moon_silver", owner, owner), 0) > 0:
-                lines.append(tr("search.follow_up", action=tr("cargo.menu")))
-        else:
-            item = world.assets.artifacts.get(f"artifact:{run.destination}:lore")
-            if item and item.custodian == owner and item.inscription_stage:
-                lines.append(tr("search.follow_up", action=tr("study.menu")))
     if goal and goal.purpose == "study":
         note = next((e for key in reversed(run.related_event_ids) if (e := world.get_event_by_id(key))
                     and e.kind in ("archive_consulted", "inscription_studied")), None)
@@ -146,6 +155,10 @@ def _last_journey(sim: Simulator, run: AdventureRun, number: int | None) -> list
             lines.append(_dated(world, note))
     if goal and goal.cargo and goal.cargo.repair:
         lines.extend(_repair_news(sim, run, number))
+    if goal and goal.purpose == "rescue":
+        for event in world.get_events_by_kind("adventure_repaired_crossing"):
+            if event.record_id in run.related_event_ids:
+                lines.append(_dated(world, event))
     return lines
 
 
@@ -210,6 +223,24 @@ def _notice(world: World, call: RescueCall) -> str:
               condition=_condition(target), action=message)
 
 
+def _rescue_notes(world: World, plan: RescuePlan, leader: Character) -> list[str]:
+    lines = []
+    if plan.last_crossing_id and (event := world.get_event_by_id(plan.last_crossing_id)):
+        lines.append(tr("watch.return_road", event=_dated(world, event)))
+    road = plan.road
+    if road:
+        key = "watch.only_road" if road.outbound_days_saved is None else "watch.shortcut"
+        lines.append(tr(key, builder=road.builder, origin=world.location_name(road.origin_id),
+                        destination=world.location_name(road.destination_id), days=road.outbound_days_saved))
+    if plan.possible_words:
+        patient = world.get_character_by_id(plan.target_id)
+        if patient is None:
+            raise ValueError("Unknown rescue target")
+        key = "watch.one_word" if plan.possible_words == 1 else "watch.words"
+        lines.append(tr(key, reader=patient.name, pupil=leader.name, count=plan.possible_words))
+    return lines
+
+
 def _send_help(sim: Simulator, ctx: UIContext, calls: list[RescueCall]) -> bool:
     world = sim.world
     plans = []
@@ -223,13 +254,8 @@ def _send_help(sim: Simulator, ctx: UIContext, calls: list[RescueCall]) -> bool:
             ctx.out.print_wrapped(tr("watch.plan", index=len(plans), name=leader.name,
                                      origin=world.location_name(plan.origin_id), day=plan.treatment_day,
                                      home=plan.return_day), indent=2)
-            if plan.possible_words:
-                patient = world.get_character_by_id(call.target_id)
-                if patient is None:
-                    raise ValueError("Unknown rescue target")
-                key = "watch.one_word" if plan.possible_words == 1 else "watch.words"
-                ctx.out.print_wrapped(tr(key, reader=patient.name, pupil=leader.name,
-                                         count=plan.possible_words), indent=5)
+            for line in _rescue_notes(world, plan, leader):
+                ctx.out.print_wrapped(line, indent=5)
     if not plans:
         return False
     ctx.out.print_dim(tr("watch.risk"))

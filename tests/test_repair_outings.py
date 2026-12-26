@@ -7,6 +7,7 @@ import pytest
 
 from fantasy_simulator.adventure.itinerary import TravelLeg
 from fantasy_simulator.app import FantasyAppService
+from fantasy_simulator.app.relief import rescue_calls, start_rescue
 from fantasy_simulator.app.repair_outings import _shortlist, repair_outings
 from fantasy_simulator.character import Character
 from fantasy_simulator.i18n import tr, use_locale
@@ -143,3 +144,59 @@ def test_segment_saving_is_not_a_promise_about_the_whole_trip(opened):
     assert saved == 0 and segment > 0
     graph["home"] = graph["home"][:1]
     assert exploration_shortcut(sim, graph, actor, "destination", duration, leg) == (None, None)
+
+
+@pytest.fixture
+def reported(opened):
+    sim = opened
+    patient = Character("Kai", 25, "Male", "Human", "Warrior", char_id="kai", location_id="destination",
+                        residence_location_id="home", injury_status="serious")
+    sim.world.add_character(patient)
+    sim._record_world_event("order", kind="adventure_started", primary_actor_id="kai", location_id="home",
+                            render_params={"adventure_id": "past", "player_action": True})
+    sim._record_world_event("injury", kind="adventure_injured", primary_actor_id="kai", location_id="destination",
+                            render_params={"adventure_id": "past"})
+    return sim
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_rescue_prices_the_scout_at_rescue_pace_and_distinguishes_the_actual_crossing(reported, locale):
+    sim, world = reported, reported.world
+    with use_locale(locale):
+        before = deepcopy(sim.to_dict())
+        call, = rescue_calls(sim)
+        plans = {p.leader_id: p for p in call.plans}
+        assert plans["carrier"].road is None
+        plan = plans["rin"]
+        assert plan.road.builder_id == "carrier" and plan.road.route_id == "shortcut"
+        assert plan.road.outbound_days_saved == 6 + 11 - 6
+        assert plan.treatment_day == 1 + 6 + 6
+        ctx = _ctx("6", "")
+        assert not show_watch(sim, ctx)
+        msg = tr("watch.shortcut", builder="Carrier", origin=world.location_name("home"),
+                 destination=world.location_name("destination"), days=11)
+        assert ctx.out.text.count(msg) == 1
+        assert repair_history(world)[0].first_crossing is None
+        with pytest.raises(ValueError, match="stale"):
+            start_rescue(sim, replace(plan, road=replace(plan.road, outbound_days_saved=11.0)))
+        assert before == sim.to_dict()
+        run = start_rescue(sim, plan)
+        advance_due(sim, run)
+        crossing = repair_history(world)[0].first_crossing
+        assert crossing.record_id in run.related_event_ids
+        assert crossing.render_params["days_saved"] == 11
+        assert crossing.render_params["reopening_id"] == plan.road.reopening_id
+        assert render_event_record(crossing, world=world) in " ".join(watch_lines(sim))
+
+
+def test_reclosure_and_unrelated_reopening_with_identical_duration_cannot_reuse_credit(reported):
+    sim = reported
+    plan = next(p for p in rescue_calls(sim)[0].plans if p.leader_id == "rin")
+    assert plan.road
+    for blocked in (True, False):
+        sim.world.apply_route_blocked_change("shortcut", blocked, recording=sim._world_change_recording())
+        current = next(p for p in rescue_calls(sim)[0].plans if p.leader_id == "rin")
+        assert not current.road
+        assert current.treatment_day == plan.treatment_day + (11 if blocked else 0)
+        with pytest.raises(ValueError, match="stale"):
+            start_rescue(sim, plan)

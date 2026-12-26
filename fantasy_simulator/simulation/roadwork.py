@@ -11,7 +11,7 @@ from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..adventure.schedule import PACE_DURATION, mission_intervals
 from ..assets.roadwork import validate_repair_events
 from ..world_event.queries import recent_records
-from .adventure_travel import _leg_days, plan_departure
+from .adventure_travel import _leg_days, plan_departure, route_duration
 
 
 class RoadChangeSnapshot:
@@ -65,7 +65,7 @@ def _alternative_days(
     detour = shortest_itinerary(without, start, end)
     if not detour:
         return None
-    return sum(_leg_days(edge, interval, pace, scout) for edge in detour)
+    return route_duration(detour, interval, pace, scout)
 
 
 def exploration_shortcut(
@@ -75,7 +75,15 @@ def exploration_shortcut(
     interval, _ = mission_intervals("explore", sim._adventure_interval(),
                                     sim.world._setting_bundle.world_definition.route_days_per_cost)
     pace, scout = PACE_DURATION["standard"], capability([actor], "scout").score
-    alternate = _alternative_days(network, leg, interval, pace, scout, journey=(actor.location_id, destination))
+    return outward_shortcut(network, leg, (actor.location_id, destination), outbound, interval, pace, scout)
+
+
+def outward_shortcut(
+    network: dict[str, tuple[TravelLeg, ...]], leg: TravelLeg, journey: tuple[str, str],
+    outbound: int, interval: int, pace: float, scout: float,
+) -> tuple[int | None, int | None]:
+    """Remove just one repair. None means the destination or segment has no alternative."""
+    alternate = _alternative_days(network, leg, interval, pace, scout, journey=journey)
     detour = _alternative_days(network, leg, interval, pace, scout)
     return (None if alternate is None else alternate - outbound,
             None if detour is None else detour - _leg_days(leg, interval, pace, scout))

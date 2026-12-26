@@ -11,10 +11,12 @@ from ..adventure.roles import capability
 from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..adventure.schedule import PACE_DURATION, mission_intervals, work_duration
 from ..character_model.life_stages import can_depart, life_stages
+from ..world_history.repairs import RepairHistory, repair_history
 from ..world_history.requests import reported_orders
 from ..simulation.adventure_objectives import current_injuries, dispatch_rescue
 from ..simulation.adventure_transaction import restore_start_rng_on_failure
 from ..simulation.adventure_travel import route_duration
+from ..simulation.roadwork import outward_shortcut
 from .inscription_studies import possible_rescue_words
 
 if TYPE_CHECKING:
@@ -23,6 +25,17 @@ if TYPE_CHECKING:
     from ..character import Character
     from ..world import World
     from ..simulation.engine import Simulator
+
+
+@dataclass(frozen=True)
+class RescueRoad:
+    reopening_id: str
+    route_id: str
+    origin_id: str
+    destination_id: str
+    builder_id: str
+    builder: str
+    outbound_days_saved: int | None
 
 
 @dataclass(frozen=True)
@@ -35,6 +48,19 @@ class RescuePlan:
     treatment_day: int
     return_day: int
     possible_words: int = 0
+    last_crossing_id: str | None = None
+    road: RescueRoad | None = None
+
+    def has_integer_estimates(self) -> bool:
+        # Dataclass equality alone also accepts True and 1.0 in place of 1.
+        if any(type(n) is not int for n in (self.treatment_day, self.return_day, self.possible_words)):
+            return False
+        if self.road is None:
+            return True
+        if not isinstance(self.road, RescueRoad):
+            return False
+        saved = self.road.outbound_days_saved
+        return saved is None or type(saved) is int
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -61,8 +87,46 @@ def _can_lead(world: World, actor: Character, patient: Character) -> bool:
             and can_depart(actor, world, leader=True, purpose="rescue"))
 
 
+def _crossings_to_base(world: World, repairs: list[RepairHistory]) -> dict[str, str]:
+    """A recorded arrival here survives even when the completed journeys have been discarded."""
+    latest: dict[str, tuple[int, str]] = {}
+    for row in repairs:
+        event = row.first_crossing
+        if not event or not event.primary_actor_id:
+            continue
+        actor = world.get_character_by_id(event.primary_actor_id)
+        if actor and actor.location_id == event.location_id:
+            previous = latest.get(actor.char_id)
+            if not previous or previous[0] <= event.absolute_day:
+                latest[actor.char_id] = (event.absolute_day, event.record_id)
+    return {actor_id: entry[1] for actor_id, entry in latest.items()}
+
+
+def _rescue_road(
+    network: dict[str, tuple[TravelLeg, ...]], openings: dict[str, RepairHistory],
+    actor: Character, path: list[TravelLeg], outbound: int, travel: int, scout: float,
+) -> RescueRoad | None:
+    """One verifiable reason the outward route is shorter. Never sum overlapping detours."""
+    for leg in path:
+        if not leg.route_id or leg.route_id not in openings:
+            continue
+        row = openings[leg.route_id]
+        builder = row.work.primary_actor_id
+        if not builder or actor.char_id == builder:
+            continue
+        saved, segment = outward_shortcut(
+            network, leg, (actor.location_id, path[-1].destination), outbound,
+            travel, PACE_DURATION[RESCUE_PACE], scout,
+        )
+        if (saved is None or saved > 0) and (segment is None or segment > 0):
+            return RescueRoad(row.reopening.record_id, leg.route_id, leg.origin, leg.destination,
+                              builder, row.work.render_params["name"], saved)
+    return None
+
+
 def _call(
     sim: Simulator, patient: Character, report_id: str, network: dict[str, tuple[TravelLeg, ...]],
+    openings: dict[str, RepairHistory], arrivals: dict[str, str],
 ) -> RescueCall:
     world = sim.world
     site = patient.location_id
@@ -94,8 +158,9 @@ def _call(
             days = max(1, route_duration(path, travel, pace, scout))
             treatment = 1 + days + work_duration(work, RESCUE_PACE)
             home = treatment + max(1, route_duration(back, travel, pace, together))
+            road = _rescue_road(network, openings, actor, path, days, travel, scout)
             plans.append(RescuePlan(report_id, patient.char_id, site, actor.char_id, actor.location_id,
-                                    treatment, home))
+                                    treatment, home, last_crossing_id=arrivals.get(actor.char_id), road=road))
     if words := possible_rescue_words(world, patient, {p.leader_id for p in plans}):
         plans = [replace(plan, possible_words=words.get(plan.leader_id, 0)) for plan in plans]
     plans.sort(key=lambda plan: (plan.treatment_day, plan.leader_id))
@@ -105,24 +170,22 @@ def _call(
 def rescue_calls(sim: Simulator) -> list[RescueCall]:
     """Only reports linked to the player's own expedition reach beyond ordinary rumor range."""
     world = sim.world
-    calls = []
-    network = None
     injuries = current_injuries(world)
     orders = reported_orders(world, [event for _, event in injuries])
-    for patient, event in injuries:
-        if event.record_id not in orders:
-            continue
-        if network is None:
-            network = capture_travel_network(world)
-        calls.append(_call(sim, patient, event.record_id, network))
-    return calls
+    if not orders:
+        return []
+    network = capture_travel_network(world)
+    repairs = repair_history(world)
+    openings = {row.reopening.render_params["route_id"]: row for row in repairs if row.status == "open"}
+    arrivals = _crossings_to_base(world, repairs)
+    return [_call(sim, patient, event.record_id, network, openings, arrivals)
+            for patient, event in injuries if event.record_id in orders]
 
 
 @restore_start_rng_on_failure
 def start_rescue(sim: Simulator, plan: RescuePlan) -> AdventureRun:
     """Recheck evidence, availability and the itinerary before consuming an adventure id."""
-    if (not isinstance(plan, RescuePlan) or type(plan.treatment_day) is not int or type(plan.return_day) is not int
-            or type(plan.possible_words) is not int
+    if (not isinstance(plan, RescuePlan) or not plan.has_integer_estimates()
             or not any(plan in call.plans for call in rescue_calls(sim))):
         raise ValueError("Unknown or stale rescue plan")
     leader = sim.world.get_character_by_id(plan.leader_id)
