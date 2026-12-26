@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from ..i18n import tr, tr_term
+from ..adventure.detail_projection import adventure_status, local_worksite
 from ..adventure.rescue import rescue_dispatch
+from ..adventure.roadwork import is_local_repair
 from ..world import World
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
@@ -47,7 +49,8 @@ def _show_adventure_summaries(sim: Any, ctx: UIContext | None = None) -> None:
     out.print_heading(f"  {tr('adventure_summaries_header')}")
     out.print_separator()
     for i, run in enumerate(runs, 1):
-        status = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
+        status = adventure_status(run)
+        worksite = local_worksite(sim.world, run)
         origin_name = sim.world.location_name(run.origin)
         dest_name = sim.world.location_name(run.destination)
         leader_display = _party_display_names(sim.world, run) if run.is_party else run.character_name
@@ -60,7 +63,8 @@ def _show_adventure_summaries(sim: Any, ctx: UIContext | None = None) -> None:
             status=status,
             origin=origin_name,
             destination=dest_name,
-            policy=policy_label,
+            policy="" if worksite else policy_label,
+            worksite=worksite,
             loot=[tr_term(item) for item in run.loot_summary],
             injury=tr(f'injury_status_{run.injury_status}') if run.injury_status != "none" else "none",
         )
@@ -71,7 +75,11 @@ def _show_adventure_summaries(sim: Any, ctx: UIContext | None = None) -> None:
 
 def _cargo_manifest(world: World, run: Any) -> str:
     cargo = run.objective.cargo
-    state = tr(f"cargo.state_{cargo.state}")
+    local_states = {"in_transit": "repair.reserved", "delivered": "repair.spent", "returned": "repair.unused"}
+    if is_local_repair(run) and cargo.state in local_states:
+        state = tr(local_states[cargo.state])
+    else:
+        state = tr(f"cargo.state_{cargo.state}")
     if cargo.repair is not None:
         return tr("repair.manifest", quantity=cargo.quantity, state=state,
                   destination=world.location_name(run.destination), other=world.location_name(cargo.repair.other_end))
@@ -123,8 +131,8 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
         return
 
     for i, run in enumerate(runs, 1):
-        status = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
-        dest_name = sim.world.location_name(run.destination)
+        status = adventure_status(run)
+        dest_name = local_worksite(sim.world, run) or sim.world.location_name(run.destination)
         out.print_line(f"  {i:>2}. {run.character_name} {tr('at_label')} {dest_name} [{status}]")
     out.print_line()
     idx = _get_numeric_choice(f"  {tr('enter_adventure_number')}", len(runs), ctx=ctx)
@@ -137,10 +145,10 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
     out.print_heading(f"  {tr('adventure_detail_header', name=run.character_name)}")
     out.print_separator()
     out.print_line(f"  {tr('id_label'):<11}: {run.adventure_id}")
-    out.print_line(
-        f"  {tr('route'):<11}: {sim.world.location_name(run.origin)} -> "
-        f"{sim.world.location_name(run.destination)}"
+    route = local_worksite(sim.world, run) or (
+        f"{sim.world.location_name(run.origin)} -> {sim.world.location_name(run.destination)}"
     )
+    out.print_line(f"  {tr('route'):<11}: {route}")
     if run.is_party:
         member_names = []
         for member_id in run.member_ids:
@@ -153,10 +161,10 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
         if run.objective is None:
             out.print_line(f"  {tr('party_policy_label'):<11}: {tr(f'policy_{run.policy}')}")
         out.print_line(f"  {tr('party_supply_label'):<11}: {tr(f'supply_{run.supply_state}')}")
-    out.print_line(f"  {tr('state'):<11}: {tr(f'state_{run.state}')}")
+    out.print_line(f"  {tr('state'):<11}: {adventure_status(run, include_outcome=False)}")
     _print_objective_details(sim.world, run, ctx)
     out.print_line(
-        f"  {tr('outcome'):<11}: {tr(f'outcome_{run.outcome}') if run.outcome else tr('unresolved')}"
+        f"  {tr('outcome'):<11}: {adventure_status(run) if run.outcome else tr('unresolved')}"
     )
     out.print_line(f"  {tr('injury'):<11}: {tr(f'injury_status_{run.injury_status}')}")
     out.print_line(f"  {tr('steps'):<11}: {run.steps_taken}")
@@ -238,7 +246,7 @@ def prompt_adventure_option(sim: Any, item: dict[str, Any], ctx: UIContext) -> b
     out.print_line()
     out.print_heading(f"  {item['prompt']}")
     if "location_id" in item:
-        purpose = tr(f"adventure.purpose_{item['purpose']}")
+        purpose = item.get("worksite", tr(f"adventure.purpose_{item['purpose']}"))
         if item.get("sought_asset"):
             purpose = tr("search.goal", item=tr(f"assets.kind_{item['sought_asset']}"))
         out.print_line(tr("choice.party", location=sim.world.location_name(item["location_id"]),

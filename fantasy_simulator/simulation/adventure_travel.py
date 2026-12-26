@@ -4,6 +4,7 @@ from typing import Any, NamedTuple
 from math import ceil
 
 from ..adventure.itinerary import AdventureItinerary, TravelLeg
+from ..adventure.roadwork import is_local_repair
 from ..adventure.rewards import drop_casualty_assets
 from ..world_topology.connectivity import has_path, open_links
 from .adventure_schedule import prepare_scheduled_step
@@ -86,8 +87,11 @@ def party_travel_days(run: Any, members: list[Any], interval: int, path: list[Tr
     return route_duration(path, interval, pace, scout)
 
 
-def _mission_budget(outward: list[TravelLeg], homeward: list[TravelLeg], travel: int, work: int) -> int:
-    return sum(ceil(leg.cost * travel) for leg in (*outward, *homeward)) + 4 * work
+def _mission_budget(outward: list[TravelLeg], homeward: list[TravelLeg], travel: int, work: int,
+                    *, local_repair: bool = False) -> int:
+    # With no legs the crew still checks the site and packs up, one scheduled tick each.
+    journey = 2 if local_repair else sum(ceil(leg.cost * travel) for leg in (*outward, *homeward))
+    return journey + 4 * work
 
 
 class TransportEstimate(NamedTuple):
@@ -98,12 +102,27 @@ class TransportEstimate(NamedTuple):
     budget: int
 
     @property
+    def on_site(self) -> bool:
+        return len(self.route) == 1
+
+    @property
+    def approach_days(self) -> int:
+        """An on-site inspection takes the tick after dispatch, with no travel leg."""
+        return 1 if self.on_site else self.outbound
+
+    @property
     def objective_day(self) -> int:
-        """Dispatch happens on the first tick. The first leg takes its full duration after that."""
-        return 1 + self.outbound + self.handling
+        return 1 + self.approach_days + self.handling
+
+    @property
+    def completion_day(self) -> int:
+        return self.objective_day + (1 if self.on_site else self.returning)
 
     def to_dict(self) -> dict[str, Any]:
-        return {**self._asdict(), "route": list(self.route)}
+        result = {**self._asdict(), "route": list(self.route)}
+        if self.on_site:
+            result.update(preparation=self.approach_days, cleanup=self.completion_day - self.objective_day)
+        return result
 
 
 def estimate_transport(world: Any, carrier: Any, destination: str, interval: int, *,
@@ -115,11 +134,11 @@ def estimate_transport(world: Any, carrier: Any, destination: str, interval: int
         network = capture_travel_network(world)
     outward = shortest_itinerary(network, carrier.location_id, destination)
     homeward = shortest_itinerary(network, destination, carrier.location_id)
-    if not outward or not homeward:
+    if outward is None or homeward is None or (not outward and after_repair is None):
         raise ValueError("No round trip is available")
     # Stock the trip for a failed repair as well. Only a successful job earns the shortcut.
     actual_return = shortest_itinerary(after_repair, destination, carrier.location_id) if after_repair else homeward
-    if not actual_return:
+    if actual_return is None:
         raise ValueError("Repair forecast requires a return route")
     scout = capability([carrier], "scout").score
     travel, work = mission_intervals(purpose, interval, world._setting_bundle.world_definition.route_days_per_cost)
@@ -129,7 +148,8 @@ def estimate_transport(world: Any, carrier: Any, destination: str, interval: int
 
     return TransportEstimate(
         (carrier.location_id, *(leg.destination for leg in outward)),
-        days(outward), work, days(actual_return), _mission_budget(outward, homeward, travel, work),
+        days(outward), work, days(actual_return),
+        _mission_budget(outward, homeward, travel, work, local_repair=not outward),
     )
 
 
@@ -142,7 +162,8 @@ def initialize_itinerary(world: Any, run: Any, tick: int) -> None:
     homeward = shortest_itinerary(network, run.destination, run.origin)
     if homeward is None:
         raise ValueError("No return itinerary is available")
-    duration = _mission_budget(path, homeward, run.schedule.route_days, run.schedule.interval_days)
+    duration = _mission_budget(path, homeward, run.schedule.route_days, run.schedule.interval_days,
+                               local_repair=is_local_repair(run))
     run.schedule.deadline_tick = tick + duration
     stock = duration * len(run.member_ids)
     if run.objective is not None and run.objective.purpose == "rescue":

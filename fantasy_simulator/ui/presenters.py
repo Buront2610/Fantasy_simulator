@@ -28,7 +28,8 @@ class AdventurePresenter:
         loot = f" | {tr('loot_label')}: {', '.join(view.loot)}" if view.loot else ""
         injury = f" | {tr('injury_label')}: {view.injury}" if view.injury != "none" else ""
         policy = f" [{tr('party_marker')}] ({tr('party_policy_short', policy=view.policy)})" if view.policy else ""
-        return f"  {index:>2}. {view.title}{policy} | {view.origin} -> {view.destination} | {view.status}{injury}{loot}"
+        route = view.worksite or f"{view.origin} -> {view.destination}"
+        return f"  {index:>2}. {view.title}{policy} | {route} | {view.status}{injury}{loot}"
 
 
 class LocationPresenter:

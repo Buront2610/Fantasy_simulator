@@ -4,6 +4,7 @@ from typing import Any
 
 from ..assets.models import AssetRef
 from ..world_event.queries import recent_record
+from .cargo import return_holder
 from .roadwork import assigned_repair
 
 
@@ -44,7 +45,7 @@ def validate_cargo_shipment(world: Any, run: Any) -> None:
     elif delivery is not None:
         raise ValueError("Delivery receipt conflicts with shipment state")
     if cargo.state == "returned":
-        _require_transfer(world, run, "return", owner, owner, AssetRef("site", run.origin))
+        _require_transfer(world, run, "return", owner, owner, return_holder(run, owner))
 
 
 def _validate_order(world: Any, run: Any, cargo: Any) -> None:
@@ -52,10 +53,12 @@ def _validate_order(world: Any, run: Any, cargo: Any) -> None:
     record = recent_record(world.event_records, load["event_id"])
     order = cargo.repair
     if (record is None or record.kind != "adventure_started" or record.primary_actor_id != run.character_id
-            or record.render_params.get("survey_id") != cargo.survey_id
+            or record.location_id != run.origin or record.render_params.get("survey_id") != cargo.survey_id
             or record.render_params.get("repair") != (order.to_dict() if order is not None else None)):
         raise ValueError("Shipment disagrees with its original authorization")
     if order is None:
+        if run.origin == run.destination:
+            raise ValueError("A deposit requires a distinct destination")
         return
     if order.destination != run.destination or not any(
         route.route_id == order.route_id and route.other_end(run.destination) == order.other_end

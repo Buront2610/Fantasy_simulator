@@ -70,6 +70,7 @@ class AdventureSummaryView:
     policy: str = ""
     loot: List[str] = field(default_factory=list)
     injury: str = "none"
+    worksite: str = ""
 
 
 @dataclass

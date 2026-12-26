@@ -9,7 +9,7 @@ from ..character_model.life_stages import can_depart, require_departure
 from ..adventure.archive import visit_source
 from ..adventure.schedule import AdventureSchedule, mission_intervals
 from ..adventure.cargo import load_cargo
-from ..adventure.roadwork import assigned_repair
+from ..adventure.roadwork import assigned_repair, is_local_repair
 from ..adventure.roles import choose_companions
 
 from ..adventure import (
@@ -74,6 +74,8 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
             params["cause_event_id"] = repair.closure_event_id
         if cargo.survey_id:
             params.update(survey_id=cargo.survey_id, cause_event_ids=[cargo.survey_id])
+        if is_local_repair(run):
+            return "events.local_repair_departure.summary", params
         return "events.repair_departure.summary", params
     if goal.sought_asset:
         params.update(resource_key=goal.sought_asset, resource=tr(f"assets.kind_{goal.sought_asset}"),
@@ -240,7 +242,7 @@ class AdventureStartMixin:
                 if member.residence_location_id is None:
                     member.residence_location_id = member.location_id
                 member.add_history(tr(
-                    "set_out_for_adventure", year=self.world.year,
+                    "repair.local_history" if is_local_repair(run) else "set_out_for_adventure", year=self.world.year,
                     origin=self.world.location_name(run.origin), destination=self.world.location_name(run.destination),
                 ))
             self.world.add_adventure(run)
@@ -252,7 +254,7 @@ class AdventureStartMixin:
                 params["asset_operations"] = asset_operations
             text = tr(key, **params)
             run.summary_log[:] = [text]
-            if objective.purpose == "rescue" or objective.sought_asset:
+            if objective.purpose == "rescue" or objective.sought_asset or is_local_repair(run):
                 run.detail_log.append(text)
             record = self._record_world_event(
                 text, kind="adventure_started", location_id=run.origin,

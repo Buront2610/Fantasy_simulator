@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ..adventure.detail_projection import adventure_status, local_worksite
 from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
 from ..app.inscription_studies import departure_surveys, rescue_lessons
@@ -78,11 +79,11 @@ def _purpose(goal: AdventureObjective | None) -> str:
 
 def _journey(world: World, run: AdventureRun) -> str:
     goal = run.objective
-    purpose = _purpose(goal)
+    purpose = local_worksite(world, run) or _purpose(goal)
     conditions = [tr("watch.member", name=member.name, condition=_condition(member))
                   for key in dict.fromkeys([run.character_id, *run.member_ids])
                   if (member := world.get_character_by_id(key)) is not None]
-    outcome = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
+    outcome = adventure_status(run)
     objective = tr(f"adventure.goal_{goal.status}") if goal else tr("combat_log_unknown")
     if goal and goal.sought_asset:
         if goal.reason == "depleted":

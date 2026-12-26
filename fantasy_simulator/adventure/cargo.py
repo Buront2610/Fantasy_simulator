@@ -6,7 +6,7 @@ from typing import Any
 
 from ..assets.models import AssetRef
 from ..assets.roadwork import require_survey, spend_silver
-from .roadwork import available_repairs
+from .roadwork import available_repairs, is_local_repair
 from ..character_model.life_stages import require_departure
 from ..i18n import tr
 from .results import AdventureStepResult, step_fact_result
@@ -25,8 +25,8 @@ def load_cargo(world: Any, run: Any, tick: int) -> list[str]:
     require_departure(carrier, world, leader=True, purpose="transport")
     if (cargo.state != "planned" or not carrier.alive or carrier.active_adventure_id is not None
             or carrier.injury_status != "none" or carrier.location_id != run.origin
-            or run.origin == run.destination or run.member_ids != [run.character_id]):
-        raise ValueError("Transport requires one available, healthy owner at a distinct departure site")
+            or run.member_ids != [run.character_id] or (run.origin == run.destination and not cargo.repair)):
+        raise ValueError("Transport requires one available healthy owner and a remote destination or local repair")
     owner = AssetRef("character", run.character_id)
     source = owner if cargo.source_kind == "character" else AssetRef("site", run.origin)
     # Starts mutate live objects inside AdventureTransaction: replace, never mutate its retained ledger.
@@ -90,10 +90,19 @@ def complete_cargo_return(world: Any, run: Any, carrier: Any) -> AdventureStepRe
     run.injury_status, run.injury_member_id = "none", None
     run._clear_member_adventures(world)
     summary = "summary_adventure_repair_returned" if cargo.repair else "summary_adventure_cargo_returned"
+    if is_local_repair(run):
+        summary = "summary_local_repair_done"
     result = step_fact_result(run, "adventure_cargo_returned", summary, {"name": carrier.name}, location_id=run.origin)
     run._record(result.facts[0].description, result.facts[0].description)
     carrier.add_history(tr("history_adventure_detail", year=world.year, detail=result.facts[0].description))
     return result
+
+
+def return_holder(run: Any, owner: AssetRef) -> AssetRef:
+    """A local job only releases the reserved stock. No shipment changed sites."""
+    if is_local_repair(run) and run.objective.cargo.source_kind == "character":
+        return owner
+    return AssetRef("site", run.origin)
 
 
 def settle_cargo(world: Any, run: Any, result: AdventureStepResult) -> AdventureStepResult:
@@ -107,7 +116,7 @@ def settle_cargo(world: Any, run: Any, result: AdventureStepResult) -> Adventure
     operations = []
     if carrier.alive and carrier.location_id == run.origin and quantity:
         operation = f"cargo:{run.adventure_id}:return"
-        world.assets.transfer_stock(cargo.resource, owner, owner, owner, AssetRef("site", run.origin), quantity,
+        world.assets.transfer_stock(cargo.resource, owner, owner, owner, return_holder(run, owner), quantity,
                                     operation_id=operation, tick=world.tick)
         operations.append(operation)
         cargo.state = "returned" if quantity == cargo.quantity else "stranded"

@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, List
 
 from ..adventure import AdventureRun, generate_adventure_id
+from ..adventure.cargo_model import CargoLoad
+from ..adventure.roadwork import is_local_repair
 from ..adventure.site_state import apply_adventure_site_state
 from ..i18n import tr
 from ..narrative.context import alias_for_event, build_narrative_context, derive_relation_hint, epitaph_for_character
@@ -67,13 +69,16 @@ class AdventureMemoryMixin:
                     key = "study.failed"
             return tr(key, name=run.character_name, destination=dest_name, year=self.world.year)
         if run.objective is not None and run.objective.cargo is not None:
-            cargo = run.objective.cargo
-            if cargo.repair is not None and cargo.state == "delivered":
-                return tr("repair.trace", year=self.world.year, name=run.character_name, destination=dest_name,
-                          other=self.world.location_name(cargo.repair.other_end))
-            return tr("cargo.trace", name=run.character_name, destination=dest_name,
-                      state=tr(f"cargo.state_{cargo.state}"), year=self.world.year)
+            return self._cargo_trace(run, run.objective.cargo, dest_name)
         return self._exploration_trace(run, dest_name)
+
+    def _cargo_trace(self, run: AdventureRun, cargo: CargoLoad, dest_name: str) -> str:
+        if cargo.repair is not None and cargo.state == "delivered":
+            return tr("repair.trace", year=self.world.year, name=run.character_name, destination=dest_name,
+                      other=self.world.location_name(cargo.repair.other_end))
+        key = "repair.local_trace" if is_local_repair(run) else "cargo.trace"
+        return tr(key, name=run.character_name, destination=dest_name,
+                  state=tr(f"cargo.state_{cargo.state}"), year=self.world.year)
 
     def _exploration_trace(self, run: AdventureRun, dest_name: str) -> str:
         if run.is_party:

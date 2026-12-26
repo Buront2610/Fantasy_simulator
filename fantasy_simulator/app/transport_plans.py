@@ -46,8 +46,10 @@ def cargo_options(world: Any) -> list[tuple[Any, str, str, int]]:
 
 def cargo_destinations(world: Any, carrier: Any, resource: str, available: int) -> tuple[list[str], list[RepairOrder]]:
     sites = sorted(site for site in world.reachable_location_ids(carrier.location_id) if site != carrier.location_id)
-    repairs = available_repairs(world, sites) if resource == "moon_silver" and available >= ROAD_SILVER else []
-    return sites, repairs
+    if resource != "moon_silver" or available < ROAD_SILVER:
+        return sites, []
+    # Keep existing destination numbers and never offer a delivery to the origin itself.
+    return sites, available_repairs(world, sites) + available_repairs(world, [carrier.location_id])
 
 
 def surveyed_orders(world: World) -> dict[RepairOrder, WorldEventRecord]:

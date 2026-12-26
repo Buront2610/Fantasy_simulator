@@ -47,7 +47,7 @@ class RepairForecast:
             return self.transport.objective_day
         if choice not in (CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY):
             raise ValueError("A retreat has no opening day")
-        return 2 + self.transport.outbound + work_duration(self.transport.handling, segment_mode(choice))
+        return 2 + self.transport.approach_days + work_duration(self.transport.handling, segment_mode(choice))
 
     def to_dict(self) -> dict[str, Any]:
         days = {"uninterrupted": self.opening_day(), CHOICE_PRESS_ON: self.opening_day(CHOICE_PRESS_ON),

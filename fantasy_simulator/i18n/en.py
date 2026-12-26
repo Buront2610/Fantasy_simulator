@@ -18,8 +18,48 @@ TEXT_EN: Dict[str, str] = {
     "cargo.trace": "Year {year}: {name}'s shipment to {destination}: {state}.",
     'adventure.purpose_transport': 'Transport',
     'cargo.menu': 'Transport resources or repair a road',
-    'repair.hint': 'Roads are blocked. Select a carrier with {quantity} moon silver to see reachable repair sites.',
-    'repair.option': '[Repair] Spend {quantity} moon silver at {destination} on the road to {other}. {effect}',
+    'repair.local_sites': ' • On-site at {place} for roads to {roads}',
+    'repair.local_option': '[On-site] {destination} to {other}. {quantity} moon silver. Open from day {day}. {effect}',
+    'repair.local_estimate': (
+        'Staying at {place}. Counting today as day 1, the road could open on day {day} and '
+        'cleanup finish on day {done}. Provisions for {budget} days.'
+    ),
+    'repair.local_consent': 'Enter 1 to authorize the silver and start on-site work, or leave blank to cancel. ',
+    'repair.local_history': 'Agreed to repair a road here at {origin} in year {year}.',
+    'repair.local_trace': 'In {year}, {name} could not finish roadwork at {destination}.',
+    'repair.worksite': 'On-site work at {site} on the road to {other}',
+    'repair.live': '{name} • {site} • {state}',
+    'repair.preparing': 'Preparing the worksite',
+    'repair.working': 'Repairing the road',
+    'repair.cleanup': 'Cleaning up',
+    'repair.done': 'Work complete',
+    'repair.stopped': 'Work stopped',
+    'repair.injured': 'Injured',
+    'repair.reserved': 'Set aside for repairs',
+    'repair.spent': 'Spent reopening the road',
+    'repair.unused': 'Unused',
+    'repair.local_prompt': '{name} spots a hazard at the {destination} worksite. How should they proceed?',
+    'repair.local_retreat': 'Stop the job and clean up. No silver will be spent.',
+    'choice.action_cleanup': 'Until cleanup is complete',
+    'events.local_repair_departure.summary': (
+        '{name} set aside {quantity} moon silver at {destination} to repair the road to '
+        '{other}.'
+    ),
+    'events.local_repair_ready.summary': '{name} finished preparing for roadwork at {destination}.',
+    'events.local_repair_choice.summary': 'At the worksite, {name} chose “{choice}”.',
+    'events.local_repair_done.summary': '{name} finished cleaning up after reopening the road.',
+    'events.local_repair_retreat.summary': '{name} stopped work without spending the silver.',
+    'events.local_repair_injury.summary': '{name} ended the job with an injury.',
+    'events.local_repair_cancelled.summary': (
+        'The closure between {destination} and {other} was lifted. {name} called off the '
+        'work without spending any silver.'
+    ),
+    'study.local_repair_source': (
+        'Using {reader}’s survey and their own silver ({source}), {carrier} could reopen '
+        'the road here on day {day}.'
+    ),
+    'repair.hint': 'Select an owner of {quantity} moon silver to see which roads they can repair here or further away.',
+    'repair.option': '[Repair] {destination} to {other}. {quantity} moon silver. Open from day {day}. {effect}',
     'repair.compare': 'Travel between these sites takes {detour} days by detour, {direct} days directly.',
     'repair.reconnect': 'No connection now. The repaired link would take {direct} days one way.',
     'repair.waiting': '{name} is waiting at {site} for a way back to {home}. {cutoff} {outlook}',
@@ -73,7 +113,7 @@ TEXT_EN: Dict[str, str] = {
     'cargo.source_character': 'carried',
     'cargo.source_site': 'stored here',
     'cargo.choose_load': 'Choose cargo (blank to return): ',
-    'cargo.choose_destination': 'Choose destination (blank to return): ',
+    'cargo.choose_destination': 'Choose a destination or a road to repair (blank to return): ',
     'cargo.confirm': '{name} will deposit {resource} at {destination} and retain ownership.',
     'cargo.quantity': 'Enter quantity to depart (1–{maximum}, blank to cancel): ',
     'cargo.no_route': 'No round trip is available right now.',
@@ -198,7 +238,7 @@ TEXT_EN: Dict[str, str] = {
     "study.taught": "{reader} taught {pupil} one word from the inscription.",
     "study.recorded": "{reader} wrote down a reading of the inscription.",
     "study.none": "No new notes available. A settled holder can read again in a new year or when the reading changes.",
-    "study.cost": "Notes, lessons and surveys take a day. Trips continue. Repairs need a separate shipment.",
+    "study.cost": "Notes, lessons and surveys take a day. Trips continue. Repairs need silver and a work order.",
     "study.repair_ready": "Someone can repair this road. Revisit 25 for an estimate. No silver has been spent.",
     "study.repair_menu": "Plan repairs from a survey ({quantity} moon silver when the road opens)",
     "study.repair_source": (
@@ -207,7 +247,7 @@ TEXT_EN: Dict[str, str] = {
     ),
     "study.hazard_scope": (
         "These are the chances of facing a hazard during the work. The carrier may escape unharmed. "
-        "If asked to decide on arrival, your approach changes the opening date and risk."
+        "If asked to decide before work begins, your approach changes the opening date and risk."
     ),
     "study.hazard_plan": (
         "Uninterrupted work {normal}. If asked, “{fast}” means day {early} at {quick} risk, "

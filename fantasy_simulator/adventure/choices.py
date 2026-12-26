@@ -13,6 +13,7 @@ from .constants import (
 from .policy import AdventurePolicyEngine
 from .protocols import AdventureRunLike
 from .results import AdventureStepResult, step_fact_result
+from .roadwork import is_local_repair
 from ..i18n import tr
 
 if TYPE_CHECKING:
@@ -74,19 +75,25 @@ class AdventureChoiceResolver:
             params["player_action"] = True
         if delegated:
             params.update(delegated=True, reason_key=reason_key, reason=tr(reason_key))
+        self.run.state = "returning" if withdrawing else "exploring"
         detail_key = "detail_choice_delegated" if delegated else "detail_choice_made"
-        self.run.detail_log.append(tr(detail_key, **params))
-        self._apply_effect(world, chosen, pending.context, withdrawing)
-        key = "summary_choice_withdraw" if withdrawing and not delegated else detail_key
+        if is_local_repair(self.run):
+            key = detail_key if delegated else "summary_local_repair_choice"
+            text = tr(detail_key if delegated else "events.local_repair_choice.summary", **params)
+            self.run.detail_log.append(text)
+            if withdrawing:
+                self.run.summary_log.append(text)
+        else:
+            key = "summary_choice_withdraw" if withdrawing and not delegated else detail_key
+            self.run.detail_log.append(tr(detail_key, **params))
+            self._record_effect(world, chosen, pending.context, withdrawing)
         return step_fact_result(self.run, "adventure_choice", key, params, show_summary=withdrawing)
 
-    def _apply_effect(self, world: "World", chosen: str, context: str, withdrawing: bool) -> None:
+    def _record_effect(self, world: "World", chosen: str, context: str, withdrawing: bool) -> None:
         if withdrawing:
-            self.run.state = "returning"
             self.run.summary_log.append(tr("summary_choice_withdraw", name=self.run.character_name))
             self.run.detail_log.append(tr("detail_choice_withdraw", name=self.run.character_name))
             return
-        self.run.state = "exploring"
         if context == "approach" and chosen == CHOICE_PROCEED_CAUTIOUSLY:
             key = "detail_choice_cautious"
         elif context in ("approach", "depth") and chosen == CHOICE_PRESS_ON:

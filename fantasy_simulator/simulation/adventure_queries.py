@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
-from ..adventure.detail_projection import display_detail_log
+from ..adventure.detail_projection import adventure_status, display_detail_log, local_worksite
 from ..adventure.itinerary import AdventureItinerary
 
 if TYPE_CHECKING:
@@ -35,19 +35,11 @@ class AdventureQueryMixin:
             runs.extend(self.world.active_adventures)
         summaries: List[str] = []
         for run in runs:
-            status_key = f"outcome_{run.outcome}" if run.outcome else f"state_{run.state}"
-            status = tr(status_key)
-            origin_name = self.world.location_name(run.origin)
-            dest_name = self.world.location_name(run.destination)
-            if run.is_party:
-                party_names = self._build_party_display_names(run)
-                summaries.append(
-                    f"{party_names}: {origin_name} -> {dest_name} [{status}]"
-                )
-            else:
-                summaries.append(
-                    f"{run.character_name}: {origin_name} -> {dest_name} [{status}]"
-                )
+            name = self._build_party_display_names(run) if run.is_party else run.character_name
+            route = local_worksite(self.world, run) or (
+                f"{self.world.location_name(run.origin)} -> {self.world.location_name(run.destination)}"
+            )
+            summaries.append(f"{name}: {route} [{adventure_status(run)}]")
         return summaries
 
     def _build_party_display_names(self, run: AdventureRun) -> str:
@@ -129,6 +121,8 @@ class AdventureQueryMixin:
             "party_size": len(run.member_ids),
             "purpose": run.objective.purpose if run.objective else "explore",
         }
+        if site := local_worksite(self.world, run):
+            item["worksite"] = site
         if run.objective and run.objective.sought_asset:
             item["sought_asset"] = run.objective.sought_asset
         if run.schedule is not None:

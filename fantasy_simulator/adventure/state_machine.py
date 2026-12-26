@@ -17,6 +17,7 @@ from .hazards import (
 )
 from .policy import AdventurePolicyEngine, hazard_threshold
 from .rescue import perform_rescue
+from .roadwork import is_local_repair
 from .archive import consult_archive
 from .protocols import AdventureRunLike
 from .roles import capability
@@ -92,31 +93,29 @@ class AdventureStateMachine:
         origin_name: str,
     ) -> AdventureStepResult:
         self.run.steps_taken += 1
-        summary = tr("summary_adventure_arrived", name=self.run.character_name, destination=destination_name)
-        detail = tr(
-            "detail_adventure_arrived",
-            name=self.run.character_name,
-            origin=origin_name,
-            destination=destination_name,
-        )
+        local = is_local_repair(self.run)
+        params = {"name": self.run.character_name, "destination": destination_name}
+        if local:
+            key = "summary_local_repair_ready"
+            summary = detail = tr("events.local_repair_ready.summary", **params)
+        else:
+            key = "summary_adventure_arrived"
+            summary = tr(key, **params)
+            detail = tr("detail_adventure_arrived", origin=origin_name, **params)
         self.run._record(summary, detail)
         if (self.run.objective and self.run.objective.sought_asset) or rng.random() < 0.35:
             self.run.pending_choice = self.choice_cls(
-                prompt=tr(
-                    "choice_dangerous_approach",
-                    name=self.run.character_name,
-                    destination=destination_name,
-                ),
+                prompt=tr("repair.local_prompt" if local else "choice_dangerous_approach", **params),
                 options=[CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY, CHOICE_RETREAT],
                 default_option=self.policy.default_option_for_context("approach"),
                 context="approach",
             )
             self.run.state = "waiting_for_choice"
-            self.run.detail_log.append(tr("detail_paused_at_entrance", name=self.run.character_name))
+            self.run.detail_log.append(self.run.pending_choice.prompt if local else
+                                       tr("detail_paused_at_entrance", name=self.run.character_name))
         else:
             self.run.state = "exploring"
-        return step_fact_result(self.run, "adventure_arrived", "summary_adventure_arrived",
-                                {"name": self.run.character_name, "destination": destination_name}, severity=2)
+        return step_fact_result(self.run, "adventure_arrived", key, params, severity=2)
 
     def _step_exploring(
         self,
@@ -222,6 +221,9 @@ class AdventureStateMachine:
                 kind, summary_key, severity = "adventure_retreated", "summary_retreated_safely", 1
                 summary = tr("summary_retreated_safely", name=self.run.character_name, destination=destination_name)
                 detail = tr("detail_retreated_safely", name=self.run.character_name, origin=origin_name)
+            if is_local_repair(self.run) and self.run.outcome in ("injury", "retreat"):
+                summary_key = f"summary_local_repair_{self.run.outcome}"
+                summary = detail = tr(f"events.local_repair_{self.run.outcome}.summary", name=history_target.name)
             self.run._record(summary, detail)
         character.active_adventure_id = None
         self.run._clear_member_adventures(world)

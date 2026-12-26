@@ -213,7 +213,11 @@ class FantasyAppService:
                 sites, repairs = cargo_destinations(sim.world, actor, resource, quantity)
                 loads.append({
                     "carrier_id": actor.char_id, "resource": resource, "source_kind": source, "maximum": quantity,
-                    "destinations": sites, "repairs": [sim.preview_road_repair(actor, r).to_dict() for r in repairs],
+                    "destinations": sites,
+                    "repairs": [sim.preview_road_repair(actor, r).to_dict() for r in repairs
+                                if r.destination != actor.location_id],
+                    "local_repairs": [sim.preview_road_repair(actor, r).to_dict() for r in repairs
+                                      if r.destination == actor.location_id],
                 })
             return {"loads": loads}
         carrier_id = _required_string(command, "carrier_id")

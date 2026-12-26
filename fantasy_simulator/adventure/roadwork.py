@@ -14,6 +14,11 @@ def latest_route_change(world: Any, route_id: str) -> Any:
                  and record.render_params.get("route_id") == route_id), None)
 
 
+def is_local_repair(run: Any) -> bool:
+    goal = getattr(run, "objective", None)
+    return bool(goal and getattr(goal, "cargo", None) and goal.cargo.repair and run.origin == run.destination)
+
+
 def assigned_repair(run: Any) -> RepairOrder | None:
     goal = run.objective
     if goal is None or goal.cargo is None or goal.status != "active":
@@ -68,8 +73,9 @@ def abandon_stale_order(world: Any, run: Any) -> AdventureStepResult | None:
     if order is None or world.repair_is_current or run.state in ("returning", "resolved"):
         return None
     run.objective.status, run.state, run.pending_choice = "failed", "returning", None
+    key = "summary_local_repair_cancelled" if is_local_repair(run) else "summary_adventure_repair_cancelled"
     result = step_fact_result(
-        run, "adventure_repair_cancelled", "summary_adventure_repair_cancelled",
+        run, "adventure_repair_cancelled", key,
         {"name": run.character_name, "destination": world.location_name(run.destination),
          "other": world.location_name(order.other_end), "repair": order.to_dict()},
         location_id=run.itinerary.current_site_id, severity=2,

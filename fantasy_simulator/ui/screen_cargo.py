@@ -3,11 +3,12 @@
 from typing import Any
 
 from ..adventure.constants import CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY
-from ..adventure.roadwork import LAND_LINKS
+from ..adventure.roadwork import LAND_LINKS, available_repairs
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..i18n import tr
 from ..app.transport_plans import (
-    RepairForecast, SurveyRepair, WorkHazards, cargo_destinations, cargo_options as _cargo_options, start_survey_repair,
+    RepairForecast, SurveyRepair, WorkHazards, cargo_destinations, cargo_options as _cargo_options,
+    repair_hazards, start_survey_repair,
 )
 from ..world_history.repairs import repair_history
 from .inscription_presenter import repair_history_lines
@@ -19,7 +20,8 @@ def repair_lines(world: Any, forecast: RepairForecast, *, include_opening: bool 
     order = forecast.order
     effect = (tr("repair.reconnect", direct=forecast.direct) if forecast.detour is None
               else tr("repair.compare", direct=forecast.direct, detour=forecast.detour))
-    lines = [tr("repair.option", destination=world.location_name(order.destination),
+    label = "repair.local_option" if forecast.transport.on_site else "repair.option"
+    lines = [tr(label, destination=world.location_name(order.destination), day=forecast.opening_day(),
                 other=world.location_name(order.other_end), quantity=ROAD_SILVER, effect=effect)]
     for party in forecast.waiting:
         cutoff = tr("repair.deadline", day=party.days_left) if party.days_left else tr("repair.today")
@@ -42,7 +44,7 @@ def repair_lines(world: Any, forecast: RepairForecast, *, include_opening: bool 
 def _choose_destination(sim: Any, ctx: UIContext, carrier: Any, resource: str,
                         available: int) -> tuple[str, RepairOrder | None] | None:
     destinations, repairs = cargo_destinations(sim.world, carrier, resource, available)
-    if not destinations:
+    if not destinations and not repairs:
         ctx.out.print_warning(tr("cargo.no_route"))
         return None
     for index, site in enumerate(destinations, 1):
@@ -80,6 +82,10 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
     for index, (carrier, resource, kind, quantity) in enumerate(options, 1):
         label = tr("cargo.option", name=carrier.name, resource=tr(f"assets.kind_{resource}"), quantity=quantity,
                    source=tr(f"cargo.source_{kind}"))
+        if resource == "moon_silver" and quantity >= ROAD_SILVER:
+            if orders := available_repairs(sim.world, [carrier.location_id]):
+                label += tr("repair.local_sites", place=sim.world.location_name(carrier.location_id),
+                            roads=", ".join(sim.world.location_name(order.other_end) for order in orders))
         ctx.out.print_line(f"{index}. {label}")
     choice = _get_numeric_choice(tr("cargo.choose_load"), len(options), ctx=ctx)
     if choice is None:
@@ -108,7 +114,8 @@ def request_survey_repair(sim: Any, ctx: UIContext, offers: list[SurveyRepair]) 
     for index, offer in enumerate(offers, 1):
         title, *details = repair_lines(sim.world, offer.forecast, include_opening=False)
         ctx.out.print_wrapped(f"{index}. {title}")
-        ctx.out.print_wrapped(tr("study.repair_source", reader=offer.reader, carrier=offer.carrier,
+        source = "study.local_repair_source" if offer.forecast.transport.on_site else "study.repair_source"
+        ctx.out.print_wrapped(tr(source, reader=offer.reader, carrier=offer.carrier,
                                  source=tr(f"cargo.source_{offer.source_kind}"), day=offer.forecast.opening_day()),
                               indent=4)
         ctx.out.print_wrapped(work_plan(offer.forecast, offer.hazard_percent), indent=4)
@@ -129,8 +136,8 @@ def _confirm_transport(
 ) -> bool:
     carrier, resource, source_kind, available = load
     try:
-        estimate = (sim.estimate_cargo_transport(carrier.char_id, destination) if order is None
-                    else sim.preview_road_repair(carrier, order).transport)
+        forecast = sim.preview_road_repair(carrier, order) if order else None
+        estimate = forecast.transport if forecast else sim.estimate_cargo_transport(carrier.char_id, destination)
     except ValueError:
         ctx.out.print_warning(tr("cargo.no_route"))
         return False
@@ -141,19 +148,27 @@ def _confirm_transport(
         ctx.out.print_line(tr("repair.confirm", name=carrier.name, quantity=ROAD_SILVER,
                               destination=sim.world.location_name(destination),
                               other=sim.world.location_name(order.other_end)))
-        ctx.out.print_line(tr("repair.return_plan"))
-    ctx.out.print_line(" → ".join(map(sim.world.location_name, estimate.route)))
-    ctx.out.print_line(tr("cargo.estimate", outbound=estimate.outbound, handling=estimate.handling,
-                          returning=estimate.returning, budget=estimate.budget,
-                          total=estimate.outbound + estimate.handling + estimate.returning,
-                          day=estimate.objective_day + estimate.returning))
+        if forecast and not offer:
+            ctx.out.print_line(tr("study.hazard_scope"))
+            ctx.out.print_line(work_plan(forecast, repair_hazards(sim, carrier, source_kind, forecast)))
+    if estimate.on_site:
+        ctx.out.print_line(tr("repair.local_estimate", place=sim.world.location_name(destination),
+                              day=estimate.objective_day, done=estimate.completion_day, budget=estimate.budget))
+    else:
+        if order:
+            ctx.out.print_line(tr("repair.return_plan"))
+        ctx.out.print_line(" → ".join(map(sim.world.location_name, estimate.route)))
+        ctx.out.print_line(tr("cargo.estimate", outbound=estimate.outbound, handling=estimate.handling,
+                              returning=estimate.returning, budget=estimate.budget,
+                              total=estimate.completion_day - 1, day=estimate.completion_day))
     if order is None:
         quantity_index = _get_numeric_choice(tr("cargo.quantity", maximum=available), available, ctx=ctx, retry=True)
         if quantity_index is None:
             return False
         quantity = quantity_index + 1
     else:
-        if _get_numeric_choice(tr("repair.consent"), 1, ctx=ctx, retry=True) is None:
+        consent = tr("repair.local_consent" if estimate.on_site else "repair.consent")
+        if _get_numeric_choice(consent, 1, ctx=ctx, retry=True) is None:
             return False
         quantity = ROAD_SILVER
     try:

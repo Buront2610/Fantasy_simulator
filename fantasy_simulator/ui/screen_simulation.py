@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 from ..app.campaign import campaign_world
+from ..adventure.detail_projection import adventure_status, local_worksite
 from ..i18n import tr
 from ..simulation import Simulator as Simulator
 from ..world import World
@@ -194,6 +195,9 @@ def _live_adventure_status_line(sim: Simulator, run: object) -> str:
     state = getattr(run, "state", None)
     supply = getattr(run, "supply_state", None)
     target = getattr(run, "origin" if state == "returning" else "destination", None)
+    if worksite := local_worksite(sim.world, run):
+        return tr("repair.live", name=getattr(run, "character_name", "-"), site=worksite,
+                  state=adventure_status(run))
     return tr(
         "live_adventure_travel" if state in ("traveling", "returning") else "live_adventure_status",
         name=getattr(run, "character_name", "-"),

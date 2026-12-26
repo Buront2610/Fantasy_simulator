@@ -10,6 +10,7 @@ from ..adventure.choices import default_reason_key, segment_mode
 from ..adventure.constants import CHOICE_PRESS_ON, CHOICE_RETREAT, CHOICE_WITHDRAW
 from ..adventure.policy import AdventurePolicyEngine, hazard_threshold
 from ..adventure.rewards import search_targets
+from ..adventure.roadwork import is_local_repair
 from ..adventure.routing import capture_travel_network, leg_is_passable, shortest_itinerary
 from ..adventure.schedule import AdventureSchedule
 from ..i18n import tr
@@ -47,7 +48,7 @@ def first_work_estimate(
     world: World, run: AdventureRun, travel: TransportEstimate, tick: int, option: str | None,
 ) -> OptionEstimate:
     """An uninterrupted arrival starts work that day. A decision takes the next tick."""
-    start = tick + travel.outbound + int(option is not None)
+    start = tick + travel.approach_days + int(option is not None)
     schedule = AdventureSchedule(start, tick, travel.handling, tick + travel.budget, travel.budget, travel.budget)
     return estimate_option(world, run, schedule, option, start)
 
@@ -61,7 +62,8 @@ def estimate_option(
         days = _return_days(world, run, schedule)
         if days is None:
             return OptionEstimate("wait", None, None, None, "route")
-        return OptionEstimate("home", days, count * days, schedule.remaining_provisions(tick + days, count), limit)
+        action = "cleanup" if is_local_repair(run) else "home"
+        return OptionEstimate(action, days, count * days, schedule.remaining_provisions(tick + days, count), limit)
 
     scheduled = replace(schedule, segment_mode=segment_mode(option) if option is not None else "standard")
     scheduled.plan_next("exploring", tick)
@@ -151,7 +153,10 @@ def choice_advice(world: World, run: AdventureRun, tick: int) -> dict[str, Any]:
     if run.schedule is not None:
         kind = "effect" if run.objective is None or run.objective.purpose == "explore" else "mission"
         for option in pending.options:
-            effects[option] = tr(f"adventure.{kind}_{option}")
+            if option == CHOICE_RETREAT and is_local_repair(run):
+                effects[option] = tr("repair.local_retreat")
+            else:
+                effects[option] = tr(f"adventure.{kind}_{option}")
             estimates[option] = asdict(estimate_option(world, run, run.schedule, option, tick))
     rivals = _competing_searches(world, run, tick, estimates)
     return {"default_reason_key": reason, "default_reason": tr(reason),

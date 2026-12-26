@@ -170,6 +170,28 @@ def _ledger_refs(ledger: Any) -> set[AssetRef]:
     return refs
 
 
+def _validate_shipment_start(key: str, load: dict[str, Any], start: WorldEventRecord) -> None:
+    """Keep the original authorization verifiable after pruning the adventure."""
+    params = start.render_params
+    owner = AssetRef("character", identifier(start.primary_actor_id, "cargo owner")).to_dict()
+    site = AssetRef("site", identifier(start.location_id, "cargo origin")).to_dict()
+    if (start.kind != "adventure_started" or load["kind"] != "stock_transfer" or start.absolute_day != load["tick"]
+            or load.get("holder") not in (owner, site) or load.get("owner") != owner
+            or load.get("new_owner") != owner or load.get("new_holder") != owner):
+        raise ValueError("Shipment has an inconsistent authorization or holder")
+    # Earlier starts stored the load id and optional repair, without localized display fields.
+    if not start.summary_key and "adventure_id" not in params and "quantity" not in params:
+        return
+    if (params.get("adventure_id") != key.removeprefix("cargo:").removesuffix(":load")
+            or type(params.get("quantity")) is not int or params["quantity"] != load["quantity"]
+            or params.get("resource_key", load["resource"]) != load["resource"]):
+        raise ValueError("Cargo quantity or identifier disagrees with its authorization")
+    repair = params.get("repair")
+    local = isinstance(repair, dict) and repair.get("destination") == start.location_id
+    if local != (start.summary_key == "events.local_repair_departure.summary"):
+        raise ValueError("Repair authorization has a different worksite")
+
+
 def validate_asset_references(
     world: Any, records: dict[str, WorldEventRecord], *, characters: bool,
 ) -> None:
@@ -190,4 +212,6 @@ def validate_asset_references(
             record = records.get(event_id)
             if record is None or key not in record.render_params.get("asset_operations", []):
                 raise ValueError("Asset history disagrees with its canonical event")
+            if key.startswith("cargo:") and key.endswith(":load"):
+                _validate_shipment_start(key, operation, record)
     validate_road_history(world, records, paid_openings, characters=characters)
