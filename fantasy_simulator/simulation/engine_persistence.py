@@ -12,6 +12,7 @@ from ..i18n import get_locale
 from ..narrative.template_history import TemplateHistory
 from ..world_core.schema import CURRENT_SCHEMA_VERSION, saved_integer
 from ..world_event.watch import WatchTarget
+from .choice_receipts import ChoiceReceipt, read_command_state, write_command_state
 from .timeline_seasons import SEASONAL_ATTRIBUTES, SeasonalDelta
 
 if TYPE_CHECKING:
@@ -78,6 +79,8 @@ class EnginePersistenceMixin:
 
     if TYPE_CHECKING:
         world: World
+        state_revision: int
+        choice_command_receipts: dict[str, ChoiceReceipt]
         watch_target: WatchTarget | None
         events_per_year: int
         adventure_steps_per_year: int
@@ -191,6 +194,9 @@ class EnginePersistenceMixin:
             "memorial_template_history": self.memorial_template_history.to_dict(),
             "alias_template_history": self.alias_template_history.to_dict(),
         }
+        commands = write_command_state(self.world, self.state_revision, self.choice_command_receipts)
+        if self.state_revision:
+            data["command_state"] = commands
         if self.watch_target is not None:
             self.watch_target.validate(self.world)
             data["watch_target"] = self.watch_target.to_dict()
@@ -234,6 +240,9 @@ class EnginePersistenceMixin:
             adventure_steps_per_year=data.get("adventure_steps_per_year", 3),
             world_changes_per_year=data.get("world_changes_per_year", 0),
             population_maintenance_enabled=data.get("population_maintenance_enabled", True),
+        )
+        sim.state_revision, sim.choice_command_receipts = read_command_state(
+            world, data.get("command_state", {"revision": 0, "choice_receipts": []}),
         )
         if "watch_target" in data:
             sim.watch_target = WatchTarget.from_dict(data["watch_target"], world)

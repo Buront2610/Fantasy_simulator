@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from ..assets.roadwork import RepairOrder
 from ..adventure import AdventureRun
 from ..simulation import Simulator
+from ..simulation.choice_receipts import ChoiceRequest
 from .archive_visits import archive_visits, consult_copy
 from ..world_language.inscriptions import InscriptionChange, compare_inscription
 from .estate_visits import copy_estate, estate_visits
@@ -22,7 +23,7 @@ from .watch import advance_until_watch, watch_summary
 from .writers import follow_writer, writer_history
 from ..world_event.models import WorldEventRecord
 from ..world_history.repairs import repair_history
-from .contracts import AppCommandResult, EventSummaryView, WorldDashboardSnapshot
+from .contracts import AppCommandResult, ChoiceCommandResult, EventSummaryView, WorldDashboardSnapshot
 
 
 class FantasyAppService:
@@ -84,15 +85,14 @@ class FantasyAppService:
             days = self._simulator.advance_until_decision(_required_non_negative_int(command, "max_days"))
             return self._result(command_name, {"days_advanced": days,
                                                "choices": self._simulator.get_pending_adventure_choices()})
-        if command_name == "get_pending_choices":
+        if command_name == "resolve_adventure_choice":
+            return _retryable_choice(self._simulator, command_name, command)
+        if command_name in ("get_pending_choices", "get_pending_adventure_choices"):
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
         if command_name in ("get_cargo_options", "estimate_cargo_transport", "start_cargo_transport"):
             return self._result(command_name, self._transport(command_name, command))
         if command_name in ("resolve_choice", "delegate_choice"):
-            adventure_id = _required_string(command, "adventure_id")
-            option = _required_string(command, "option") if command_name == "resolve_choice" else None
-            if not self._simulator.resolve_adventure_choice(adventure_id, option):
-                raise ValueError("Adventure or choice is not available")
+            _apply_short_choice(self._simulator, command_name, command)
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
         if command_name in ("get_inscription_studies", "study_inscription", "consult_copy", "copy_estate"):
             return self._result(command_name, self._studies(command_name, command))
@@ -298,6 +298,36 @@ def _event_summary(record: WorldEventRecord) -> EventSummaryView:
         location_id=record.location_id,
         cause_event_ids=list(record.cause_event_ids),
     )
+
+
+def _retryable_choice(sim: Simulator, name: str, command: Mapping[str, Any]) -> ChoiceCommandResult:
+    try:
+        request = ChoiceRequest.parse({key: value for key, value in command.items() if key != "command"})
+    except ValueError:
+        return ChoiceCommandResult(False, name, error="invalid_request", status="rejected", revision=sim.state_revision)
+    result = sim.apply_choice_request(request)
+    if isinstance(result, str):
+        conflict = result in {"stale_revision", "stale_choice", "command_id_reused"}
+        return ChoiceCommandResult(False, name, error=result, status="conflict" if conflict else "rejected",
+                                   revision=sim.state_revision)
+    return ChoiceCommandResult(True, name, {"record_ids": [result.record_id]}, revision=result.revision)
+
+
+def _apply_short_choice(sim: Simulator, name: str, command: Mapping[str, Any]) -> None:
+    fields = {"command", "adventure_id"}
+    if name == "resolve_choice":
+        fields.add("option")
+    choice_id = None
+    revision = None
+    if set(command) != fields:
+        if set(command) != fields | {"choice_id", "expected_revision"}:
+            raise ValueError("Expected both choice_id and expected_revision and no additional fields")
+        choice_id = _required_string(command, "choice_id")
+        revision = _required_non_negative_int(command, "expected_revision")
+    adventure_id = _required_string(command, "adventure_id")
+    option = _required_string(command, "option") if name == "resolve_choice" else None
+    if not sim.resolve_adventure_choice(adventure_id, option, choice_id=choice_id, expected_revision=revision):
+        raise ValueError("Adventure or choice is not available")
 
 
 def _required_command_name(command: Mapping[str, Any]) -> str:

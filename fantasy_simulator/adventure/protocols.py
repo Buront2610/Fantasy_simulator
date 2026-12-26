@@ -22,6 +22,7 @@ class AdventureRunLike(Protocol):
     state: str
     injury_status: str
     steps_taken: int
+    revision: int
     pending_choice: Any
     outcome: Optional[str]
     loot_summary: List[str]

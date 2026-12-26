@@ -68,6 +68,7 @@ class AdventureChoiceResolver:
             "default_option": pending.default_option, "default_reason_key": reason_key,
         }
         self.run.pending_choice = None
+        self.run.revision += 1
         withdrawing = chosen in (CHOICE_RETREAT, CHOICE_WITHDRAW)
         if not automatic:
             params["player_action"] = True

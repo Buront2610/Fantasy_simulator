@@ -161,6 +161,12 @@ class AdventureRun:
     schedule: Optional[AdventureSchedule] = None
     itinerary: Optional[AdventureItinerary] = None
     objective: Optional[AdventureObjective] = None
+    revision: int = 0
+
+    @property
+    def pending_choice_id(self) -> str | None:
+        """Stable through a save, distinct even when the next prompt has identical text."""
+        return f"{self.adventure_id}:choice:{self.revision}" if self.pending_choice is not None else None
 
     def __post_init__(self) -> None:
         if not self.member_ids:

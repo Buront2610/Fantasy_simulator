@@ -50,3 +50,9 @@ class AppCommandResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class ChoiceCommandResult(AppCommandResult):
+    status: str = "ok"
+    revision: int = 0

@@ -454,6 +454,7 @@ TEXT_EN: Dict[str, str] = {
     'enter_option_number': 'Option number (Enter to leave pending): ',
     'default_marker': '(default)',
     'choice_resolved': 'Choice resolved.',
+    'choice.changed': 'The situation has changed. Your answer was not applied. Reopen the pending choices.',
     'choice_resolve_failed': 'Could not resolve that choice.',
     'save_path_prompt': 'Save path (default {default_name}): ',
     'save_overwrite_prompt': 'Overwrite existing snapshot?: {path}',

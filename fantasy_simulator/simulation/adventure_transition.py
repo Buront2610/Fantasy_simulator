@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from ..adventure.archive import visit_source
@@ -21,6 +21,7 @@ from ..adventure.routing import capture_travel_network, validate_itinerary_refer
 from ..adventure.rescue import finalize_objective, reassess_rescue
 from ..adventure.roadwork import abandon_stale_order, still_closed
 from .adventure_objectives import rescue_source_run
+from .choice_receipts import ChoiceReceipt, ChoiceRequest
 from .adventure_travel import arrive_if_due, plan_departure, travel_step
 from .adventure_schedule import prepare_scheduled_step
 from .roadwork import commit_repair, record_crossing, repaired_crossing
@@ -113,16 +114,19 @@ def _dead_leader_result(draft: AdventureDraftWorld, character: Any) -> Adventure
                             actor_id=character.char_id, location_id=death_location, severity=5)
 
 
-def apply_adventure_transition(simulator: Any, run: Any, *, choice: bool = False, option: str | None = None) -> None:
-    """Prevalidate references, plan without live writes, and atomically commit one step."""
-    if simulator.world.get_adventure_by_id(run.adventure_id) is not run or run.is_resolved:
-        raise ValueError("Adventure must be a live unresolved run")
-    validate_adventure_run_payload(run)
-    validate_itinerary_references(simulator.world, run)
-    draft = AdventureDraftWorld(simulator.world, run)
-    character = draft.characters[run.character_id]
-    rng = clone_rng(simulator.rng)
-    result = _plan_step(draft, character, rng, simulator.elapsed_days + 1, choice=choice, option=option)
+def _attach_request(request: ChoiceRequest, result: AdventureStepResult) -> bool:
+    decisions = [fact for fact in result.facts if fact.kind == "adventure_choice"]
+    if not decisions:  # The draft may have been forced home by a deadline or a missing target.
+        return False
+    decision, = decisions
+    params = decision.render_params
+    if params.get("adventure_id") != request.adventure_id or params.get("selected_option") != request.option:
+        raise ValueError("Decision does not match requested action")
+    params.update(asdict(request))
+    return True
+
+
+def _validate_plan(run: Any, draft: AdventureDraftWorld, result: AdventureStepResult) -> None:
     validate_adventure_run_payload(draft.run)
     if draft.source_run is not None:
         validate_adventure_run_payload(draft.source_run)
@@ -133,8 +137,40 @@ def apply_adventure_transition(simulator: Any, run: Any, *, choice: bool = False
             raise ValueError("Adventure fact refers to an unaffected location")
         if any(actor not in draft.characters for actor in (fact.primary_actor_id, *fact.secondary_actor_ids)):
             raise ValueError("Adventure fact refers to an unknown participant")
+
+
+def _validate_action(
+    simulator: Any, run: Any, choice: bool, option: str | None, request: ChoiceRequest | None,
+) -> None:
+    if simulator.world.get_adventure_by_id(run.adventure_id) is not run or run.is_resolved:
+        raise ValueError("Adventure must be a live unresolved run")
+    if request and (not choice or option != request.option or request.adventure_id != run.adventure_id
+                    or request.choice_id != run.pending_choice_id
+                    or simulator.state_revision != request.expected_revision
+                    or request.command_id in simulator.choice_command_receipts):
+        raise ValueError("Invalid or already applied choice request")
+    validate_adventure_run_payload(run)
+    validate_itinerary_references(simulator.world, run)
+
+
+def apply_adventure_transition(
+    simulator: Any, run: Any, *, choice: bool = False, option: str | None = None, request: ChoiceRequest | None = None,
+) -> ChoiceReceipt | None:
+    """Prevalidate references, plan without live writes, and atomically commit one step."""
+    _validate_action(simulator, run, choice, option, request)
+    draft = AdventureDraftWorld(simulator.world, run)
+    character = draft.characters[run.character_id]
+    rng = clone_rng(simulator.rng)
+    result = _plan_step(draft, character, rng, simulator.elapsed_days + 1, choice=choice, option=option)
+    if request is not None and not _attach_request(request, result):
+        return None
+    receipt = None
+    draft.run.revision = run.revision + 1
+    _validate_plan(run, draft, result)
     with AdventureTransaction(simulator, run, replacing_party=True) as transaction:
         if draft.source_run is not None:
+            if draft.source_changed:
+                draft.source_run.revision += 1
             draft.original_source.__dict__.clear()
             draft.original_source.__dict__.update(vars(draft.source_run))
             if draft.source_run.is_resolved:
@@ -148,7 +184,7 @@ def apply_adventure_transition(simulator: Any, run: Any, *, choice: bool = False
             simulator.world.mark_location_visited(run.itinerary.current_site_id)
         transaction.commit_assets(draft.assets)
         copy_rng_state(simulator.rng, rng)
-        simulator._record_adventure_step_result(run, result)
+        choice_record_id = simulator._record_adventure_step_result(run, result)
         if any(fact.kind == "adventure_road_repaired" for fact in result.facts):
             commit_repair(simulator, run, transaction)
             validate_adventure_run_payload(run)
@@ -158,6 +194,12 @@ def apply_adventure_transition(simulator: Any, run: Any, *, choice: bool = False
             validate_cargo_shipment(simulator.world, draft.original_source)
         if run.is_resolved:
             simulator._complete_resolved_adventure(run)
+        if request is not None:
+            receipt = ChoiceReceipt(request, choice_record_id)
+            receipt.verify(simulator.world.get_event_by_id(choice_record_id))
+            simulator.choice_command_receipts[request.command_id] = receipt
+    simulator.state_revision += 1
+    return receipt
 
 
 def _plan_step(

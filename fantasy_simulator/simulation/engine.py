@@ -36,6 +36,7 @@ from ..world_event.watch import WatchTarget
 from .timeline_world_changes import TimelineWorldChangeMixin
 
 if TYPE_CHECKING:
+    from .choice_receipts import ChoiceReceipt
     from ..character_model.life_stages import LifeStages
     from ..world import World
 
@@ -84,6 +85,8 @@ class Simulator(
         self.current_month: int = 1
         self.current_day: int = 1
         self.elapsed_days: int = 0
+        self.state_revision: int = 0
+        self.choice_command_receipts: dict[str, ChoiceReceipt] = {}
         # Baseline year used for "latest completed report year" fallback when
         # the simulation has not yet completed a full year.
         self.start_year: int = world.year

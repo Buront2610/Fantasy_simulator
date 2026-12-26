@@ -103,6 +103,7 @@ class AdventureStartMixin:
 
     if TYPE_CHECKING:
         world: World
+        state_revision: int
         adventure_steps_per_year: int
         elapsed_days: int
         rng: Random
@@ -257,6 +258,7 @@ class AdventureStartMixin:
             )
             self.world.assets.bind_event(asset_operations, record.record_id)
             run.related_event_ids.append(record.record_id)
+        self.state_revision += 1
 
     def _select_party_policy(self, members: List["Character"]) -> str:
         """Select a party policy through the coordinator compatibility symbol."""

@@ -431,6 +431,7 @@ TEXT_JA: Dict[str, str] = {
     'enter_option_number': '選択肢の番号（Enterで保留のまま戻る）: ',
     'default_marker': '（デフォルト）',
     'choice_resolved': '選択を解決しました。',
+    'choice.changed': '状況が変わったため回答を適用しませんでした。判断待ちの一覧を開き直してください。',
     'choice_resolve_failed': '選択を解決できませんでした。',
     'save_path_prompt': '保存先（デフォルト {default_name}）: ',
     'save_overwrite_prompt': '既存の保存ファイルを上書きしますか？: {path}',

@@ -88,6 +88,7 @@ if TYPE_CHECKING:
     class _TimelineHost:
         """Members supplied by Simulator and its other mixins."""
         world: World
+        state_revision: int
         events_per_year: int
         adventure_steps_per_year: int
         event_system: EventSystem
@@ -176,6 +177,7 @@ class TimelineMixin(_TimelineHost):
                 phase_handlers[phase.kind](day_context)
         finally:
             self._finish_day(day_context)
+        self.state_revision += 1
 
     def _build_day_phase_context(self, month: int, day: int) -> DayPhaseContext:
         """Build immutable date metadata shared by daily processing phases."""

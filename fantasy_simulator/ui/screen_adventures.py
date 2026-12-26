@@ -7,6 +7,7 @@ from typing import Any
 from ..i18n import tr, tr_term
 from ..adventure.rescue import rescue_dispatch
 from ..world import World
+from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
 from .combat_log_presenter import combat_log_lines_for_adventure
 from .inscription_presenter import repair_history_lines, study_plan
@@ -264,10 +265,21 @@ def prompt_adventure_option(sim: Any, item: dict[str, Any], ctx: UIContext) -> b
         return None
     chosen_option = options[option_idx] if option_idx < len(options) else None
 
-    resolved = sim.resolve_adventure_choice(item["adventure_id"], option=chosen_option)
+    run = sim.world.get_adventure_by_id(item["adventure_id"])
+    prior = len(run.related_event_ids) if run is not None else 0
+    resolved = sim.resolve_adventure_choice(
+        item["adventure_id"], option=chosen_option,
+        choice_id=item["choice_id"], expected_revision=item["expected_revision"],
+    )
     out.print_line()
-    if resolved:
+    if not resolved:
+        out.print_error(f"  {tr('choice.changed')}")
+        return False
+    facts = [sim.world.get_event_by_id(ref) for ref in run.related_event_ids[prior:]]
+    if any(event is not None and event.kind == "adventure_choice" for event in facts):
         out.print_success(f"  {tr('choice_resolved')}")
     else:
-        out.print_error(f"  {tr('choice_resolve_failed')}")
-    return resolved
+        for event in facts:
+            if event is not None:
+                out.print_warning(f"  {render_event_record(event, world=sim.world)}")
+    return True

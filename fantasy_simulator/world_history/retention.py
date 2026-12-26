@@ -103,6 +103,8 @@ def _compact_event_records(world: Any, *, max_records: int, recent_years: int) -
 def _is_required_record(record: WorldEventRecord) -> bool:
     if record.kind in _ESSENTIAL_EVENT_KINDS or record.kind.startswith(_ESSENTIAL_KIND_PREFIXES):
         return True
+    if record.kind == "adventure_choice" and "command_id" in record.render_params:
+        return True
     if record.kind == "adventure_started" and "archive" in record.render_params:
         return True
     if _ESSENTIAL_TAGS.intersection(record.tags):

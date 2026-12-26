@@ -15,6 +15,7 @@ from ..adventure.roles import ROLE_SKILLS, capability
 from ..i18n import tr
 from .adventure_transition import apply_adventure_transition
 from .choice_estimates import choice_advice
+from .choice_receipts import ChoiceReceipt, ChoiceRequest
 
 
 class AdventureQueryMixin:
@@ -22,6 +23,8 @@ class AdventureQueryMixin:
 
     if TYPE_CHECKING:
         world: World
+        state_revision: int
+        choice_command_receipts: dict[str, ChoiceReceipt]
         elapsed_days: int
         _format_party_names_from_list: Callable[[List[str]], str]
 
@@ -106,6 +109,8 @@ class AdventureQueryMixin:
                     {
                         **self._choice_context(run),
                         "adventure_id": run.adventure_id,
+                        "choice_id": run.pending_choice_id,
+                        "expected_revision": self.state_revision,
                         "character_id": run.character_id,
                         "character_name": run.character_name,
                         "prompt": run.pending_choice.prompt,
@@ -139,18 +144,48 @@ class AdventureQueryMixin:
         self,
         adventure_id: str,
         option: Optional[str] = None,
+        *,
+        choice_id: str | None = None,
+        expected_revision: int | None = None,
     ) -> bool:
-        """Resolve an offered option. None explicitly delegates to the party."""
-        run = self.world.get_adventure_by_id(adventure_id)
-        if run is None or run.pending_choice is None:
-            return False
-        if option is not None and option not in run.pending_choice.options:
-            return False
-        char = self.world.get_character_by_id(run.character_id)
-        if char is None or not char.alive:
+        """Resolve or delegate now. Delayed callers must pass both observation fields."""
+        run = self._choice_target(adventure_id, option, choice_id, expected_revision)
+        if isinstance(run, str):
             return False
         apply_adventure_transition(self, run, choice=True, option=option)
         return True
+
+    def apply_choice_request(self, request: ChoiceRequest) -> ChoiceReceipt | str:
+        """Return the original receipt on a retry, even after the run has left the archive."""
+        prior = self.choice_command_receipts.get(request.command_id)
+        if prior is not None:
+            if prior.request != request:
+                return "command_id_reused"
+            prior.verify(self.world.get_event_by_id(prior.record_id))
+            return prior
+        run = self._choice_target(request.adventure_id, request.option, request.choice_id, request.expected_revision)
+        if isinstance(run, str):
+            return run
+        receipt = apply_adventure_transition(self, run, choice=True, option=request.option, request=request)
+        return receipt or "stale_choice"
+
+    def _choice_target(
+        self, adventure_id: str, option: str | None, choice_id: str | None, expected_revision: int | None,
+    ) -> AdventureRun | str:
+        guarded = choice_id is not None or expected_revision is not None
+        if guarded and (type(expected_revision) is not int or expected_revision != self.state_revision):
+            return "stale_revision"
+        run = self.world.get_adventure_by_id(adventure_id)
+        if run is None:
+            return "unknown_adventure"
+        if run.pending_choice is None or (guarded and choice_id != run.pending_choice_id):
+            return "stale_choice"
+        if option is not None and option not in run.pending_choice.options:
+            return "invalid_option"
+        char = self.world.get_character_by_id(run.character_id)
+        if char is None or not char.alive:
+            return "ineligible_actor"
+        return run
 
     def _adventure_role_details(self, run: AdventureRun) -> List[str]:
         members = run._party_members(self.world)

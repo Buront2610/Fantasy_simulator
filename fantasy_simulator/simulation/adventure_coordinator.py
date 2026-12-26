@@ -78,10 +78,11 @@ class AdventureMixin(
                     continue
                 apply_adventure_transition(self, run)
 
-    def _record_adventure_step_result(self, run: AdventureRun, result: AdventureStepResult) -> None:
+    def _record_adventure_step_result(self, run: AdventureRun, result: AdventureStepResult) -> str | None:
         """Store facts as emitted; translated prose never determines their kind."""
         if result.adventure_id != run.adventure_id:
             raise ValueError("Adventure result belongs to another run")
+        choice_record_id = None
         for fact in result.facts:
             record = self._record_world_event(
                 fact.description, kind=fact.kind, location_id=fact.location_id,
@@ -91,6 +92,9 @@ class AdventureMixin(
             )
             self.world.assets.bind_event(fact.render_params.get("asset_operations", []), record.record_id)
             run.related_event_ids.append(record.record_id)
+            if fact.kind == "adventure_choice":
+                choice_record_id = record.record_id
+        return choice_record_id
 
     def _complete_resolved_adventure(self, run: AdventureRun) -> None:
         """Apply side effects and move a resolved adventure into completed storage."""

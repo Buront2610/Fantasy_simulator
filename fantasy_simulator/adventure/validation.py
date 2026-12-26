@@ -13,6 +13,8 @@ from .protocols import AdventureRunLike
 
 
 def validate_adventure_run_payload(run: AdventureRunLike) -> None:
+    if type(run.revision) is not int or run.revision < 0:
+        raise ValueError("Adventure revision must be a non-negative integer")
     validate_adventure_progress_state(run)
     validate_objective_state(run)
     if run.policy not in ALL_POLICIES:
