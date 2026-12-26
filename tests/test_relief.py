@@ -178,7 +178,8 @@ def test_pending_decision_and_failed_dispatch_roll_back_cleanly(sim, monkeypatch
 
 
 @pytest.mark.parametrize("change", [{"treatment_day": 36.0}, {"report_id": "missing"}, {"origin_id": "wrong"},
-                                    {"leader_id": True}, {"extra": "x"}, {"return_day": 61.0}, {"return_day": 60}])
+                                    {"leader_id": True}, {"extra": "x"}, {"return_day": 61.0}, {"return_day": 60},
+                                    {"possible_words": False}, {"possible_words": 2}])
 def test_modified_forecast_rejected_at_command_boundary(sim, change):
     plan = rescue_calls(sim)[0].plans[0]
     before = deepcopy(sim.to_dict())
@@ -212,6 +213,7 @@ def test_rescue_prompt_cancel_and_follow_through(sim, locale):
 ])
 def test_distant_rescue_allows_the_entire_treatment_even_after_a_long_approach(sim, origin, day, home):
     sim.world.get_character_by_id("tess").location_id = origin
+    sim.world.mark_location_visited(origin)
     before = deepcopy(sim.to_dict())
     plan = next(p for p in rescue_calls(sim)[0].plans if p.leader_id == "tess")
     assert (plan.treatment_day, plan.return_day) == (day, home)
@@ -240,3 +242,43 @@ def test_rescue_at_same_site_costs_one_tick_each_way_and_choice_delay_is_separat
     assert run.objective.status == "rescued"
     sim.advance_days(1)
     assert run.objective.status == "completed"
+
+
+def test_route_home_counts_the_treated_scout_and_rejects_a_stale_return_day(sim):
+    patient = sim.world.get_character_by_id("ivo")
+    first = rescue_calls(sim)[0].plans[1]
+    patient.skills["Track"] = 10
+    second = rescue_calls(sim)[0].plans[1]
+    assert second.treatment_day == first.treatment_day == 42
+    assert (first.return_day, second.return_day) == (77, 72)
+    assert patient.injury_status == "serious"
+    with pytest.raises(ValueError, match="stale"):
+        start_rescue(sim, first)
+    run = start_rescue(sim, second)
+    sim.advance_days(second.return_day - 1)
+    assert run.objective.status == "rescued"
+    sim.advance_days(1)
+    assert run.objective.status == "completed"
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+@pytest.mark.parametrize("skill,count", [(20, 0), (40, 1), (62, 2)])
+def test_rescue_forecasts_only_gaps_and_teaches_nothing_before_the_return(sim, locale, skill, count):
+    with use_locale(locale):
+        patient = sim.world.get_character_by_id("ivo")
+        pupil = sim.world.get_character_by_id("tess")
+        patient.known_languages["khazic"] = skill
+        before = deepcopy(sim.to_dict())
+        first, second = rescue_calls(sim)[0].plans
+        assert first.possible_words == 0 and second.possible_words == count
+        ctx = _ctx("6", "")
+        assert not show_watch(sim, ctx)
+        for key, quantity in (("one_word", 1), ("words", 2)):
+            hint = tr(f"watch.{key}", reader=patient.name, pupil=pupil.name, count=quantity)
+            assert ctx.out.text.count(hint) == int(quantity == count)
+        assert not any(word in ctx.out.text for word in ("閉ざす", "番人", "guard", "'close'"))
+        assert sim.to_dict() == before
+        if count:
+            patient.known_languages.clear()
+            with pytest.raises(ValueError, match="stale"):
+                start_rescue(sim, second)

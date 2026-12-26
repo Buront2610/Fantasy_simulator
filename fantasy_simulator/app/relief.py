@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from copy import copy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from ..adventure.rescue import RESCUE_PACE, after_treatment
@@ -15,6 +15,7 @@ from ..world_history.requests import reported_orders
 from ..simulation.adventure_objectives import current_injuries, dispatch_rescue
 from ..simulation.adventure_transaction import restore_start_rng_on_failure
 from ..simulation.adventure_travel import route_duration
+from .inscription_studies import possible_rescue_words
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
@@ -33,6 +34,7 @@ class RescuePlan:
     origin_id: str
     treatment_day: int
     return_day: int
+    possible_words: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -94,6 +96,8 @@ def _call(
             home = treatment + max(1, route_duration(back, travel, pace, together))
             plans.append(RescuePlan(report_id, patient.char_id, site, actor.char_id, actor.location_id,
                                     treatment, home))
+    if words := possible_rescue_words(world, patient, {p.leader_id for p in plans}):
+        plans = [replace(plan, possible_words=words.get(plan.leader_id, 0)) for plan in plans]
     plans.sort(key=lambda plan: (plan.treatment_day, plan.leader_id))
     return RescueCall(report_id, patient.char_id, site, tuple(plans), None if plans else blocked)
 
@@ -118,6 +122,7 @@ def rescue_calls(sim: Simulator) -> list[RescueCall]:
 def start_rescue(sim: Simulator, plan: RescuePlan) -> AdventureRun:
     """Recheck evidence, availability and the itinerary before consuming an adventure id."""
     if (not isinstance(plan, RescuePlan) or type(plan.treatment_day) is not int or type(plan.return_day) is not int
+            or type(plan.possible_words) is not int
             or not any(plan in call.plans for call in rescue_calls(sim))):
         raise ValueError("Unknown or stale rescue plan")
     leader = sim.world.get_character_by_id(plan.leader_id)

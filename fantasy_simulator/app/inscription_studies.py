@@ -99,6 +99,23 @@ def _lessons(world: World, item: Artifact, base: StudyOption, readings: ReadingS
     return lessons
 
 
+def possible_rescue_words(world: World, patient: Character, leaders: set[str]) -> dict[str, int]:
+    """Count distinct gaps on the leaders' own originals without giving anyone a lesson."""
+    if not leaders or not can_participate(patient, world, "skill_training"):
+        return {}
+    readings = None
+    gaps: dict[str, set[str]] = {}
+    for item in world.assets.artifacts.values():
+        key = item.custodian.reference_id
+        if key not in leaders or item.custodian.kind != "character" or not item.inscription_stage:
+            continue
+        readings = readings or ReadingSession(world)
+        holder = _at_source(world, item, readings)
+        if holder and (other := readings.read(item, patient)):
+            gaps.setdefault(key, set()).update(other.words - holder.reading.words)
+    return {key: len(words) for key, words in gaps.items()}
+
+
 def _rescue_lessons(
     world: World, item: Artifact, holder: StudyOption, readings: ReadingSession, patients: dict[str, str],
 ) -> list[StudyOption]:

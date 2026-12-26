@@ -223,6 +223,13 @@ def _send_help(sim: Simulator, ctx: UIContext, calls: list[RescueCall]) -> bool:
             ctx.out.print_wrapped(tr("watch.plan", index=len(plans), name=leader.name,
                                      origin=world.location_name(plan.origin_id), day=plan.treatment_day,
                                      home=plan.return_day), indent=2)
+            if plan.possible_words:
+                patient = world.get_character_by_id(call.target_id)
+                if patient is None:
+                    raise ValueError("Unknown rescue target")
+                key = "watch.one_word" if plan.possible_words == 1 else "watch.words"
+                ctx.out.print_wrapped(tr(key, reader=patient.name, pupil=leader.name,
+                                         count=plan.possible_words), indent=5)
     if not plans:
         return False
     ctx.out.print_dim(tr("watch.risk"))
