@@ -508,6 +508,7 @@ def test_fatal_battle_event_renders_from_metadata_after_cross_locale_save_load(t
         result = EventSystem().event_battle(winner, loser, world, rng=random.Random(0))
         assert result.event_type == "battle_fatal"
         assert "生き延びられなかった" in result.description
+        assert "戦いで受けた傷" in loser.history[-1]
 
         record, rendered = _save_load_record(result, world, tmp_path, location_id=winner.location_id)
 

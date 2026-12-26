@@ -25,7 +25,7 @@ class AdventureMemoryMixin:
         @staticmethod
         def _format_party_names_from_list(names: List[str], max_shown: int = 3) -> str: ...
 
-    def _apply_world_memory(self, run: AdventureRun) -> None:
+    def _apply_world_memory(self, run: AdventureRun, *, fatal_leg_end: str | None = None) -> None:
         """Record live traces, memorials, and aliases from a resolved adventure."""
         itinerary = run.itinerary
         if itinerary is not None and run.outcome == "stranded":
@@ -36,6 +36,9 @@ class AdventureMemoryMixin:
             return
         dest = itinerary.current_site_id if itinerary is not None and run.outcome == "death" else run.destination
         dest_name = self.world.location_name(dest)
+        if fatal_leg_end:
+            # Keep the memorial at the last confirmed stop, identify the actual leg in its dedication.
+            dest_name = tr("death_route", origin=dest_name, destination=self.world.location_name(fatal_leg_end))
 
         trace_text = self._build_adventure_trace_text(run, dest_name)
         self.world.add_live_trace(dest, self.world.year, run.character_name, trace_text)

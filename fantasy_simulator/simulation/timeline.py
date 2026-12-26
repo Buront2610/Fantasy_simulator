@@ -43,7 +43,7 @@ from .timeline_seasons import (
 
 def record_aging_event_if_notable(simulator, char, result) -> None:
     if should_record_aging_event(char, simulator.world) or "teacher_id" in result.metadata.get("render_params", {}):
-        simulator._record_event(result, location_id=char.location_id)
+        simulator._record_event(result, location_id=simulator.world.character_presence_location_id(char))
 
 
 def cached_natural_death_chance(simulator, char, year_fraction: float) -> float:
@@ -100,7 +100,7 @@ if TYPE_CHECKING:
         def _maybe_start_adventure(self, year_fraction: float = 1.0) -> None: ...
         def _run_adventure_progression(self) -> None: ...
         def _run_world_change_phase(self, day_context: DayPhaseContext) -> None: ...
-        def _record_event(self, result: EventResult, location_id: str | None = None) -> None: ...
+        def _record_event(self, result: EventResult, location_id: str | None = None) -> WorldEventRecord: ...
 
         def _record_world_event(
             self, description: str, *, kind: str, location_id: str | None = None,
@@ -108,7 +108,7 @@ if TYPE_CHECKING:
             render_params: dict[str, Any] | None = None,
         ) -> WorldEventRecord: ...
 
-        def _apply_world_memory(self, run: AdventureRun) -> None: ...
+        def _apply_world_memory(self, run: AdventureRun, *, fatal_leg_end: str | None = None) -> None: ...
 else:
     _TimelineHost = object
 
@@ -214,6 +214,7 @@ class TimelineMixin(_TimelineHost):
         if not char.alive or (not known_candidate and not natural_decline_can_trigger(self, char)):
             return
         active_adventure_id = char.active_adventure_id
+        site = self.world.character_presence_location_id(char) if active_adventure_id else char.location_id
         result = self.event_system.check_natural_death(
             char,
             self.world,
@@ -225,9 +226,7 @@ class TimelineMixin(_TimelineHost):
             return
         if result.event_type == "condition_worsened" and char.favorite:
             self._favorites_worsened_this_year.add(char.char_id)
-        self._record_event(result, location_id=char.location_id)
-        if result.event_type == "death" and active_adventure_id is not None:
-            self._finalize_completed_adventure_death(active_adventure_id)
+        self._record_health_event(result, site, active_adventure_id)
 
     def _run_injury_recovery_phase(self, day_context: DayPhaseContext) -> None:
         """Apply non-fatal injury recovery after daily health degradation."""
@@ -300,6 +299,7 @@ class TimelineMixin(_TimelineHost):
             if not char.alive or char.injury_status != "dying":
                 continue
             active_adventure_id = char.active_adventure_id
+            site = self.world.character_presence_location_id(char) if active_adventure_id else char.location_id
             result = self.event_system.check_dying_resolution(
                 char,
                 self.world,
@@ -307,16 +307,19 @@ class TimelineMixin(_TimelineHost):
                 year_fraction=effective_year_fraction,
             )
             if result is not None:
-                self._record_event(result, location_id=char.location_id)
-                if result.event_type == "death" and active_adventure_id is not None:
-                    self._finalize_completed_adventure_death(active_adventure_id)
+                self._record_health_event(result, site, active_adventure_id)
 
-    def _finalize_completed_adventure_death(self, adventure_id: str) -> None:
-        """Apply world-memory side effects for a run that died outside normal step flow."""
-        run = self.world.get_adventure_by_id(adventure_id)
-        if run is None or run.outcome != "death":
+    def _record_health_event(self, result: EventResult, site: str | None, adventure_id: str | None) -> None:
+        """Link a health outcome to the actual trip, even after a death has cleared the itinerary."""
+        if adventure_id:
+            result.metadata.setdefault("render_params", {})["adventure_id"] = adventure_id
+        record = self._record_event(result, location_id=site)
+        if not adventure_id or (run := self.world.get_adventure_by_id(adventure_id)) is None:
             return
-        self._apply_world_memory(run)
+        run.related_event_ids.append(record.record_id)
+        if result.event_type != "death" or run.outcome != "death":
+            return
+        self._apply_world_memory(run, fatal_leg_end=record.render_params.get("to_location_id"))
         if run not in self._recently_completed_adventures:
             self._recently_completed_adventures.append(run)
 
@@ -348,7 +351,7 @@ class TimelineMixin(_TimelineHost):
                         kind="injury_recovery",
                         summary_key="events.condition_improved.summary",
                         render_params={"name": char.name, "status_key": "injury_status_injured"},
-                        location_id=char.location_id,
+                        location_id=self.world.character_presence_location_id(char),
                         primary_actor_id=char.char_id,
                     )
                 continue
@@ -361,7 +364,7 @@ class TimelineMixin(_TimelineHost):
                     kind="injury_recovery",
                     summary_key="events.recovered_from_injuries.summary",
                     render_params={"name": char.name},
-                    location_id=char.location_id,
+                    location_id=self.world.character_presence_location_id(char),
                     primary_actor_id=char.char_id,
                 )
 

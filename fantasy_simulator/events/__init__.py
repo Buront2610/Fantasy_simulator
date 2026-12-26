@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import random
 import uuid
+from functools import partial
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..content.world_data import ALL_SKILLS, DISCOVERY_ITEMS, JOURNEY_EVENTS
@@ -56,7 +57,8 @@ class EventSystem:
         injury worsens one stage. Only dying characters with low constitution
         can actually die from a battle.
         """
-        return resolve_battle_event(char1, char2, world, event_death=self.event_death, rng=rng)
+        fatality = partial(self.event_death, cause_key="death_cause_battle")
+        return resolve_battle_event(char1, char2, world, event_death=fatality, rng=rng)
 
     def event_discovery(self, char: Character, world: World, rng: Any = random) -> EventResult:
         return resolve_discovery_event(char, world, discovery_items=DISCOVERY_ITEMS, rng=rng)
@@ -76,8 +78,10 @@ class EventSystem:
         """
         handle_death_side_effects(char, world)
 
-    def event_death(self, char: Character, world: World, rng: Any = random) -> EventResult:
-        return resolve_death_event(char, world, rng=rng)
+    def event_death(
+        self, char: Character, world: World, rng: Any = random, *, cause_key: str | None = None,
+    ) -> EventResult:
+        return resolve_death_event(char, world, rng=rng, cause_key=cause_key)
 
     def event_skill_training(self, char: Character, world: World, rng: Any = random) -> EventResult:
         return resolve_skill_training_event(char, world, all_skills=ALL_SKILLS, rng=rng)

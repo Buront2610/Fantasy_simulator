@@ -143,7 +143,7 @@ class EventRecorderMixin:
                 continue
             source_char.add_relation_tag(target_id, tag, source_event_id=record_id)
 
-    def _record_event(self, result: EventResult, location_id: Optional[str] = None) -> None:
+    def _record_event(self, result: EventResult, location_id: Optional[str] = None) -> WorldEventRecord:
         """Mirror an EventResult into the canonical structured store."""
         severity = self._SEVERITY_MAP.get(result.event_type, 1)
         canonical_location_id = (
@@ -170,3 +170,4 @@ class EventRecorderMixin:
         if self.should_notify(record):
             self.pending_notifications.append(record)
         self._link_relation_tag_source_from_record(result, record.record_id)
+        return record

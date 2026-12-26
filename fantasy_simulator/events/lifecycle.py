@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
 from ..character_model.life_stages import LEGACY_MATURITY_YEARS, can_participate, life_stages
 from ..character_model.death_resolution import mark_character_dead
-from ..world_event.models import EventResult, generate_record_id
+from ..world_event.injury import critical_cause_ids
+from ..world_event.models import EventResult
 from ..i18n import tr, tr_term
 from .childhood import advance_childhood
 from ..simulation.calendar import annual_probability_to_fraction
@@ -130,21 +131,33 @@ def resolve_aging_event(char: "Character", world: "World", rng: Any = random) ->
     )
 
 
-def resolve_death_event(char: "Character", world: "World", rng: Any = random) -> EventResult:
-    """Resolve the canonical death event narrative and side effects."""
-    mark_character_dead(char, world)
+def _health_position(char: "Character", world: "World") -> dict[str, str]:
+    """Read before resolving a death, which detaches the patient from the party."""
+    site = world.character_presence_location_id(char)
+    if site:
+        return {"location_id": site}
+    run = world.get_adventure_by_id(char.active_adventure_id) if char.active_adventure_id else None
+    if run and run.itinerary and (leg := run.itinerary.active_leg):
+        return {"adventure_id": run.adventure_id, "from_location_id": leg.origin, "to_location_id": leg.destination}
+    return {}
 
-    cause_keys = [
-        "death_cause_old_age",
-        "death_cause_monster",
-        "death_cause_illness",
-        "death_cause_protecting",
-        "death_cause_dungeon",
-        "death_cause_road",
-    ]
-    max_age = character_lifespan_years(char, world)
-    cause_key = cause_keys[0] if char.age >= max_age * 0.9 else rng.choice(cause_keys[1:])
-    cause = tr(cause_key, location=world.location_name(char.location_id))
+
+def resolve_death_event(
+    char: "Character", world: "World", rng: Any = random, *, cause_key: str | None = None,
+) -> EventResult:
+    """Describe the observed circumstances without inventing another fatal event."""
+    position = _health_position(char, world)
+    causes: list[str] = []
+    if cause_key is None:
+        if char.injury_status == "dying":
+            causes = critical_cause_ids(world, char.char_id)
+            cause_key = "death_cause_in_transit" if "adventure_id" in position else "death_cause_condition"
+        elif char.age >= character_lifespan_years(char, world) * 0.9:
+            cause_key = "death_cause_frailty"
+        else:
+            cause_key = "death_cause_unspecified"
+    mark_character_dead(char, world)
+    cause = tr(cause_key)
     desc = tr("death_narrative", name=char.name, race=char.race, job=char.job, age=char.age, cause=cause)
     char.add_history(tr("history_passed_away", year=world.year, cause=cause))
     return EventResult(
@@ -154,13 +167,14 @@ def resolve_death_event(char: "Character", world: "World", rng: Any = random) ->
         year=world.year,
         metadata={
             "summary_key": "events.death.summary",
+            "cause_event_ids": causes,
             "render_params": {
                 "name": char.name,
                 "race": char.race,
                 "job": char.job,
                 "age": char.age,
                 "cause_key": cause_key,
-                "location_id": char.location_id,
+                **position,
             },
         },
     )
@@ -212,6 +226,17 @@ def check_natural_death(
     return None
 
 
+def _available_helpers(char: "Character", world: "World", site: str | None) -> list["Character"]:
+    if site is not None:
+        nearby = world.get_characters_at_location(site)
+    else:
+        run = world.get_adventure_by_id(char.active_adventure_id) if char.active_adventure_id else None
+        nearby = [member for key in run.member_ids if (member := world.get_character_by_id(key))
+                  and member.active_adventure_id == run.adventure_id] if run else []
+    return [c for c in nearby if c.char_id != char.char_id and c.alive and c.injury_status != "dying"
+            and can_participate(c, world, "rescue")]
+
+
 def check_dying_resolution(
     char: "Character",
     world: "World",
@@ -223,13 +248,11 @@ def check_dying_resolution(
     """Resolve dying characters by rescue, stabilization, or death."""
     if not char.alive or char.injury_status != "dying":
         return None
-    loc = world.get_location_by_id(char.location_id)
+    site = world.character_presence_location_id(char)
+    loc = world.get_location_by_id(site) if site is not None else None
     safety_bonus = (loc.safety / 100.0 * 0.2) if loc else 0.0
     con_bonus = char.constitution / 100.0 * 0.3
-    allies_at_loc = [
-        c for c in world.get_characters_at_location(char.location_id)
-        if c.char_id != char.char_id and c.alive and c.injury_status != "dying" and can_participate(c, world, "rescue")
-    ]
+    allies_at_loc = _available_helpers(char, world, site)
     ally_bonus = min(len(allies_at_loc) * 0.1, 0.3)
     annual_rescue_chance = max(0.0, min(0.95, 0.1 + safety_bonus + con_bonus + ally_bonus))
     if year_fraction >= 1.0:
@@ -246,9 +269,8 @@ def check_dying_resolution(
         rescuer = allies_at_loc[0] if allies_at_loc else None
         relation_tag_updates: List[Dict[str, str]] = []
         affected_characters = [char.char_id]
-        rescue_source_id = None
+        render_params = {"name": char.name, **_health_position(char, world)}
         if rescuer:
-            rescue_source_id = generate_record_id(rng)
             char.add_relation_tag(rescuer.char_id, "savior")
             rescuer.add_relation_tag(char.char_id, "rescued")
             relation_tag_updates = [
@@ -256,26 +278,13 @@ def check_dying_resolution(
                 {"source": rescuer.char_id, "target": char.char_id, "tag": "rescued"},
             ]
             affected_characters.append(rescuer.char_id)
-            desc = tr(
-                "dying_rescued_by",
-                name=char.name,
-                rescuer=rescuer.name,
-                location=world.location_name(char.location_id),
-            )
-            summary_key = "events.dying_rescued_by.summary"
-            render_params = {
-                "name": char.name,
-                "rescuer": rescuer.name,
-                "location_id": char.location_id,
-            }
+            render_params["rescuer"] = rescuer.name
+        if site is None:
+            summary_key = "events.rescued_in_transit.summary" if rescuer else "events.stabilized_in_transit.summary"
+            desc = tr(summary_key, **render_params)
         else:
-            desc = tr(
-                "dying_stabilized",
-                name=char.name,
-                location=world.location_name(char.location_id),
-            )
-            summary_key = "events.dying_stabilized.summary"
-            render_params = {"name": char.name, "location_id": char.location_id}
+            summary_key = "events.dying_rescued_by.summary" if rescuer else "events.dying_stabilized.summary"
+            desc = tr(summary_key, location=world.location_name(site), **render_params)
         char.add_history(
             tr("history_narrowly_survived", year=world.year)
         )
@@ -288,7 +297,7 @@ def check_dying_resolution(
                 "relation_tag_updates": relation_tag_updates,
                 "summary_key": summary_key,
                 "render_params": render_params,
-                **({"record_id": rescue_source_id} if rescue_source_id is not None else {}),
+                "cause_event_ids": critical_cause_ids(world, char.char_id),
             },
         )
     if rescue_roll < rescue_chance + death_chance:

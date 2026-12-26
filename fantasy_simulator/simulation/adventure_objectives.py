@@ -5,6 +5,7 @@ from typing import Any
 from ..adventure.objective import AdventureObjective, default_objective
 from ..adventure.roles import choose_companions
 from ..character_model.life_stages import can_depart
+from ..world_event.injury import injury_patient
 
 
 def _report_reaches(world: Any, origin: str, source: str, spread: int) -> bool:
@@ -15,15 +16,6 @@ def _report_reaches(world: Any, origin: str, source: str, spread: int) -> bool:
         frontier = {loc.id for site in frontier for loc in world.get_travel_neighboring_locations(site)} - seen
         seen.update(frontier)
     return False
-
-
-def _injury_patient(event: Any) -> str | None:
-    """The primary actor is the injured adventurer, but the winner of a battle."""
-    if event.kind == "battle":
-        return event.secondary_actor_ids[0] if event.secondary_actor_ids else None
-    if event.kind in ("adventure_injured", "condition_worsened"):
-        return event.primary_actor_id
-    return None
 
 
 def _current_reports(world: Any, casualties: list[Any]) -> list[tuple[str, str, str, int]]:
@@ -46,7 +38,7 @@ def _current_reports(world: Any, casualties: list[Any]) -> list[tuple[str, str, 
             pending.pop((event.render_params or {}).get("target_id"), None)
         elif event.kind in ("injury_recovery", "dying_rescued", "journey"):
             pending.pop(event.primary_actor_id, None)
-        elif (patient := _injury_patient(event)) is not None and patient in pending:
+        elif (patient := injury_patient(event)) is not None and patient in pending:
             location = pending.pop(patient)
             level = spread.get((event.record_id, location))
             if level is not None and event.location_id == location:
@@ -121,7 +113,7 @@ def rescue_dispatch_params(world: Any, run: Any) -> dict[str, Any]:
               "location": world.location_name(run.destination)}
     if goal.evidence_event_id:
         event = world.get_event_by_id(goal.evidence_event_id)
-        if event is None or _injury_patient(event) != goal.target_id or event.location_id != run.destination:
+        if event is None or injury_patient(event) != goal.target_id or event.location_id != run.destination:
             raise ValueError("Rescue evidence does not identify this patient and site")
         params["cause_event_id"] = event.record_id
     return params
@@ -139,7 +131,7 @@ def validate_rescue_dispatch(world: Any, run: Any) -> None:
         return
     start = rescue_dispatch(world, run)
     event = world.get_event_by_id(goal.evidence_event_id) if goal.evidence_event_id else None
-    if goal.evidence_event_id and (event is None or _injury_patient(event) is None):
+    if goal.evidence_event_id and (event is None or injury_patient(event) is None):
         raise ValueError("Rescue evidence must refer to an injury")
     if start is None:
         # Older saves accepted news about either participant in a battle.
@@ -153,7 +145,7 @@ def validate_rescue_dispatch(world: Any, run: Any) -> None:
         raise ValueError("Rescue objective conflicts with the dispatch")
     if goal.source_adventure_id and world.get_adventure_by_id(goal.source_adventure_id) is None:
         raise ValueError("Rescue refers to an unknown source expedition")
-    if event and (_injury_patient(event) != goal.target_id or event.location_id != params.get("rescue_site_id")
+    if event and (injury_patient(event) != goal.target_id or event.location_id != params.get("rescue_site_id")
                   or event.record_id not in start.cause_event_ids):
         raise ValueError("Rescue evidence does not match the dispatch")
 
