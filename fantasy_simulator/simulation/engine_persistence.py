@@ -30,12 +30,14 @@ def _validate_progress(data: Dict[str, Any]) -> None:
 
 def _validate_active_journeys(world: World) -> None:
     from ..adventure.routing import validate_itinerary_references
+    from .adventure_objectives import validate_rescue_dispatch
     from .adventure_transaction import affected_characters
 
     assigned: dict[str, str] = {}
     for run in world.active_adventures:
         validate_itinerary_references(world, run)
         affected_characters(world, run)
+        validate_rescue_dispatch(world, run)
         for key in run.member_ids:
             if key in assigned:
                 raise ValueError(f"Adventure member belongs to multiple runs: {key!r}")

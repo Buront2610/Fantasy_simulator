@@ -197,17 +197,22 @@ def test_saved_unknown_rescue_target_is_rejected(rescue_case):
         Simulator.from_dict(data)
 
 
-def test_report_triggers_real_emergency_departure_and_no_duplicate(rescue_case):
+def report_and_dispatch(rescue_case):
     sim, old_run, hero, target = rescue_case
     old_run.state = "resolved"
-    hero.active_adventure_id = None
+    old_run.objective.status = "failed"
+    old_run._clear_member_adventures(sim.world)
     sim.world.complete_adventure(old_run.adventure_id)
     sim.adventure_steps_per_year = 3
     record = sim._record_world_event("injury", kind="adventure_injured", location_id="dungeon",
                                      primary_actor_id=target.char_id, severity=3)
     sim.world.rumors.append(Rumor(source_event_id=record.record_id, source_location_id="dungeon", spread_level=2))
     sim._maybe_start_adventure(year_fraction=1 / 360)
-    run = sim.world.active_adventures[0]
+    return sim, sim.world.active_adventures[0], hero, target, record
+
+
+def test_report_triggers_real_emergency_departure_and_no_duplicate(rescue_case):
+    sim, run, hero, target, record = report_and_dispatch(rescue_case)
     assert run.objective.purpose == "rescue" and run.objective.target_id == target.char_id
     assert run.objective.evidence_event_id == record.record_id
     assert run.schedule.interval_days == 7
@@ -216,6 +221,60 @@ def test_report_triggers_real_emergency_departure_and_no_duplicate(rescue_case):
     rescued = next(event for event in sim.world.event_records if event.kind == "adventure_rescued")
     assert record.record_id in rescued.cause_event_ids
     assert target.alive and target.location_id == "home"
+
+
+def test_rescue_report_still_explains_departure_after_rumor_expires_and_target_moves(rescue_case):
+    from fantasy_simulator.i18n import tr
+    from fantasy_simulator.ui.screen_adventures import _show_adventure_details
+    from tests.test_adventure_decisions import _ctx
+
+    sim, run, _, target, record = report_and_dispatch(rescue_case)
+    start = sim.world.get_event_by_id(run.related_event_ids[0])
+    assert start.kind == "adventure_started" and start.cause_event_ids == [record.record_id]
+    assert start.render_params["rescue_target_id"] == target.char_id
+    sim.world.rumors.clear()
+    target.location_id = "detour"
+    advance_due(sim, run)
+    assert run.destination == "detour"
+    compact_world_history(sim.world, max_event_records=1, recent_years=0)
+    restored = Simulator.from_dict(sim.to_dict())
+    before = restored.to_dict()
+    ctx = _ctx(str(len(restored.world.completed_adventures) + 1))
+    _show_adventure_details(restored, ctx)
+    assert tr("adventure.rescue_report", target=target.name, location=sim.world.location_name("dungeon"),
+              year=record.year, month=record.month, day=record.day) in ctx.out.text
+    assert sim.world.location_name("detour") in ctx.out.text
+    assert before == restored.to_dict()
+
+
+@pytest.mark.parametrize("damage", ["missing", "wrong_kind", "removed", "wrong_source", "wrong_actor", "wrong_site"])
+def test_rescue_evidence_cannot_be_switched_during_transit(rescue_case, damage):
+    sim, run, hero, target, event = report_and_dispatch(rescue_case)
+    if damage == "wrong_actor":
+        event.primary_actor_id = hero.char_id
+    elif damage == "wrong_site":
+        event.location_id = "detour"
+    elif damage == "wrong_source":
+        run.objective.source_adventure_id = "missing"
+    else:
+        run.objective.evidence_event_id = {"missing": "unknown", "wrong_kind": run.related_event_ids[0],
+                                           "removed": None}[damage]
+    with pytest.raises(ValueError, match="Rescue"):
+        sim.to_dict()
+
+
+def test_original_rescue_payload_can_resume_but_unrelated_report_cannot(rescue_case):
+    sim, run, _, target, event = report_and_dispatch(rescue_case)
+    data = sim.to_dict()
+    key = run.related_event_ids[0]
+    start = next(row for row in data["world"]["event_records"] if row["record_id"] == key)
+    start["render_params"] = {}
+    start["cause_event_ids"] = []
+    restored = Simulator.from_dict(data)
+    assert restored.world.active_adventures[0].objective.evidence_event_id == event.record_id
+    data["world"]["active_adventures"][0]["objective"]["evidence_event_id"] = key
+    with pytest.raises(ValueError, match="Rescue evidence"):
+        Simulator.from_dict(data)
 
 
 def test_treatment_requires_extra_supplies(rescue_case):

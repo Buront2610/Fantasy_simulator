@@ -241,7 +241,11 @@ def _trim_completed_adventure_payload(run: Any, *, current_year: int, recent_yea
             setattr(run, attr, values[-line_limit:])
     related_event_ids = list(getattr(run, "related_event_ids", []))
     if len(related_event_ids) > event_limit:
-        run.related_event_ids = related_event_ids[-event_limit:]
+        if getattr(getattr(run, "objective", None), "purpose", None) == "rescue":
+            # The first entry preserves the dispatch even when the target moved later.
+            run.related_event_ids = [related_event_ids[0], *related_event_ids[1 - event_limit:]]
+        else:
+            run.related_event_ids = related_event_ids[-event_limit:]
     combat_logs = list(getattr(run, "combat_logs", []))
     if len(combat_logs) > combat_limit:
         run.combat_logs = combat_logs[-combat_limit:]

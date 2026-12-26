@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..i18n import tr, tr_term
+from ..simulation.adventure_objectives import rescue_dispatch
 from ..world import World
 from ..world_history.repairs import repair_history
 from .combat_log_presenter import combat_log_lines_for_adventure
@@ -80,6 +81,22 @@ def _cargo_manifest(world: World, run: Any) -> str:
     return tr("cargo.manifest", resource=tr(f"assets.kind_{cargo.resource}"), quantity=cargo.quantity, state=state)
 
 
+def _rescue_detail(world: World, run: Any) -> str:
+    goal = run.objective
+    if goal is None or goal.purpose != "rescue":
+        return ""
+    patient = world.get_character_by_id(goal.target_id)
+    name = patient.name if patient else goal.target_id
+    report = world.get_event_by_id(goal.evidence_event_id) if goal.evidence_event_id else None
+    if report and report.location_id:
+        return tr("adventure.rescue_report", target=name, location=world.location_name(report.location_id),
+                  year=report.year, month=report.month, day=report.day)
+    start = rescue_dispatch(world, run)
+    if start and start.render_params.get("rescue_site_id") == run.origin:
+        return tr("adventure.rescue_local", target=name, location=world.location_name(run.origin))
+    return tr("adventure.rescue_unconfirmed", target=name)
+
+
 def _print_cargo_details(world: World, run: Any, ctx: UIContext) -> None:
     if run.objective is None or run.objective.cargo is None:
         return
@@ -134,6 +151,8 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
             out.print_line(f"  {tr('party_policy_label'):<11}: {tr(f'policy_{run.policy}')}")
         out.print_line(f"  {tr('party_supply_label'):<11}: {tr(f'supply_{run.supply_state}')}")
     out.print_line(f"  {tr('state'):<11}: {tr(f'state_{run.state}')}")
+    if clue := _rescue_detail(sim.world, run):
+        out.print_line(clue)
     _print_cargo_details(sim.world, run, ctx)
     out.print_line(
         f"  {tr('outcome'):<11}: {tr(f'outcome_{run.outcome}') if run.outcome else tr('unresolved')}"

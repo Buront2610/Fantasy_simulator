@@ -143,6 +143,9 @@ TEXT_JA: Dict[str, str] = {
     'adventure.retreat_on_trophy': '発見を得たら',
     'adventure.retreat_never': '任意撤退なし',
 
+    'adventure.rescue_report': '救助のきっかけ　{year}年{month}月{day}日、{location}から{target}の負傷の知らせ。',
+    'adventure.rescue_local': '救助のきっかけ　{location}で{target}の負傷を確認。',
+    'adventure.rescue_unconfirmed': '救助対象は{target}。知らせの出典は残っていない。',
     'adventure.rescue_departure': ' {name} は {location} にいる {target} の救助へ出発した。',
     'summary_adventure_rescued': '{name} は {target} を処置し、帰還に同行させた。',
     'summary_adventure_objective_invalidated': '{name} の救助計画は終了した：{reason}。',

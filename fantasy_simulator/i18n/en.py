@@ -148,6 +148,9 @@ TEXT_EN: Dict[str, str] = {
     'adventure.retreat_on_trophy': 'discovery obtained',
     'adventure.retreat_never': 'no optional retreat',
 
+    'adventure.rescue_report': 'Rescue lead   {target} was reported hurt at {location} on {year}-{month}-{day}.',
+    'adventure.rescue_local': 'Rescue lead   The party found {target} injured at {location}.',
+    'adventure.rescue_unconfirmed': 'Rescue target   {target}. The source of the report is unknown.',
     'adventure.rescue_departure': '{name} set out to rescue {target} at {location}.',
     'summary_adventure_rescued': '{name} treated {target} and took them along for the return.',
     'summary_adventure_objective_invalidated': '{name} ended the rescue plan: {reason}.',

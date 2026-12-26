@@ -20,7 +20,7 @@ from ..adventure import (
 )
 from ..i18n import tr
 from .adventure_travel import TransportEstimate, estimate_transport, initialize_itinerary
-from .adventure_objectives import prepare_objective, try_start_rescue
+from .adventure_objectives import prepare_objective, rescue_dispatch_params, try_start_rescue
 from .adventure_transaction import AdventureTransaction, restore_start_rng_on_failure
 from .calendar import annual_probability_to_fraction
 from .population import population_pressure_factor
@@ -189,6 +189,8 @@ class AdventureStartMixin:
                 ))
             self.world.add_adventure(run)
             params: dict[str, Any] = {"asset_operations": asset_operations} if asset_operations else {}
+            if objective.purpose == "rescue":
+                params.update(rescue_dispatch_params(self.world, run))
             repair = assigned_repair(run)
             if repair is not None:
                 params["repair"] = repair.to_dict()

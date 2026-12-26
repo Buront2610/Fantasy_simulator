@@ -118,6 +118,49 @@ def prepare_objective(world: Any, run: Any) -> AdventureObjective:
     return run.objective
 
 
+def rescue_dispatch_params(world: Any, run: Any) -> dict[str, Any]:
+    goal = run.objective
+    params = {"rescue_target_id": goal.target_id, "rescue_site_id": run.destination,
+              "rescue_mission_id": run.adventure_id, "source_adventure_id": goal.source_adventure_id}
+    if goal.evidence_event_id:
+        event = world.get_event_by_id(goal.evidence_event_id)
+        if event is None or _injury_patient(event) != goal.target_id or event.location_id != run.destination:
+            raise ValueError("Rescue evidence does not identify this patient and site")
+        params["cause_event_id"] = event.record_id
+    return params
+
+
+def rescue_dispatch(world: Any, run: Any) -> Any:
+    return next((event for key in run.related_event_ids if (event := world.get_event_by_id(key)) is not None
+                 and event.kind == "adventure_started" and "rescue_mission_id" in event.render_params), None)
+
+
+def validate_rescue_dispatch(world: Any, run: Any) -> None:
+    """Validate historical evidence without requiring the rumor or the patient's presence today."""
+    goal = run.objective
+    if goal is None or goal.purpose != "rescue":
+        return
+    start = rescue_dispatch(world, run)
+    event = world.get_event_by_id(goal.evidence_event_id) if goal.evidence_event_id else None
+    if goal.evidence_event_id and (event is None or _injury_patient(event) is None):
+        raise ValueError("Rescue evidence must refer to an injury")
+    if start is None:
+        # Older saves accepted news about either participant in a battle.
+        if event and goal.target_id not in (event.primary_actor_id, *event.secondary_actor_ids):
+            raise ValueError("Rescue evidence refers to another actor")
+        return
+    params = start.render_params
+    if (params["rescue_mission_id"] != run.adventure_id or params.get("rescue_target_id") != goal.target_id
+            or params.get("source_adventure_id") != goal.source_adventure_id
+            or params.get("cause_event_id") != goal.evidence_event_id):
+        raise ValueError("Rescue objective conflicts with the dispatch")
+    if goal.source_adventure_id and world.get_adventure_by_id(goal.source_adventure_id) is None:
+        raise ValueError("Rescue refers to an unknown source expedition")
+    if event and (_injury_patient(event) != goal.target_id or event.location_id != params.get("rescue_site_id")
+                  or event.record_id not in start.cause_event_ids):
+        raise ValueError("Rescue evidence does not match the dispatch")
+
+
 def rescue_source_run(world: Any, run: Any) -> Any:
     goal = run.objective
     if goal is None or goal.purpose != "rescue" or goal.status != "active":
