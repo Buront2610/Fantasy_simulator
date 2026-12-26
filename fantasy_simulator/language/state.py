@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Sequence
 
 from .grammar_schema import require_key, strings
 from .utterance import GlossedToken
@@ -93,12 +93,17 @@ class LanguageEvolutionRecord:
         except TypeError as exc:
             raise ValueError("Invalid language change fields") from exc
 
+    @property
+    def sound_rule_key(self) -> str:
+        if not self.source_token:
+            return ""
+        return self.rule_key or f"runtime:{self.language_key}:{self.year}:{self.source_token}>{self.target_token}"
+
     def to_rule_definition(self) -> SoundChangeRuleDefinition | None:
         if not self.source_token:
             return None
-        key = self.rule_key or f"runtime:{self.language_key}:{self.year}:{self.source_token}>{self.target_token}"
         return SoundChangeRuleDefinition(
-            rule_key=key,
+            rule_key=self.sound_rule_key,
             source=self.source_token,
             target=self.target_token,
             before=self.rule_before,
@@ -106,6 +111,17 @@ class LanguageEvolutionRecord:
             position=self.rule_position,
             description=self.rule_description,
         )
+
+
+def validate_sound_keys(history: Sequence[LanguageEvolutionRecord]) -> None:
+    """A stored occurrence is unique even though retrying one command is harmless."""
+    seen: set[tuple[str, str]] = set()
+    for change in history:
+        if key := change.sound_rule_key:
+            pair = (change.language_key, key)
+            if pair in seen:
+                raise ValueError(f"Duplicate sound rule_key in {change.language_key}: {key}")
+            seen.add(pair)
 
 
 @dataclass
@@ -119,18 +135,25 @@ class LanguageRuntimeState:
 
     def apply_record(self, record: LanguageEvolutionRecord) -> bool:
         """Replay local sound and naming material once, idempotently by key."""
-        changed = False
+        record.validate()
+        if record.language_key != self.language_key:
+            raise ValueError("Language change belongs to another language")
+        stem, suffix = record.added_name_stem, record.added_toponym_suffix
+        add_stem = bool(stem) and stem not in self.derived_name_stems
+        add_suffix = bool(suffix) and suffix not in self.derived_toponym_suffixes
         rule = record.to_rule_definition()
-        if rule is not None and not any(existing.rule_key == rule.rule_key for existing in self.applied_rules):
+        if rule is not None:
+            previous = next((r for r in self.applied_rules if r.rule_key == rule.rule_key), None)
+            if previous is not None:
+                if previous != rule or add_stem or add_suffix:
+                    raise ValueError(f"Conflicting sound rule_key in {self.language_key}: {rule.rule_key}")
+                return False
             self.applied_rules.append(rule)
-            changed = True
-        if record.added_name_stem and record.added_name_stem not in self.derived_name_stems:
-            self.derived_name_stems.append(record.added_name_stem)
-            changed = True
-        if record.added_toponym_suffix and record.added_toponym_suffix not in self.derived_toponym_suffixes:
-            self.derived_toponym_suffixes.append(record.added_toponym_suffix)
-            changed = True
-        return changed
+        if add_stem:
+            self.derived_name_stems.append(stem)
+        if add_suffix:
+            self.derived_toponym_suffixes.append(suffix)
+        return rule is not None or add_stem or add_suffix
 
     def to_dict(self) -> Dict[str, Any]:
         return {

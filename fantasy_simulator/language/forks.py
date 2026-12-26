@@ -10,7 +10,7 @@ from typing import Mapping, Sequence
 from .definitions import LanguageDefinition
 from .naming import dedupe_preserve_order
 from .schema import SoundChangeRuleDefinition
-from .state import LanguageEvolutionRecord, LanguageRuntimeState
+from .state import LanguageEvolutionRecord, LanguageRuntimeState, validate_sound_keys
 
 _REGISTRATION_FIELDS = {"parent_key", "display_name", "evolution_interval_years"}
 _LANGUAGE_KEY = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -97,6 +97,7 @@ def compile_forks(
     definitions: Sequence[LanguageDefinition], history: Sequence[LanguageEvolutionRecord],
 ) -> dict[str, RuntimeFork]:
     """Replay only prefixes; later mutations of parent state cannot enter a fork."""
+    validate_sound_keys(history)
     keys = registration_keys(history)
     if not keys:
         return {}

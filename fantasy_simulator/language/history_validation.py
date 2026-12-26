@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Sequence
 from .forks import validate_branch_dates
 from .grammar import LanguageGrammar
 from .grammar_schema import require_key
-from .state import LanguageEvolutionRecord
+from .state import LanguageEvolutionRecord, LanguageRuntimeState, validate_sound_keys
 
 if TYPE_CHECKING:
     from ..content.setting_bundle import WorldDefinition
@@ -54,6 +54,7 @@ def validate_language_history(
         # Legacy callers can import dated sound events ahead of the calendar.
         # The original clock contract still applies to these sound-only saves.
         validate_branch_dates(history)
+        validate_sound_keys(history)
         languages = {language.language_key for language in definition.languages}
         if any(record.language_key not in languages for record in history):
             raise ValueError("Unknown language in language history")
@@ -73,3 +74,16 @@ def validate_language_history(
             grammar.morphology(key, cursor=index + 1)
         elif record.kind in ("borrowing", "lexical"):
             _validate_lexeme(grammar, record, index)
+
+
+def validate_cached_languages(definition: WorldDefinition, states: dict[str, LanguageRuntimeState]) -> None:
+    """Check identities only when an old save has no authoritative history."""
+    known = {language.language_key for language in definition.languages}
+    for key, state in states.items():
+        if key not in known or key != state.language_key:
+            raise ValueError(f"Invalid language_key in language_runtime_states: {key}")
+        seen: set[str] = set()
+        for rule in state.applied_rules:
+            if rule.rule_key and rule.rule_key in seen:
+                raise ValueError(f"Duplicate sound rule_key in {key}: {rule.rule_key}")
+            seen.add(rule.rule_key)

@@ -102,6 +102,8 @@ class LanguageEngineEvolutionMixin:
     def apply_evolution_record(self, record: LanguageEvolutionRecord) -> bool:
         if is_registration(record):
             return False
+        if record.language_key not in self._language_index:
+            raise ValueError(f"Unknown language in language history: {record.language_key}")
         changed = self.runtime_state(record.language_key).apply_record(record)
         if changed:
             self.invalidate_caches(record.language_key)

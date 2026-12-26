@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, Mapping, Type
 
 from ..content.setting_bundle import CalendarDefinition, bundle_from_dict_validated
-from ..language.history_validation import validate_language_history
+from ..language.history_validation import validate_cached_languages, validate_language_history
 from ..world_core.schema import saved_integer
 from ..world_language.innovations import validate_innovation_origins
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
@@ -210,6 +210,7 @@ def _hydrate_calendar_and_language(
         for record in world.language_evolution_history:
             world._apply_language_evolution_record(record)
     else:
+        validate_cached_languages(world._setting_bundle.world_definition, persisted_runtime_states)
         world._language_runtime_states = persisted_runtime_states
 
     if "calendar_baseline" not in data:
