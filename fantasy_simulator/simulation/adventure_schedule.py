@@ -10,14 +10,12 @@ def prepare_scheduled_step(run: Any, tick: int) -> AdventureStepResult | None:
     schedule = run.schedule
     if schedule is None:
         return None
-    schedule.settle(tick, len(run.member_ids))
-    ratio = schedule.provisions / schedule.initial_provisions
-    run.supply_state = "critical" if ratio <= 0.2 else "low" if ratio <= 0.5 else "full"
-    if run.state in ("returning", "resolved"):
+    members = len(run.member_ids)
+    schedule.settle(tick, members)
+    run.supply_state = schedule.supply_state_at(tick, members)
+    reason = schedule.limit_at(tick, members)
+    if run.state in ("returning", "resolved") or reason is None:
         return None
-    if tick < schedule.deadline_tick and schedule.provisions > 0:
-        return None
-    reason = "deadline" if tick >= schedule.deadline_tick else "supplies"
     run.pending_choice = None
     run.state = "returning"
     schedule.segment_mode = "standard"

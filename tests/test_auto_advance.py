@@ -255,5 +255,9 @@ class TestPartyReturnedPause:
             outcome="safe_return",
         )
         sim._recently_completed_adventures = [run]
-        sim._run_year()
+        sim.advance_days(1)
         assert sim._recently_completed_adventures == []
+        # Short journeys can now depart and finish within this same year.
+        sim._run_year()
+        assert run not in sim._recently_completed_adventures
+        assert sim._recently_completed_adventures == sim.world.completed_adventures

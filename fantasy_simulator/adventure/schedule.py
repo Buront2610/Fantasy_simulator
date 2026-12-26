@@ -64,6 +64,15 @@ class AdventureSchedule:
     def remaining_provisions(self, tick: int, members: int) -> int:
         return max(0, self.provisions - max(0, tick - self.last_tick) * members)
 
+    def supply_state_at(self, tick: int, members: int) -> str:
+        ratio = self.remaining_provisions(tick, members) / self.initial_provisions
+        return "critical" if ratio <= 0.2 else "low" if ratio <= 0.5 else "full"
+
+    def limit_at(self, tick: int, members: int) -> str | None:
+        if tick >= self.deadline_tick:
+            return "deadline"
+        return "supplies" if self.remaining_provisions(tick, members) == 0 else None
+
     def settle(self, tick: int, members: int) -> None:
         if tick < self.last_tick:
             raise ValueError("Adventure clock cannot move backwards")

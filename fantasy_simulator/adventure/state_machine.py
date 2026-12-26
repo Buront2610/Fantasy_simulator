@@ -56,7 +56,7 @@ class AdventureStateMachine:
             return AdventureStepResult(self.run.adventure_id, self.run.state)
 
         if self.run.state == "waiting_for_choice":
-            return AdventureChoiceResolver(self.run).resolve(world, character, option=None)
+            return AdventureChoiceResolver(self.run).resolve(world, character, automatic=True)
 
         destination_name = world.location_name(self.run.destination)
         origin_name = world.location_name(self.run.origin)

@@ -14,6 +14,7 @@ from ..adventure import AdventureRun
 from ..adventure.roles import ROLE_SKILLS, capability
 from ..i18n import tr
 from .adventure_transition import apply_adventure_transition
+from .choice_estimates import choice_advice
 
 
 class AdventureQueryMixin:
@@ -107,9 +108,7 @@ class AdventureQueryMixin:
                         "prompt": run.pending_choice.prompt,
                         "options": list(run.pending_choice.options),
                         "default_option": run.pending_choice.default_option,
-                        "option_effects": {
-                            option: tr(f"adventure.effect_{option}") for option in run.pending_choice.options
-                        } if run.schedule is not None else {},
+                        **choice_advice(self.world, run, self.elapsed_days + 1),
                     }
                 )
         return pending

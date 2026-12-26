@@ -16,9 +16,19 @@ from .validation import validate_adventure_run_payload
 TAdventureRun = TypeVar("TAdventureRun")
 
 
+def _validate_saved_state(run: AdventureRunLike) -> None:
+    if run.state not in ("traveling", "exploring", "waiting_for_choice", "returning", "resolved"):
+        raise ValueError("Unknown adventure state")
+    if run.state == "waiting_for_choice" and run.pending_choice is None:
+        raise ValueError("A waiting adventure requires a pending choice")
+    if run.state == "resolved" and run.pending_choice is not None:
+        raise ValueError("A completed adventure cannot retain a pending choice")
+
+
 class AdventureSerialization:
     @staticmethod
     def to_dict(run: AdventureRunLike) -> Dict[str, Any]:
+        _validate_saved_state(run)
         return {
             "character_id": run.character_id,
             "character_name": run.character_name,
@@ -68,7 +78,7 @@ class AdventureSerialization:
             state=data.get("state", "traveling"),
             injury_status=data.get("injury_status", "none"),
             steps_taken=data.get("steps_taken", 0),
-            pending_choice=choice_cls.from_dict(pending) if pending else None,
+            pending_choice=choice_cls.from_dict(pending) if pending is not None else None,
             outcome=data.get("outcome"),
             loot_summary=list(data.get("loot_summary", [])),
             summary_log=list(data.get("summary_log", [])),
@@ -89,4 +99,5 @@ class AdventureSerialization:
             objective=AdventureObjective.from_dict(data["objective"]) if data.get("objective") is not None else None,
         )
         validate_adventure_run_payload(run)
+        _validate_saved_state(run)
         return run

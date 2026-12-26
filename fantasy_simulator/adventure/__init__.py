@@ -92,7 +92,19 @@ class AdventureChoice:
     context: str
     selected_option: Optional[str] = None
 
+    def validate(self) -> None:
+        allowed = (CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY, CHOICE_RETREAT, CHOICE_WITHDRAW)
+        if not isinstance(self.prompt, str) or not isinstance(self.context, str):
+            raise ValueError("Invalid adventure choice prompt or context")
+        if not isinstance(self.options, list) or not self.options or any(key not in allowed for key in self.options):
+            raise ValueError("Invalid adventure choice options")
+        if len(set(self.options)) != len(self.options) or self.default_option not in self.options:
+            raise ValueError("Missing default or duplicate adventure choice")
+        if self.selected_option is not None and self.selected_option not in self.options:
+            raise ValueError("Invalid selected adventure choice")
+
     def to_dict(self) -> Dict[str, Any]:
+        self.validate()
         return {
             "prompt": self.prompt,
             "options": list(self.options),
@@ -103,13 +115,18 @@ class AdventureChoice:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "AdventureChoice":
-        return cls(
+        if not isinstance(data, dict) or not {"prompt", "options", "default_option", "context"} <= data.keys():
+            raise ValueError("Incomplete adventure choice")
+        choice = cls(
             prompt=data["prompt"],
-            options=list(data["options"]),
+            options=data["options"],
             default_option=data["default_option"],
             context=data["context"],
             selected_option=data.get("selected_option"),
         )
+        choice.validate()
+        choice.options = list(choice.options)
+        return choice
 
 
 @dataclass

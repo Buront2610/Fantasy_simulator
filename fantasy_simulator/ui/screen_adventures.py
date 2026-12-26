@@ -152,6 +152,19 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
     ctx.inp.pause()
 
 
+def _option_estimate_text(estimate: dict[str, Any]) -> str:
+    if estimate["action"] == "wait":
+        return tr("choice.route_cut")
+    action = tr(f"choice.action_{estimate['action']}")
+    text = tr("choice.estimate", action=action, days=estimate["days"], cost=estimate["person_days"],
+              remaining=estimate["remaining"])
+    if estimate["limit"]:
+        return text + " " + tr(f"choice.blocked_{estimate['limit']}")
+    if estimate["hazard_percent"] is not None:
+        return text + " " + tr("choice.hazard", chance=estimate["hazard_percent"])
+    return text
+
+
 def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) -> bool:
     ctx = _default_ctx(ctx)
     out = ctx.out
@@ -191,12 +204,17 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
         effect = item.get("option_effects", {}).get(option)
         if effect:
             out.print_line(f"      {effect}")
+        estimate = item.get("option_estimates", {}).get(option)
+        if estimate:
+            out.print_line(f"      {_option_estimate_text(estimate)}")
     delegate = tr("choice.delegate", option=tr(f"choice_{item['default_option']}"))
     out.print_line(f"  {len(options) + 1:>2}. {delegate}")
+    if item.get("default_reason"):
+        out.print_line(tr("choice.reason", reason=item["default_reason"]))
     option_idx = _get_numeric_choice(f"  {tr('enter_option_number')}", len(options) + 1, ctx=ctx, retry=True)
     if option_idx is None:
         return False
-    chosen_option = options[option_idx] if option_idx < len(options) else item["default_option"]
+    chosen_option = options[option_idx] if option_idx < len(options) else None
 
     resolved = sim.resolve_adventure_choice(item["adventure_id"], option=chosen_option)
     out.print_line()
