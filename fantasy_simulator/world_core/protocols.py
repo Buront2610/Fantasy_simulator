@@ -14,7 +14,9 @@ class MutableEventLogWorld(Protocol):
     """World attributes needed by the event-log facade."""
 
     MAX_EVENT_LOG: int
-    event_records: Sequence[WorldEventRecord]
+
+    @property
+    def event_records(self) -> Sequence[WorldEventRecord]: ...
 
 
 class TopologyRuntimeWorld(Protocol):

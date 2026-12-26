@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any, Container, Dict, Iterable, List, Optional
 from ..world_event.api import WorldChangeRecording, WorldEventRecorderPort
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
+from ..world_event.state import apply_event_impact_to_location
+from ..world_core.indicators import clamp_state
 from ..world_core.ids import EventRecordId, FactionId, LocationId, RouteId
 from ..world_dynamics import pressure as world_conflict_pressure
 from ..world_arc import management as world_arcs
@@ -264,6 +266,7 @@ class WorldMemoryMixin:
         routes: Any
         terrain_map: Any
         memorials: Dict[str, MemorialRecord]
+        event_impact_rules: Dict[str, Dict[str, int]]
         _location_id_index: Dict[str, LocationState]
         _location_name_index: Dict[str, LocationState]
 
@@ -308,6 +311,21 @@ class WorldMemoryMixin:
         location.canonical_name = canonical_name
         location.aliases = list(aliases)
         self._location_name_index[canonical_name] = location
+
+    def apply_event_impact(self, kind: str, location_id: Optional[str]) -> List[Dict[str, Any]]:
+        """Update location state quantities based on an event kind (design §5.5).
+
+        Returns a list of impact dicts recording the state changes applied,
+        each containing ``target_type``, ``target_id``, ``attribute``,
+        ``old_value``, ``new_value``, and ``delta``.
+        """
+        return apply_event_impact_to_location(
+            kind=kind,
+            location_id=location_id,
+            location_index=self._location_id_index,
+            clamp_state=clamp_state,
+            impact_rules=self.event_impact_rules,
+        )
 
     def add_live_trace(
         self,

@@ -16,12 +16,12 @@ from .world_dynamics.rule_overrides import (
     clone_default_propagation_rules,
 )
 from .world_calendar.api import WorldCalendarMixin
-from .world_event.api import WorldEventMixin
-from .world_event.log_api import WorldEventLogMixin
+from .world_history.api import WorldHistoryMixin
 from .world_language.api import WorldLanguageMixin
 from .world_actor.api import WorldActorMixin
 from .world_dynamics.era_api import WorldEraMixin
-from .world_memory.api import WorldConflictMixin, WorldLocationLookupMixin, WorldMemoryMixin
+from .world_location.lookup_api import WorldLocationLookupMixin
+from .world_memory.api import WorldConflictMixin, WorldMemoryMixin
 from .world_structure.api import WorldStructureMixin
 from .world_topology.api import WorldTopologyMixin
 from .world_structure.bundle_transition import (
@@ -84,7 +84,7 @@ class World(
     WorldTopologyMixin,
     WorldActorMixin,
     WorldConflictMixin, WorldEraMixin, WorldMemoryMixin, WorldLocationLookupMixin,
-    WorldLanguageMixin, WorldCalendarMixin, WorldEventMixin, WorldEventLogMixin,
+    WorldLanguageMixin, WorldCalendarMixin, WorldHistoryMixin,
 ):
     """Represents the entire game world."""
 
