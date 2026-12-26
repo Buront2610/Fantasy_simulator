@@ -51,7 +51,9 @@ def _writer_events(
     work = {r.work.record_id for r in repair_history(sim.world) if r.reopening.record_id in openings}
     events = []
     for event in sim.world.event_records:
-        if event.record_id in notes or event.record_id in work:
+        if event.kind == "inscription_studied" and writer_id in event.secondary_actor_ids:
+            events.append(event)
+        elif event.record_id in notes or event.record_id in work:
             events.append(event)
         elif event.kind == "archive_consulted" and event.render_params.get("note_id") in notes:
             events.append(event)

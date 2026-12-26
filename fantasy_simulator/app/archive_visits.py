@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from ..adventure import AdventureRun, generate_adventure_id
-from ..adventure.archive import archive_reference
+from ..adventure.archive import archive_reference, archived_words
 from ..adventure.archive_recovery import family_recovery, recover_original
 from ..adventure.objective import AdventureObjective
 from ..adventure.routing import capture_travel_network, shortest_itinerary
@@ -96,7 +96,7 @@ def _for_student(
         if key not in known:
             known[key] = readings.known_words(world.assets.artifacts[key], actor)
         used = seen.setdefault((site, key, note.primary_actor_id), set())
-        words = tuple(sorted(set(note.render_params["words"]) - known[key] - used))
+        words = tuple(sorted(archived_words(note) - known[key] - used))
         drop = family_recovery(world, note, actor.char_id, sim.elapsed_days + 1)
         if not words and (not drop or drop in offered_drops):
             continue

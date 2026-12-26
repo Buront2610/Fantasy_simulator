@@ -10,6 +10,7 @@ from ..assets.models import Artifact, AssetRef, identifier
 from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
 from ..world_event.injury import death_subject
+from ..world_history.witnesses import rescue_pair
 from .estates import validate_estate
 from .inscriptions import FULL_TEXT_SCORE, WORD_SCORE, InscriptionReading, _reference
 
@@ -48,19 +49,32 @@ def _source(world: Any, note: WorldEventRecord, reading: InscriptionReading) -> 
     if any(world.assets.operations[op].get("kind") == "artifact_move"
            and world.assets.operations[op]["tick"] < note.absolute_day for op in subsequent):
         raise ValueError("Inscription study cites expired custody")
+    holder = _source_holder(note)
+    if (custody.get("kind") != "artifact_move" or custody.get("artifact_id") != item.artifact_id
+            or custody.get("new_holder") != AssetRef("character", holder).to_dict()
+            or custody["tick"] > note.absolute_day):
+        raise ValueError("Inscription study requires physical custody")
+    return item, custody.get("event_id")
+
+
+def _source_holder(note: WorldEventRecord) -> str:
+    params = note.render_params
     reader = identifier(note.primary_actor_id, "reader")
     identifier(params.get("reader"), "reader name")
     if "site_name_at_study" in params:
         identifier(params["site_name_at_study"], "place name at study")
+    if ("rescue_event_id" in params) != (note.summary_key == "study.rescue_lesson"):
+        raise ValueError("Mismatched rescue lesson")
+    if "rescue_event_id" in params:
+        other = ("estate_event_id", "keeper_id", "estate_departure_id", "adventure_id", "arrival_id", "clue_root")
+        if len(note.secondary_actor_ids) != 1 or params.get("survey") is not None or any(k in params for k in other):
+            raise ValueError("A rescue lesson requires the rescuer's own original")
+        return identifier(note.secondary_actor_ids[0], "rescuer")
     if "estate_event_id" in params:
-        reader = identifier(params.get("keeper_id"), "deceased keeper")
-    elif any(k in params for k in ("keeper_id", "estate_departure_id", "adventure_id")):
+        return identifier(params.get("keeper_id"), "deceased keeper")
+    if any(k in params for k in ("keeper_id", "estate_departure_id", "adventure_id")):
         raise ValueError("Missing estate evidence")
-    if (custody.get("kind") != "artifact_move" or custody.get("artifact_id") != item.artifact_id
-            or custody.get("new_holder") != AssetRef("character", reader).to_dict()
-            or custody["tick"] > note.absolute_day):
-        raise ValueError("Inscription study requires physical custody")
-    return item, custody.get("event_id")
+    return reader
 
 
 def survey_root(reading: InscriptionReading) -> str | None:
@@ -111,7 +125,11 @@ def _survey(note: WorldEventRecord, reading: InscriptionReading, item: Artifact,
 
 def _validate_participants(world: Any, note: WorldEventRecord, reading: InscriptionReading, characters: bool) -> None:
     pupil = note.secondary_actor_ids
-    word = note.render_params.get("taught_root")
+    if "taught_root" not in note.render_params or "survey" not in note.render_params:
+        raise ValueError("Incomplete study record")
+    if pupil:
+        identifier(note.render_params.get("pupil"), "pupil name")
+    word = note.render_params["taught_root"]
     if (len(pupil) > 1 or note.primary_actor_id in pupil or bool(pupil) != (word is not None)
             or (pupil and (not isinstance(word, str) or word not in reading.words))):
         raise ValueError("A lesson requires a distinct pupil and a recognized word")
@@ -121,12 +139,29 @@ def _validate_participants(world: Any, note: WorldEventRecord, reading: Inscript
         raise ValueError("Unknown study site")
 
 
+def _access_evidence(note: WorldEventRecord, rescues: dict[tuple[str, str], WorldEventRecord]) -> list[str]:
+    """Why could a reader handle a source in someone else's custody?"""
+    params = note.render_params
+    if "rescue_event_id" in params:
+        key = identifier(params["rescue_event_id"], "rescue evidence")
+        rescue = rescues.get((note.secondary_actor_ids[0], note.primary_actor_id or ""))
+        if not rescue or rescue.record_id != key or rescue.absolute_day >= note.absolute_day:
+            raise ValueError("Missing prior rescue by the holder of this original")
+        return [key]
+    if "estate_event_id" in params:
+        return [params[k] for k in ("estate_event_id", "estate_departure_id") if k in params]
+    return []
+
+
 def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, characters: bool) -> None:
     """Follow the report order. Neither today's holder nor today's road status proves a past claim."""
     changes: dict[str, WorldEventRecord] = {}
     last: dict[str, WorldEventRecord] = {}
     arrivals: dict[str, WorldEventRecord] = {}
+    rescues: dict[tuple[str, str], WorldEventRecord] = {}
     for note in records.values():
+        if note.kind == "adventure_rescued" and (pair := rescue_pair(note)):
+            rescues[pair] = note
         if note.kind == "adventure_arrived":
             arrivals[note.record_id] = note
         if note.kind in ("route_blocked", "route_reopened"):
@@ -144,10 +179,7 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
             raise ValueError("Out of order inscription study")
         arrival = _survey_evidence(note, reading, arrivals)
         expected = [key for key in (acquisition, previous.record_id if previous else None, closure, arrival) if key]
-        if "estate_event_id" in note.render_params:
-            expected.append(note.render_params["estate_event_id"])
-            if "estate_departure_id" in note.render_params:
-                expected.append(note.render_params["estate_departure_id"])
+        expected.extend(_access_evidence(note, rescues))
         if note.cause_event_ids != expected:
             raise ValueError("Inscription study disagrees with its evidence")
         last[item.artifact_id] = note
@@ -179,12 +211,13 @@ def _validate_visits(world: Any, records: dict[str, WorldEventRecord], character
             starts[key] = event
         if event.kind == "inscription_studied":
             notes[event.record_id] = event
+            _track_words(event, learned)
             if "estate_event_id" not in params:
                 continue
             validate_estate(world, event, params, deaths, characters)
         elif event.kind == "archive_consulted":
             _validate_visit_evidence(world, event, params, notes, characters)
-            _unique_lesson(event, learned)
+            _track_words(event, learned)
         else:
             continue
         if "adventure_id" in params:
@@ -213,10 +246,13 @@ def _check_reader_history(
             copies.add(key)
 
 
-def _unique_lesson(event: WorldEventRecord, learned: set[tuple[str, str, str]]) -> None:
+def _track_words(event: WorldEventRecord, learned: set[tuple[str, str, str]]) -> None:
     params = event.render_params
+    if event.kind == "inscription_studied":
+        learned.update((event.primary_actor_id or "", params["artifact_id"], word) for word in params["words"])
     if params["taught_root"] is not None:
-        lesson = (event.primary_actor_id or "", params["artifact_id"], params["taught_root"])
+        student = event.secondary_actor_ids[0] if event.kind == "inscription_studied" else event.primary_actor_id
+        lesson = (student or "", params["artifact_id"], params["taught_root"])
         if lesson in learned:
             raise ValueError("Repeated archive lesson")
         learned.add(lesson)

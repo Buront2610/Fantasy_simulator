@@ -43,7 +43,8 @@ def _print_note(world: World, ctx: UIContext, note: WorldEventRecord) -> None:
         site = tr("study.renamed", original=site, current=current)
     ctx.out.print_line(tr("study.entry", year=note.year, month=note.month, day=note.day, site=site,
                           report=render_event_record(note, world=world)))
-    ctx.out.print_dim(f"  {_gloss(reading)}")
+    if "rescue_event_id" not in note.render_params:
+        ctx.out.print_dim(f"  {_gloss(reading)}")
     if root := note.render_params.get("clue_root"):
         ctx.out.print_dim("  " + survey_hint(world, reading, root, note.render_params.get("arrival_id")))
     if note.secondary_actor_ids:
@@ -121,8 +122,11 @@ def _describe_option(world: World, option: StudyOption) -> str:
     if option.pupil_id and option.taught_root:
         pupil = world.get_character_by_id(option.pupil_id)
         if pupil:
-            return tr("study.teach", name=reader.name, pupil=pupil.name, site=site,
-                      word=lesson_word(option.reading, option.taught_root))
+            word = lesson_word(option.reading, option.taught_root)
+            if option.rescue_event_id and (rescue := world.get_event_by_id(option.rescue_event_id)):
+                return tr("study.rescue_teach", name=reader.name, pupil=pupil.name, site=site, word=word,
+                          year=rescue.year, month=rescue.month, day=rescue.day)
+            return tr("study.teach", name=reader.name, pupil=pupil.name, site=site, word=word)
     return tr("study.record", name=reader.name, site=site)
 
 
@@ -284,6 +288,28 @@ def _choose_estate(sim: Simulator, ctx: UIContext, visits: list[EstateVisit]) ->
     return True
 
 
+def _list_studies(world: World, ctx: UIContext, options: list[StudyOption], offset: int = 0) -> None:
+    if options:
+        ctx.out.print_line(tr("study.rescue_cost" if options[0].rescue_event_id else "study.cost"))
+    for index, option in enumerate(options, offset + 1):
+        ctx.out.print_line(f"{index}. {_describe_option(world, option)}")
+        gloss = "" if option.rescue_event_id else f"   {_gloss(option.reading)}"
+        ctx.out.print_dim(f"   {option.reading.text.surface}{gloss}")
+
+
+def _take_study(sim: Simulator, ctx: UIContext, option: StudyOption) -> bool:
+    note = study_inscription(sim, option)
+    world = sim.world
+    _print_note(world, ctx, note)
+    if option.pupil_id and (pupil := world.get_character_by_id(option.pupil_id)):
+        reading = reading_for(world, world.assets.artifacts[option.artifact_id], pupil)
+        if reading and pupil.alive:
+            ctx.out.print_dim(tr("study.after", name=pupil.name, reading=_gloss(reading)))
+    if option.survey and any(item.survey_id == note.record_id for item in surveyed_repairs(sim)):
+        ctx.out.print_dim(tr("study.repair_ready"))
+    return True
+
+
 def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     out = ctx.out
     out.print_heading(tr("study.menu"))
@@ -291,20 +317,18 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     if sim.get_pending_adventure_choices():
         out.print_warning(tr("auto_pause_pending_decision"))
         return False
-    options = study_options(sim)
+    studies = study_options(sim)
+    options = [s for s in studies if not s.rescue_event_id]
+    lessons = [s for s in studies if s.rescue_event_id]
     visits = archive_visits(sim)
     authors = list(writers(sim))
     estates = estate_visits(sim)
     repairs = surveyed_repairs(sim)
-    if not any((options, visits, estates, repairs)):
+    if not any((studies, visits, estates, repairs)):
         out.print_dim(tr("study.none"))
         if not authors:
             return False
-    if options:
-        out.print_line(tr("study.cost"))
-    for index, option in enumerate(options, 1):
-        out.print_line(f"{index}. {_describe_option(sim.world, option)}")
-        out.print_dim(f"   {option.reading.text.surface}   {_gloss(option.reading)}")
+    _list_studies(sim.world, ctx, options)
     if visits:
         out.print_line(f"{len(options) + 1}. " + tr("study.browse"))
     history_index = len(options) + bool(visits)
@@ -316,9 +340,13 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     repair_index = estate_index + bool(estates)
     if repairs:
         out.print_line(f"{repair_index + 1}. " + tr("study.repair_menu", quantity=ROAD_SILVER))
-    selected = _get_numeric_choice(tr("study.prompt"), repair_index + bool(repairs), ctx=ctx, retry=True)
+    lesson_index = repair_index + bool(repairs)
+    _list_studies(sim.world, ctx, lessons, lesson_index)
+    selected = _get_numeric_choice(tr("study.prompt"), lesson_index + len(lessons), ctx=ctx, retry=True)
     if selected is None:
         return False
+    if selected >= lesson_index:
+        return _take_study(sim, ctx, lessons[selected - lesson_index])
     if selected == repair_index:
         return request_survey_repair(sim, ctx, repairs)
     if selected == estate_index:
@@ -327,8 +355,4 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
         return _follow_writer(sim, ctx, authors)
     if selected == len(options):
         return _choose_visit(sim, ctx, visits)
-    note = study_inscription(sim, options[selected])
-    _print_note(sim.world, ctx, note)
-    if note.render_params.get("survey") and any(item.survey_id == note.record_id for item in surveyed_repairs(sim)):
-        out.print_dim(tr("study.repair_ready"))
-    return True
+    return _take_study(sim, ctx, options[selected])

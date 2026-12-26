@@ -11,6 +11,7 @@ from ..assets.roadwork import RepairOrder
 from ..character import Character
 from ..character_model.life_stages import can_participate
 from ..i18n import tr
+from ..world_history.witnesses import rescue_pair
 from ..world_language.inscriptions import InscriptionReading, ReadingSession
 from ..world_language.studies import survey_root
 
@@ -34,6 +35,7 @@ class StudyOption:
     clue_root: str | None = None
     arrival_id: str | None = None
     departure_id: str | None = None
+    rescue_event_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -43,6 +45,7 @@ class StudyOption:
             "survey": self.survey.to_dict() if self.survey else None,
             **({"clue_root": self.clue_root, "arrival_id": self.arrival_id} if self.survey else {}),
             "pupil_id": self.pupil_id, "taught_root": self.taught_root,
+            **({"rescue_event_id": self.rescue_event_id} if self.rescue_event_id else {}),
             **({"departure_id": self.departure_id, "delay_days": 1} if self.departure_id else {}),
         }
 
@@ -93,6 +96,29 @@ def _lessons(world: World, item: Artifact, base: StudyOption, readings: ReadingS
         if prior:
             for root in sorted(base.reading.words - prior.words):
                 lessons.append(replace(base, pupil_id=pupil.char_id, taught_root=root))
+    return lessons
+
+
+def _rescue_lessons(
+    world: World, item: Artifact, holder: StudyOption, readings: ReadingSession, patients: dict[str, str],
+) -> list[StudyOption]:
+    """The holder shows their own text to a former patient. Nothing changes hands."""
+    pupil = world.get_character_by_id(holder.reader_id)
+    if not pupil or pupil.active_adventure_id:
+        return []
+    lessons = []
+    for key, record_id in patients.items():
+        reader = world.get_character_by_id(key)
+        if not reader or reader.active_adventure_id or _present(world, reader) != holder.site_id:
+            continue
+        interpretation = readings.read(item, reader)
+        if not interpretation:
+            continue
+        for root in sorted(interpretation.words - holder.reading.words):
+            lessons.append(replace(
+                holder, reader_id=key, reading=interpretation, pupil_id=pupil.char_id, taught_root=root,
+                rescue_event_id=record_id,
+            ))
     return lessons
 
 
@@ -163,6 +189,28 @@ def departure_surveys(sim: Simulator, readings: ReadingSession | None = None) ->
     return options
 
 
+def rescue_lessons(sim: Simulator, readings: ReadingSession | None = None) -> list[StudyOption]:
+    """Only participants in a recorded rescue can offer to read a rescuer's text."""
+    if sim.get_pending_adventure_choices():
+        return []
+    world = sim.world
+    lessons = []
+    patients: dict[str, dict[str, str]] = {}
+    for event in world.get_events_by_kind("adventure_rescued"):
+        if event.absolute_day <= sim.elapsed_days and (pair := rescue_pair(event)):
+            patients.setdefault(pair[0], {})[pair[1]] = event.record_id
+    if not patients:
+        return []
+    for _, item in sorted(world.assets.artifacts.items()):
+        candidates = patients.get(item.custodian.reference_id)
+        if not candidates or item.custodian.kind != "character":
+            continue
+        readings = readings or ReadingSession(world)
+        if base := _at_source(world, item, readings):
+            lessons.extend(_rescue_lessons(world, item, base, readings, candidates))
+    return lessons
+
+
 def study_options(sim: Simulator) -> list[StudyOption]:
     if sim.get_pending_adventure_choices():
         return []
@@ -182,7 +230,7 @@ def study_options(sim: Simulator) -> list[StudyOption]:
             options.append(base)
         options.extend(_lessons(world, item, base, readings))
         options.extend(_surveys(world, item, base, notes))
-    return options + departure_surveys(sim, readings)
+    return options + departure_surveys(sim, readings) + rescue_lessons(sim, readings)
 
 
 def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False) -> WorldEventRecord:
@@ -195,7 +243,7 @@ def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False)
                      if n.render_params["artifact_id"] == option.artifact_id), None)
     acquisition = world.assets.operations[option.custody_operation].get("event_id")
     closure = option.survey.closure_event_id if option.survey else None
-    proof = (acquisition, previous.record_id if previous else None, closure, option.arrival_id)
+    proof = (acquisition, previous.record_id if previous else None, closure, option.arrival_id, option.rescue_event_id)
     causes = [key for key in proof if key]
     key = "study.surveyed" if option.survey else "study.taught" if pupil else "study.recorded"
     params = {
@@ -208,6 +256,9 @@ def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False)
     }
     if option.survey:
         params.update(clue_root=option.clue_root, arrival_id=option.arrival_id)
+    if option.rescue_event_id:
+        key = "study.rescue_lesson"
+        params["rescue_event_id"] = option.rescue_event_id
     if requested:
         params["player_action"] = True
     return sim._record_world_event(

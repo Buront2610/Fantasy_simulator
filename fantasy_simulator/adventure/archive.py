@@ -10,12 +10,20 @@ from .estate import copy_at_destination, estate_reference
 from .results import AdventureStepResult, step_fact_result
 
 
+def archived_words(note: Any) -> frozenset[str]:
+    """The guest annotates one word on the holder's text. The rest of their knowledge stays private."""
+    params = note.render_params
+    if "rescue_event_id" in params:
+        return frozenset((params["taught_root"],))
+    return frozenset(params["words"])
+
+
 def archive_reference(
     note: Any, root: str | None, student_id: str, recovery: str | None = None,
 ) -> dict[str, Any]:
     if (not note or note.kind != "inscription_studied" or student_id == note.primary_actor_id
             or (root is None and not recovery)
-            or (root is not None and (not isinstance(root, str) or root not in note.render_params["words"]))):
+            or (root is not None and (not isinstance(root, str) or root not in archived_words(note)))):
         raise ValueError("A study visit needs an attested word or a family original")
     return {
         "note_id": note.record_id, "artifact_id": note.render_params["artifact_id"],

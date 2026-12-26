@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
-from ..app.inscription_studies import departure_surveys
+from ..app.inscription_studies import departure_surveys, rescue_lessons
 from ..app.relief import RescueCall, rescue_calls, start_rescue
 from ..app.repair_outings import repair_outings
 from ..world_event.watch import WatchTarget
@@ -187,12 +187,17 @@ def watch_lines(sim: Simulator, *, number: int | None = None, studies: int | Non
 
 def _field_notices(sim: Simulator, studies: int | None) -> list[str]:
     lines = []
+    action = f"[{studies}]" if studies is not None else tr("study.menu")
     for option in departure_surveys(sim):
         reader = sim.world.get_character_by_id(option.reader_id)
         if reader and option.survey:
-            action = f"[{studies}]" if studies is not None else tr("study.menu")
             lines.append(tr("study.before_leaving", name=reader.name, action=action,
                             destination=sim.world.location_name(option.survey.destination)))
+    for lesson in rescue_lessons(sim)[:1]:
+        reader = sim.world.get_character_by_id(lesson.reader_id)
+        pupil = sim.world.get_character_by_id(lesson.pupil_id or "")
+        if reader and pupil:
+            lines.append(tr("study.rescue_offer", name=reader.name, pupil=pupil.name, action=action))
     return lines
 
 
