@@ -9,9 +9,10 @@ from fantasy_simulator.character_model.death_resolution import mark_character_de
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.archive_visits import archive_visits, consult_copy
-from fantasy_simulator.simulation.crossroads import new_crossroads
-from fantasy_simulator.simulation.watch import WatchTarget, advance_until_watch, tracked_journeys, watch_summary
+from fantasy_simulator.app.archive_visits import archive_visits, consult_copy
+from fantasy_simulator.app.crossroads import new_crossroads
+from fantasy_simulator.world_event.watch import WatchTarget
+from fantasy_simulator.app.watch import advance_until_watch, tracked_journeys, watch_summary
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_results import _result_menu_options, _show_result_context
 from fantasy_simulator.ui.screen_simulation import _build_default_world

@@ -9,7 +9,7 @@ from ..character import Character
 from ..i18n import tr
 from ..world import World
 from ..world_language.inscriptions import inscribe_new_caches
-from .engine import Simulator
+from ..simulation.engine import Simulator
 from .inscription_studies import StudyOption, _copy_on_arrival, study_options
 from .transport_plans import RepairForecast, cargo_destinations, cargo_options
 

@@ -11,8 +11,8 @@ from fantasy_simulator.character_model.death_resolution import mark_character_de
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.crossroads import new_crossroads, opening_repairs, opening_surveys
-from fantasy_simulator.simulation.inscription_studies import study_inscription, study_options
+from fantasy_simulator.app.crossroads import new_crossroads, opening_repairs, opening_surveys
+from fantasy_simulator.app.inscription_studies import study_inscription, study_options
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_results import _update_dirty_state_for_action
 from fantasy_simulator.ui.screen_studies import show_studies

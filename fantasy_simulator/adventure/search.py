@@ -9,11 +9,13 @@ from .constants import CHOICE_PRESS_ON, CHOICE_WITHDRAW
 from .policy import AdventurePolicyEngine
 from .protocols import AdventureRunLike
 from .results import AdventureFactKind, AdventureStepResult, step_fact_result
-from .rewards import find_discovery, search_targets
+from .rewards import LABELS, find_discovery, search_targets
 
 if TYPE_CHECKING:
     from ..character import Character
     from ..world import World
+    from ..world_event.models import WorldEventRecord
+    from . import AdventureRun
 
 
 def check_supply_at_site(world: World, run: AdventureRunLike, destination_name: str) -> AdventureStepResult | None:
@@ -75,3 +77,37 @@ def search_site(
         {"name": run.character_name, "destination": destination_name,
          "discovery": discovery, **asset_details}, severity=2,
     )
+
+
+def validate_search_dispatches(world: World) -> None:
+    """The cache can be depleted in transit. The order at departure cannot change."""
+    active = {run.adventure_id: run for run in world.active_adventures}
+    if not active:
+        return
+    orders: dict[str, WorldEventRecord] = {}
+    for event in world.event_records:
+        if event.kind != "adventure_started" or "search_site_id" not in event.render_params:
+            continue
+        key = event.render_params.get("adventure_id")
+        if not isinstance(key, str) or key not in active:
+            continue
+        if key in orders:
+            raise ValueError("Duplicate exploration order")
+        orders[key] = event
+    for key, run in active.items():
+        _validate_order(run, orders.get(key))
+
+
+def _validate_order(run: AdventureRun, first: WorldEventRecord | None) -> None:
+    sought = run.objective.sought_asset if run.objective else None
+    if first is None and sought is None:
+        return
+    if (first is None or first.summary_key != "events.search_departure.summary" or not isinstance(sought, str)
+            or not run.related_event_ids or run.related_event_ids[0] != first.record_id or sought not in LABELS):
+        raise ValueError("Missing exploration order")
+    params = first.render_params
+    if (params.get("player_action") is not True or params.get("adventure_id") != run.adventure_id
+            or first.primary_actor_id != run.character_id or first.location_id != run.origin
+            or params.get("search_site_id") != run.destination or params.get("resource_key") != sought
+            or (run.loot_summary and run.loot_summary != [LABELS[sought]])):
+        raise ValueError("Exploration objective conflicts with the dispatch")

@@ -5,7 +5,7 @@ from typing import Any
 from ..adventure.roadwork import LAND_LINKS
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..i18n import tr
-from ..simulation.transport_plans import RepairForecast, cargo_destinations, cargo_options as _cargo_options
+from ..app.transport_plans import RepairForecast, cargo_destinations, cargo_options as _cargo_options
 from ..world_history.repairs import repair_history
 from .inscription_presenter import repair_history_lines
 from .screen_input import _get_numeric_choice
@@ -110,6 +110,6 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
         ctx.out.print_warning(tr("cargo.unavailable"))
         return False
     ctx.out.print_line(run.summary_log[-1])
-    ctx.out.print_dim(tr("watch.window", day=estimate.objective_day))
+    ctx.out.print_line(tr("watch.window", day=estimate.objective_day))
     ctx.inp.pause()
     return True

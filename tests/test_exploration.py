@@ -15,10 +15,10 @@ from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.exploration import exploration_leaders, exploration_options, start_exploration
-from fantasy_simulator.simulation.inscription_studies import study_inscription, study_options
-from fantasy_simulator.simulation.transport_plans import cargo_options
-from fantasy_simulator.simulation.watch import advance_until_watch, tracked_journeys
+from fantasy_simulator.app.exploration import exploration_leaders, exploration_options, start_exploration
+from fantasy_simulator.app.inscription_studies import study_inscription, study_options
+from fantasy_simulator.app.transport_plans import cargo_options
+from fantasy_simulator.app.watch import advance_until_watch, tracked_journeys
 from fantasy_simulator.ui.screen_adventures import prompt_adventure_option
 from fantasy_simulator.ui.screen_simulation import _build_default_world
 from fantasy_simulator.ui.screen_watch import show_watch, watch_lines

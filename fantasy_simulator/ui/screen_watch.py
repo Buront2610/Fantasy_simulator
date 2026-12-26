@@ -6,8 +6,9 @@ from typing import TYPE_CHECKING
 
 from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
-from ..simulation.relief import RescueCall, rescue_calls, start_rescue
-from ..simulation.watch import WatchTarget, advance_until_watch, tracked_journeys, watch_summary
+from ..app.relief import RescueCall, rescue_calls, start_rescue
+from ..world_event.watch import WatchTarget
+from ..app.watch import advance_until_watch, tracked_journeys, watch_summary
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
 from ..world_language.studies import saved_reading
@@ -19,7 +20,7 @@ from .screen_simulation import _advance_auto, _simulation_date_label
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
     from ..character import Character
-    from ..simulation import Simulator
+    from .screen_simulation import Simulator
     from ..world import World
     from ..world_event.models import WorldEventRecord
     from .ui_context import UIContext

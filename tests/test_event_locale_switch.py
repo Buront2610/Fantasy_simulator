@@ -6,8 +6,8 @@ import pytest
 
 from fantasy_simulator.i18n import tr, tr_term, use_locale
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.archive_visits import archive_visits, consult_copy
-from fantasy_simulator.simulation.crossroads import new_crossroads
+from fantasy_simulator.app.archive_visits import archive_visits, consult_copy
+from fantasy_simulator.app.crossroads import new_crossroads
 from fantasy_simulator.simulation.population import migration_summary, run_population_maintenance
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_simulation import _build_default_world

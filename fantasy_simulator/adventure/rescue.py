@@ -135,3 +135,8 @@ def validate_rescue_care(world: Any) -> None:
                 or actor.location_id != run.origin or world.get_location_by_id(run.origin) is None
                 or actor.active_adventure_id is not None or not actor.alive or actor.injury_status == "none"):
             raise ValueError(f"Invalid rescue aftercare for {actor.char_id}")
+
+
+def rescue_dispatch(world: Any, run: Any) -> Any:
+    return next((event for key in run.related_event_ids if (event := world.get_event_by_id(key)) is not None
+                 and event.kind == "adventure_started" and "rescue_mission_id" in event.render_params), None)

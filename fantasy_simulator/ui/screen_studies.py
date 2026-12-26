@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from ..i18n import get_locale, tr
-from ..simulation import Simulator
-from ..simulation.archive_visits import ArchiveVisit, archive_visits, consult_copy
-from ..simulation.inscription_studies import StudyOption, study_inscription, study_options
+from .screen_simulation import Simulator
+from ..app.archive_visits import ArchiveVisit, archive_visits, consult_copy
+from ..app.inscription_studies import StudyOption, study_inscription, study_options
 from ..world import World
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record

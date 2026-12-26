@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..i18n import tr, tr_term
-from ..simulation.adventure_objectives import rescue_dispatch
+from ..adventure.rescue import rescue_dispatch
 from ..world import World
 from ..world_history.repairs import repair_history
 from .combat_log_presenter import combat_log_lines_for_adventure

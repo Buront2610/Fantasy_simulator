@@ -6,7 +6,7 @@ import pytest
 
 from fantasy_simulator.persistence.save_load import load_simulation_with_reason
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.crossroads import new_crossroads
+from fantasy_simulator.app.crossroads import new_crossroads
 
 
 @pytest.fixture(scope="module")

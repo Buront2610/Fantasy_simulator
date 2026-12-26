@@ -12,7 +12,7 @@ from ..i18n import get_locale
 from ..narrative.template_history import TemplateHistory
 from ..world_core.schema import CURRENT_SCHEMA_VERSION, saved_integer
 from .timeline_seasons import SEASONAL_ATTRIBUTES
-from .watch import WatchTarget
+from ..world_event.watch import WatchTarget
 
 if TYPE_CHECKING:
     from ..world import World
@@ -32,7 +32,7 @@ def _validate_progress(data: Dict[str, Any]) -> None:
 def _validate_active_journeys(world: World) -> None:
     from ..adventure.routing import validate_itinerary_references
     from .adventure_objectives import validate_rescue_dispatch
-    from .exploration import validate_search_dispatches
+    from ..adventure.search import validate_search_dispatches
     from .adventure_transaction import affected_characters
 
     validate_search_dispatches(world)

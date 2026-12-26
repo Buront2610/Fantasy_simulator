@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 
 from ..adventure.roles import aptitude
 from ..i18n import tr, tr_term
-from ..simulation.exploration import ExplorationPlan, exploration_leaders, exploration_options, start_exploration
+from ..app.exploration import ExplorationPlan, exploration_leaders, exploration_options, start_exploration
 from .screen_input import _get_numeric_choice
 
 if TYPE_CHECKING:
-    from ..simulation import Simulator
+    from .screen_simulation import Simulator
     from .ui_context import UIContext
 
 

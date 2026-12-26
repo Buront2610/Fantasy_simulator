@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from ..i18n import tr
-from ..simulation import Simulator
 from .event_log_presenter import (
     build_event_log_entries,
     event_log_summary_line,
@@ -31,7 +30,7 @@ from .screen_map import _show_world_map
 from .screen_persistence import _save_simulation_snapshot
 from .screen_roster import _show_roster
 from .screen_rumors import _show_rumor_board
-from .screen_simulation import _advance_daily_live, _advance_days, _advance_simulation
+from .screen_simulation import Simulator, _advance_daily_live, _advance_days, _advance_simulation
 from .screen_watch import show_watch, show_watch_header
 from .ui_context import UIContext, _default_ctx
 

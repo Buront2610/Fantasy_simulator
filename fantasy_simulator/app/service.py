@@ -9,12 +9,13 @@ from typing import Any, Dict, List
 
 from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
-from ..simulation.archive_visits import archive_visits, consult_copy
-from ..simulation.inscription_studies import study_inscription, study_options
-from ..simulation.exploration import exploration_leaders, exploration_options, start_exploration
-from ..simulation.relief import rescue_calls, start_rescue
-from ..simulation.transport_plans import cargo_destinations, cargo_options
-from ..simulation.watch import WatchTarget, advance_until_watch, watch_summary
+from .archive_visits import archive_visits, consult_copy
+from .inscription_studies import study_inscription, study_options
+from .exploration import exploration_leaders, exploration_options, start_exploration
+from .relief import rescue_calls, start_rescue
+from .transport_plans import cargo_destinations, cargo_options
+from ..world_event.watch import WatchTarget
+from .watch import advance_until_watch, watch_summary
 from ..world_event.models import WorldEventRecord
 from ..world_history.repairs import repair_history
 from .contracts import AppCommandResult, EventSummaryView, WorldDashboardSnapshot

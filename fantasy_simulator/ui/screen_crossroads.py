@@ -7,10 +7,10 @@ import argparse
 from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER
 from ..i18n import set_locale, tr
-from ..simulation import Simulator
-from ..simulation.crossroads import JOURNEYS, new_crossroads, opening_repairs, opening_surveys
-from ..simulation.inscription_studies import study_inscription
-from ..simulation.transport_plans import RepairForecast
+from .screen_simulation import Simulator
+from ..app.crossroads import JOURNEYS, new_crossroads, opening_repairs, opening_surveys
+from ..app.inscription_studies import study_inscription
+from ..app.transport_plans import RepairForecast
 from ..world_event.rendering import render_event_record
 from .inscription_presenter import inscription_lines, repair_loan_lines
 from .screen_adventures import prompt_adventure_option

@@ -3,39 +3,14 @@
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from ..adventure.cargo_model import CARGO_CAPACITY
 from ..adventure.itinerary import TravelLeg
 from ..adventure.roadwork import available_repairs
 from ..adventure.roles import capability
 from ..adventure.routing import capture_travel_network, shortest_itinerary, with_reopened_road
 from ..adventure.schedule import mission_intervals
-from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
-from ..character_model.life_stages import can_depart
 from .adventure_travel import MAX_RETURN_WAIT_DAYS, TransportEstimate, _leg_days, estimate_transport
 from .roadwork import _alternative_days
-
-
-def cargo_options(world: Any) -> list[tuple[Any, str, str, int]]:
-    options = []
-    for (resource, owner, holder), quantity in sorted(world.assets.stocks.items()):
-        if owner.kind != "character" or quantity < 1:
-            continue
-        carrier = world.get_character_by_id(owner.reference_id)
-        if carrier is None or not carrier.alive or carrier.injury_status != "none" or carrier.active_adventure_id:
-            continue
-        if not can_depart(carrier, world, leader=True, purpose="transport"):
-            continue
-        if holder not in (owner, AssetRef("site", carrier.location_id)):
-            continue
-        options.append((carrier, resource, holder.kind, min(quantity, CARGO_CAPACITY)))
-    return options
-
-
-def cargo_destinations(world: Any, carrier: Any, resource: str, available: int) -> tuple[list[str], list[RepairOrder]]:
-    sites = sorted(site for site in world.reachable_location_ids(carrier.location_id) if site != carrier.location_id)
-    repairs = available_repairs(world, sites) if resource == "moon_silver" and available >= ROAD_SILVER else []
-    return sites, repairs
 
 
 @dataclass(frozen=True)

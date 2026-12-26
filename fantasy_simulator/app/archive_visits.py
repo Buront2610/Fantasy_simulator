@@ -15,14 +15,14 @@ from ..character_model.life_stages import can_depart, can_participate
 from ..i18n import tr
 from ..world_event.api import WorldEventRecorderPort
 from ..world_language.inscriptions import learned_words, reading_for
-from .adventure_transaction import restore_rng, restore_start_rng_on_failure, snapshot_rng
-from .adventure_travel import TransportEstimate, estimate_transport
+from ..simulation.adventure_transaction import restore_rng, restore_start_rng_on_failure, snapshot_rng
+from ..simulation.adventure_travel import TransportEstimate, estimate_transport
 
 if TYPE_CHECKING:
     from ..adventure.itinerary import TravelLeg
     from ..character import Character
     from ..world_event.models import WorldEventRecord
-    from .engine import Simulator
+    from ..simulation.engine import Simulator
 
 
 @dataclass(frozen=True)

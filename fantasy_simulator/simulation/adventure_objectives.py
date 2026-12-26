@@ -3,6 +3,7 @@
 from typing import Any
 
 from ..adventure.objective import AdventureObjective, default_objective
+from ..adventure.rescue import rescue_dispatch
 from ..adventure.roles import choose_companions
 from ..character_model.life_stages import can_depart
 from ..world_event.injury import injury_patient, last_patient_events
@@ -118,11 +119,6 @@ def rescue_dispatch_params(world: Any, run: Any) -> dict[str, Any]:
             raise ValueError("Rescue evidence does not identify this patient and site")
         params["cause_event_id"] = event.record_id
     return params
-
-
-def rescue_dispatch(world: Any, run: Any) -> Any:
-    return next((event for key in run.related_event_ids if (event := world.get_event_by_id(key)) is not None
-                 and event.kind == "adventure_started" and "rescue_mission_id" in event.render_params), None)
 
 
 def validate_rescue_dispatch(world: Any, run: Any) -> None:

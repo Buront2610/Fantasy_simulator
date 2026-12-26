@@ -10,9 +10,9 @@ from fantasy_simulator.character_model.death_resolution import mark_character_de
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.archive_visits import archive_visits, consult_copy
-from fantasy_simulator.simulation.crossroads import new_crossroads
-from fantasy_simulator.simulation.inscription_studies import study_options
+from fantasy_simulator.app.archive_visits import archive_visits, consult_copy
+from fantasy_simulator.app.crossroads import new_crossroads
+from fantasy_simulator.app.inscription_studies import study_options
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.world_event.rendering import render_event_record

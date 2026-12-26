@@ -16,7 +16,7 @@ from ..world_language.inscriptions import InscriptionReading, reading_for
 if TYPE_CHECKING:
     from ..world import World
     from ..world_event.models import WorldEventRecord
-    from .engine import Simulator
+    from ..simulation.engine import Simulator
 
 
 @dataclass(frozen=True)

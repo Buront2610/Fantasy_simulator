@@ -8,7 +8,7 @@ import pytest
 from fantasy_simulator.app import FantasyAppService
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.crossroads import new_crossroads
+from fantasy_simulator.app.crossroads import new_crossroads
 from fantasy_simulator.ui.inscription_presenter import repair_history_lines
 from fantasy_simulator.ui.screen_cargo import request_cargo_transport
 from fantasy_simulator.ui.screen_crossroads import play_opening

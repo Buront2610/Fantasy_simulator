@@ -20,14 +20,14 @@ class RoadChangeSnapshot:
         self.route = route
         self.blocked = route.blocked
         self.languages = world._language_runtime_states
-        self.history = list(world.language_evolution_history)
+        self.language_history = list(world.language_evolution_history)
         self.names = list(world.location_name_history)
         self.sites = [(site, site.generated_endonym, list(site.aliases)) for site in world.grid.values()]
 
     def restore(self, world: Any) -> None:
         self.route.blocked = self.blocked
         world._language_runtime_states = self.languages
-        world.language_evolution_history[:] = self.history
+        world.language_evolution_history[:] = self.language_history
         world.location_name_history[:] = self.names
         world._language_engine = None
         for site, name, aliases in self.sites:

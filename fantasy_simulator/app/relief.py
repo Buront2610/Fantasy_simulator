@@ -10,14 +10,14 @@ from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..adventure.schedule import AdventureSchedule, PACE_DURATION, mission_intervals
 from ..character_model.life_stages import can_depart, life_stages
 from ..world_history.requests import reported_orders
-from .adventure_objectives import current_injuries, dispatch_rescue
-from .adventure_transaction import restore_start_rng_on_failure
-from .adventure_travel import _leg_days
+from ..simulation.adventure_objectives import current_injuries, dispatch_rescue
+from ..simulation.adventure_transaction import restore_start_rng_on_failure
+from ..simulation.adventure_travel import _leg_days
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
     from ..character import Character
-    from .engine import Simulator
+    from ..simulation.engine import Simulator
 
 
 @dataclass(frozen=True)

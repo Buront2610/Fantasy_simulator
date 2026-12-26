@@ -32,7 +32,7 @@ from .event_recorder import EventRecorderMixin
 from .notifications import NotificationMixin
 from .queries import QueryMixin
 from .timeline import TimelineMixin
-from .watch import WatchTarget
+from ..world_event.watch import WatchTarget
 from .timeline_world_changes import TimelineWorldChangeMixin
 
 if TYPE_CHECKING:

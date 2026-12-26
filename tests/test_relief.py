@@ -9,9 +9,9 @@ from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_objectives import known_rescue_targets
-from fantasy_simulator.simulation.crossroads import new_crossroads
-from fantasy_simulator.simulation.relief import rescue_calls, start_rescue
-from fantasy_simulator.simulation.watch import advance_until_watch, tracked_journeys
+from fantasy_simulator.app.crossroads import new_crossroads
+from fantasy_simulator.app.relief import rescue_calls, start_rescue
+from fantasy_simulator.app.watch import advance_until_watch, tracked_journeys
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_watch import show_watch, watch_lines
 from fantasy_simulator.world_history.retention import compact_world_history
