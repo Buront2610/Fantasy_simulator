@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from random import Random
+
 import pytest
 
 from fantasy_simulator.observation import (
@@ -462,3 +464,47 @@ def test_faction_keys_and_display_names_remain_valid_with_authored_entries() -> 
     declaration = world.apply_war_declaration(*names)
     assert declaration.render_params["aggressor_faction_id"] == names[0]
     assert declaration.render_params["target_faction_id"] == names[1]
+
+
+def test_same_faction_cannot_fight_its_own_display_name() -> None:
+    world = World()
+    faction = world.setting_bundle.world_definition.faction_entries()[0]
+    before = world.to_dict()
+    for command in (world.apply_war_declaration, world.apply_war_ended):
+        with pytest.raises(ValueError, match="distinct factions"):
+            command(faction.key, faction.display_name)
+    assert world.to_dict() == before
+
+
+def test_redeclaration_and_peace_keep_display_ids_across_different_spellings() -> None:
+    world = World()
+    a, b = world.setting_bundle.world_definition.faction_entries()[:2]
+    world.apply_war_declaration(a.display_name, b.display_name)
+    world.apply_war_declaration(b.key, a.key)
+    arc, = world.world_arcs
+    assert len(arc.related_event_ids) == 2
+    world.apply_war_ended(b.key, a.display_name)
+    assert not arc.is_active
+    restored = World.from_dict(world.to_dict())
+    assert not build_war_map_projection(event_records=restored.event_records).active_wars
+
+
+def test_external_war_authorizes_only_its_own_followup_changes_across_save() -> None:
+    world = World()
+    world.apply_war_declaration(
+        "sun", "sand", known_faction_ids={"sun", "sand"}, location_ids=("loc_silverbrook",),
+    )
+    restored = World.from_dict(world.to_dict())
+    for command in (restored.apply_war_declaration, restored.apply_war_ended):
+        with pytest.raises(ValueError, match="unknown faction"):
+            command("sun", "fog")
+    with pytest.raises(ValueError, match="unknown faction"):
+        restored.apply_war_ended("sun", "sand", known_faction_ids={"sun"})
+    occupied = generate_occupation_world_change(restored, month=1, day=2, rng=FirstChoiceRng())
+    assert occupied is not None and occupied.kind == "location_faction_changed"
+    resumed = World.from_dict(restored.to_dict())
+    ended = generate_war_world_change(resumed, month=1, day=3, rng=Random(15))
+    assert ended is not None and ended.kind == "war_ended"
+    assert not World.from_dict(resumed.to_dict()).world_arcs[0].is_active
+    with pytest.raises(ValueError, match="unknown faction"):
+        resumed.apply_war_declaration("sun", "sand")

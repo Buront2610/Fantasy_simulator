@@ -82,7 +82,7 @@ class WorldConflictMixin:
         MAX_LIVE_TRACES: int
         _location_id_index: Dict[str, LocationState]
 
-        def _known_faction_ids_from_setting_bundle(self) -> set[str]: ...
+        _setting_bundle: SettingBundle
 
         def _world_change_description(
             self,
@@ -96,6 +96,32 @@ class WorldConflictMixin:
         def location_ids(self) -> List[str]: ...
 
         def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
+
+    def _faction_aliases(self) -> dict[str, str]:
+        entries = self._setting_bundle.world_definition.faction_entries()
+        return {name: entry.key for entry in entries for name in (entry.key, entry.display_name) if name}
+
+    def _war_factions(
+        self, first: str, second: str, allowed: Container[str] | None, *, ending: bool,
+    ) -> tuple[str, str, Container[str]]:
+        """Keep the declaration's actual IDs when a later command uses the other spelling."""
+        aliases = self._faction_aliases()
+        if not isinstance(first, str) or not isinstance(second, str):
+            raise ValueError("war requires two faction IDs")
+        first, second = first.strip(), second.strip()
+        a, b = aliases.get(first, first), aliases.get(second, second)
+        if a and a == b:
+            raise ValueError("war requires two distinct factions")
+        known = aliases.keys() if allowed is None else allowed
+        if (not ending or allowed is not None) and (first not in known or second not in known):
+            # The command validator reports unknown IDs against the caller's explicit list.
+            return first, second, known
+        for arc in world_arcs.active_world_arcs(self, kind="war"):
+            participants = {aliases.get(name, name): name for name in arc.participant_faction_ids}
+            if a in participants and b in participants:
+                # A declared war can finish even when its participants came from an external list.
+                return participants[a], participants[b], arc.participant_faction_ids
+        return first, second, known
 
     def apply_war_declaration(
         self,
@@ -113,6 +139,9 @@ class WorldConflictMixin:
         known_faction_ids: Optional[Container[str]] = None,
     ) -> WorldEventRecord:
         """Record a headless faction war declaration as a canonical world-change event."""
+        aggressor_faction_id, target_faction_id, known = self._war_factions(
+            aggressor_faction_id, target_faction_id, known_faction_ids, ending=False,
+        )
         command = DeclareWarCommand(
             aggressor_faction_id=FactionId(aggressor_faction_id),
             target_faction_id=FactionId(target_faction_id),
@@ -132,12 +161,9 @@ class WorldConflictMixin:
                 fallback_description=fallback_description,
             )
 
-        resolved_known_faction_ids = known_faction_ids
-        if resolved_known_faction_ids is None:
-            resolved_known_faction_ids = self._known_faction_ids_from_setting_bundle()
         change_set = build_war_declaration_change_set(
             command,
-            known_faction_ids=resolved_known_faction_ids or set(),
+            known_faction_ids=known,
             location_ids=set(self.location_ids),
             describe=_describe,
         )
@@ -173,6 +199,9 @@ class WorldConflictMixin:
         known_faction_ids: Optional[Container[str]] = None,
     ) -> WorldEventRecord:
         """Record a headless faction war ending as a canonical world-change event."""
+        aggressor_faction_id, target_faction_id, known = self._war_factions(
+            aggressor_faction_id, target_faction_id, known_faction_ids, ending=True,
+        )
         command = EndWarCommand(
             aggressor_faction_id=FactionId(aggressor_faction_id),
             target_faction_id=FactionId(target_faction_id),
@@ -192,12 +221,9 @@ class WorldConflictMixin:
                 fallback_description=fallback_description,
             )
 
-        resolved_known_faction_ids = known_faction_ids
-        if resolved_known_faction_ids is None:
-            resolved_known_faction_ids = self._known_faction_ids_from_setting_bundle()
         change_set = build_war_ended_change_set(
             command,
-            known_faction_ids=resolved_known_faction_ids or set(),
+            known_faction_ids=known,
             location_ids=set(self.location_ids),
             describe=_describe,
         )
@@ -229,11 +255,11 @@ class WorldMemoryMixin:
         grid: Dict[Tuple[int, int], LocationState]
         routes: Any
         terrain_map: Any
-        _setting_bundle: SettingBundle
         memorials: Dict[str, MemorialRecord]
         _location_id_index: Dict[str, LocationState]
         _location_name_index: Dict[str, LocationState]
 
+        def _faction_aliases(self) -> dict[str, str]: ...
         def get_travel_neighboring_locations(self, location_id: str) -> List[LocationState]: ...
         def record_event(self, record: WorldEventRecord) -> WorldEventRecord: ...
         def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
@@ -258,10 +284,6 @@ class WorldMemoryMixin:
             fallback_description=fallback_description,
             world_context=self,
         )
-
-    def _known_faction_ids_from_setting_bundle(self) -> set[str]:
-        entries = self._setting_bundle.world_definition.faction_entries()
-        return {name for entry in entries for name in (entry.key, entry.display_name) if name}
 
     def _restore_location_rename_state(
         self,
@@ -447,7 +469,7 @@ class WorldMemoryMixin:
         resolved_known_faction_ids = (
             None
             if allow_unknown_faction
-            else known_faction_ids if known_faction_ids is not None else self._known_faction_ids_from_setting_bundle()
+            else known_faction_ids if known_faction_ids is not None else self._faction_aliases().keys()
         )
         change_set = build_location_occupation_change_set(
             command,

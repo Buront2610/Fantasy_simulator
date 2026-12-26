@@ -14,7 +14,7 @@ from ..rumor import generate_tracked_rumor_from_world_change
 from ..world_topology.connectivity import route_change_candidates
 from ..terrain import BIOME_TYPES
 from ..world_language import facade as world_language_facade
-from ..world_arc.management import active_world_arcs, attach_record_to_arc, last_arc_event_id
+from ..world_arc.management import active_world_arcs, attach_record_to_arc, find_active_war_arc, last_arc_event_id
 from ..world_location.state import LocationState, clamp_state
 
 if TYPE_CHECKING:
@@ -85,11 +85,6 @@ def _next_biome(current_biome: str, rng: Random) -> str:
     if not candidates:
         return current_biome
     return rng.choice(sorted(candidates))
-
-
-def _authored_faction_ids(world: World) -> list[str]:
-    entries = world._setting_bundle.world_definition.faction_entries()
-    return sorted({entry.key for entry in entries if entry.key})
 
 
 def _affected_location_ids(world: World, rng: Random) -> tuple[str, ...]:
@@ -228,10 +223,14 @@ def generate_war_world_change(
             ),
         )
 
-    faction_ids = _authored_faction_ids(world)
+    aliases = world._faction_aliases()
+    faction_ids = sorted(set(aliases.values()))
     if len(faction_ids) < 2:
         return None
-    active_pairs = {war.faction_ids for war in projection.active_wars}
+    active_pairs = {
+        tuple(sorted(aliases.get(key, key) for key in war.faction_ids))
+        for war in projection.active_wars
+    }
     available_pairs = [pair for pair in _faction_pairs(faction_ids) if pair not in active_pairs]
     if not available_pairs:
         if not projection.active_wars:
@@ -286,6 +285,7 @@ def generate_occupation_world_change(
     if location is None:
         return None
 
+    arc = find_active_war_arc(world, war.aggressor_faction_id, war.target_faction_id)
     candidates = [war.aggressor_faction_id, war.target_faction_id]
     faction_id = rng.choice(candidates)
     if location.controlling_faction_id == faction_id:
@@ -295,6 +295,7 @@ def generate_occupation_world_change(
         world.apply_controlling_faction_change(
             location_id,
             faction_id,
+            known_faction_ids=arc.participant_faction_ids if arc is not None else None,
             month=month,
             day=day,
             recording=recording,
@@ -372,7 +373,7 @@ def _occupy_war_arc_location(
         month=month,
         day=day,
         recording=recording,
-        allow_unknown_faction=True,
+        known_faction_ids=arc.participant_faction_ids,
         cause_event_id=last_arc_event_id(arc),
     )
     if record is not None:
