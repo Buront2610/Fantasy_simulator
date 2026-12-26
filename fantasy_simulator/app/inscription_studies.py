@@ -136,6 +136,7 @@ def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False)
     params = {
         "reader": reader.name, "pupil": pupil.name if pupil else "", "artifact_id": option.artifact_id,
         "custody_operation": option.custody_operation, "original": option.reading.text.to_dict(),
+        "site_name_at_study": world.location_name(option.site_id),
         "words": sorted(option.reading.words), "proficiency": option.reading.proficiency,
         "survey": option.survey.to_dict() if option.survey else None, "taught_root": option.taught_root,
         "destination": world.location_name(option.survey.destination) if option.survey else "",

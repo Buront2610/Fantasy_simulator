@@ -231,11 +231,65 @@ def test_later_interpretation_is_separate_from_the_original_and_not_duplicated(g
 @pytest.mark.parametrize("field,value", [
     ("words", ["invented"]), ("words", [["old"]]), ("custody_operation", "crossroads:letter:ivo"),
     ("proficiency", True), ("proficiency", 100), ("taught_root", "old"), ("artifact_id", "missing"),
-    ("survey", {}), ("original", {"surface": "forged"}),
+    ("survey", {}), ("original", {"surface": "forged"}), ("site_name_at_study", []),
 ])
 def test_stored_interpretation_requires_its_original_custody_and_words(initial, field, value):
     data = deepcopy(initial)
     note = next(n for n in data["world"]["event_records"] if n["kind"] == "inscription_studied")
     note["render_params"][field] = value
     with pytest.raises(ValueError):
+        Simulator.from_dict(data)
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_history_shows_the_attested_name_and_text_beside_the_present_day_forms(game, locale):
+    note = notes(game)[0]
+    text = saved_reading(note).text
+    name = game.world.location_name(note.location_id)
+    assert note.render_params["site_name_at_study"] == name
+    game.world.rename_location(note.location_id, "New Summit")
+    game.world.language_evolution_history.append(LanguageEvolutionRecord(
+        game.world.year, text.language_key, kind="lexical", payload={"root_key": "road", "form": "nana"},
+    ))
+    sim = Simulator.from_dict(game.to_dict())
+    before = sim.to_dict()
+    row = FantasyAppService(sim).handle_command({"command": "get_inscription_studies"}).data["notes"][0]
+    assert row["site_name_now"] == "New Summit" and row["site_name_at_study"] == name
+    assert row["surface"] == text.surface != row["modern_surface"]
+    with use_locale(locale):
+        ctx = _ctx("")
+        assert not show_studies(sim, ctx)
+        assert text.surface in ctx.out.text
+        assert tr("study.modern", year=sim.world.year, text=row["modern_surface"]) in ctx.out.text
+        assert tr("study.renamed", original=name, current="New Summit") in ctx.out.text
+    assert before == sim.to_dict()
+
+
+def test_legacy_reading_does_not_assign_todays_name_to_an_undated_place_label(initial):
+    data = deepcopy(initial)
+    note = next(n for n in data["world"]["event_records"] if n["kind"] == "inscription_studied")
+    del note["render_params"]["site_name_at_study"]
+    sim = Simulator.from_dict(data)
+    assert sim.to_dict() == data
+    ctx = _ctx("")
+    assert not show_studies(sim, ctx)
+    current = sim.world.location_name(note["location_id"])
+    assert tr("study.site_today", current=current) in ctx.out.text
+
+
+def test_a_second_holding_cannot_use_the_receipt_for_the_first(game):
+    play_opening(game, _ctx("1", "4"))
+    key = notes(game)[0].render_params["artifact_id"]
+    ledger = game.world.assets
+    for actor in ["mira", "tess"]:
+        recipient = AssetRef("character", actor)
+        ledger.move_artifact(key, recipient, recipient, operation_id=f"handoff:{actor}",
+                             tick=game.elapsed_days, reason="transferred")
+        game.advance_days(1)
+    later = study_inscription(game, next(o for o in study_options(game) if o.reader_id == "tess"))
+    data = game.to_dict()
+    assert Simulator.from_dict(data).to_dict() == data
+    report = next(n for n in data["world"]["event_records"] if n["record_id"] == later.record_id)
+    report["render_params"]["custody_operation"] = notes(game)[0].render_params["custody_operation"]
+    with pytest.raises(ValueError, match="custody"):
         Simulator.from_dict(data)

@@ -40,8 +40,16 @@ def _source(world: Any, note: WorldEventRecord, reading: InscriptionReading) -> 
             or item.inscription_language != reading.text.language_key or item.creation_year != reading.text.year):
         raise ValueError("Inscription study refers to a different source")
     custody = world.assets.operations.get(key, {})
+    # A reader may have held this source more than once. A previous receipt
+    # cannot establish possession after a handoff. Same-day order is not dated.
+    subsequent = item.history[item.history.index(key) + 1:]
+    if any(world.assets.operations[op].get("kind") == "artifact_move"
+           and world.assets.operations[op]["tick"] < note.absolute_day for op in subsequent):
+        raise ValueError("Inscription study cites expired custody")
     reader = identifier(note.primary_actor_id, "reader")
     identifier(params.get("reader"), "reader name")
+    if "site_name_at_study" in params:
+        identifier(params["site_name_at_study"], "place name at study")
     if (custody.get("kind") != "artifact_move" or custody.get("artifact_id") != item.artifact_id
             or custody.get("new_holder") != AssetRef("character", reader).to_dict()
             or custody["tick"] > note.absolute_day):

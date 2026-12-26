@@ -9,7 +9,7 @@ from ..app.inscription_studies import StudyOption, study_inscription, study_opti
 from ..world import World
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
-from ..world_language.inscriptions import InscriptionReading, reading_for
+from ..world_language.inscriptions import InscriptionReading, modern_surface, reading_for
 from ..world_language.studies import saved_reading
 from .inscription_presenter import lesson_word
 from .screen_input import _get_numeric_choice
@@ -26,8 +26,13 @@ def _gloss(reading: InscriptionReading) -> str:
 
 def _print_note(world: World, ctx: UIContext, note: WorldEventRecord) -> None:
     reading = saved_reading(note)
-    ctx.out.print_line(tr("study.entry", year=note.year, month=note.month, day=note.day,
-                          site=world.location_name(note.location_id or ""),
+    current = world.location_name(note.location_id or "")
+    site = note.render_params.get("site_name_at_study")
+    if site is None:
+        site = tr("study.site_today", current=current)
+    elif current != site:
+        site = tr("study.renamed", original=site, current=current)
+    ctx.out.print_line(tr("study.entry", year=note.year, month=note.month, day=note.day, site=site,
                           report=render_event_record(note, world=world)))
     ctx.out.print_dim(f"  {_gloss(reading)}")
     if note.secondary_actor_ids:
@@ -46,6 +51,9 @@ def _show_history(world: World, ctx: UIContext) -> None:
         item = world.assets.artifacts[key]
         ctx.out.print_heading(tr("study.source", site=world.location_name(item.origin_site_id),
                                  year=item.creation_year, text=item.inscription))
+        modern = modern_surface(world, item)
+        if modern and modern != item.inscription:
+            ctx.out.print_dim(tr("study.modern", year=world.year, text=modern))
         for record in records:
             _print_note(world, ctx, record)
             for lesson in lessons.get(record.record_id, []):

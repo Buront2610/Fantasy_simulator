@@ -163,6 +163,16 @@ def read_inscription(
     return _reading(grammar, original, known, world.year, remembered)
 
 
+def modern_surface(world: World, item: Artifact) -> str | None:
+    """A present-day rendering of the same frame. Never a replacement source."""
+    grammar = grammar_for(world)
+    original = _recover(grammar, item)
+    if original is None:
+        return None
+    return grammar.utterance(original.language_key, original.frame_key, year=world.year,
+                             bindings=original.translation_params).surface
+
+
 def learned_words(world: World, item: Artifact, reader: Character) -> frozenset[str]:
     """Words witnessed directly or in an archived reading of this particular source."""
     taught = frozenset(

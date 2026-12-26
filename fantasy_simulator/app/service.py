@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
 from .archive_visits import archive_visits, consult_copy
+from ..world_language.inscriptions import modern_surface
 from .inscription_studies import study_inscription, study_options
 from .exploration import exploration_leaders, exploration_options, start_exploration
 from .relief import rescue_calls, start_rescue
@@ -163,19 +164,7 @@ class FantasyAppService:
             return {"adventure_id": result.adventure_id, "days_advanced": 0}
         options = study_options(sim)
         if name == "get_inscription_studies":
-            notes = []
-            for note in sim.world.get_events_by_kind("inscription_studied"):
-                params = note.render_params
-                notes.append({
-                    "record_id": note.record_id, "reader_id": note.primary_actor_id, "site_id": note.location_id,
-                    "year": note.year, "month": note.month, "day": note.day, "artifact_id": params["artifact_id"],
-                    "surface": params["original"]["surface"], "words": list(params["words"]),
-                    "proficiency": params["proficiency"], "pupil_ids": list(note.secondary_actor_ids),
-                    "taught_root": params["taught_root"],
-                    "survey": dict(params["survey"]) if params["survey"] else None,
-                    "causes": list(note.cause_event_ids),
-                })
-            return {"notes": notes, "options": [o.to_dict() for o in options], "cost_days": 1,
+            return {"notes": _study_records(sim), "options": [o.to_dict() for o in options], "cost_days": 1,
                     "visits": [v.to_dict() for v in archive_visits(sim)], **_archive_history(sim)}
         if set(command) != {"command", "option"}:
             raise ValueError("Expected a single study option")
@@ -224,6 +213,29 @@ class FantasyAppService:
         result = AppCommandResult(ok=True, command=command_name, data=data)
         _assert_json_safe(result.to_dict())
         return result
+
+
+def _study_records(sim: Simulator) -> list[dict[str, Any]]:
+    notes = []
+    current: dict[str, str | None] = {}
+    for note in sim.world.get_events_by_kind("inscription_studied"):
+        params = note.render_params
+        key = params["artifact_id"]
+        if key not in current:
+            current[key] = modern_surface(sim.world, sim.world.assets.artifacts[key])
+        notes.append({
+            "site_name_at_study": params.get("site_name_at_study"),
+            "site_name_now": sim.world.location_name(note.location_id or ""),
+            "modern_surface": current[key], "modern_year": sim.world.year,
+            "record_id": note.record_id, "reader_id": note.primary_actor_id, "site_id": note.location_id,
+            "year": note.year, "month": note.month, "day": note.day, "artifact_id": params["artifact_id"],
+            "surface": params["original"]["surface"], "words": list(params["words"]),
+            "proficiency": params["proficiency"], "pupil_ids": list(note.secondary_actor_ids),
+            "taught_root": params["taught_root"],
+            "survey": dict(params["survey"]) if params["survey"] else None,
+            "causes": list(note.cause_event_ids),
+        })
+    return notes
 
 
 def _archive_history(sim: Simulator) -> dict[str, Any]:
