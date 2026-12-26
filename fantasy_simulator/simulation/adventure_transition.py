@@ -16,6 +16,7 @@ from ..adventure.cargo_validation import validate_cargo_shipment
 from ..adventure.results import AdventureStepResult, step_fact_result
 from ..adventure.validation import validate_adventure_run_payload
 from ..i18n import tr
+from ..world_language.estates import estate_page
 from ..adventure.routing import capture_travel_network, validate_itinerary_references
 from ..adventure.rescue import finalize_objective, reassess_rescue
 from ..adventure.roadwork import abandon_stale_order, still_closed
@@ -56,6 +57,9 @@ class AdventureDraftWorld:
         self.rescue_origin = previous_run.origin if previous_run is not None else None
         self.travel_network = capture_travel_network(world) if run.itinerary is not None else None
         self.archive_source = visit_source(world, run)
+        self.estate_page = (estate_page(world, self.archive_source, run.character_id)
+                            if self.archive_source and "estate_event_id" in self.archive_source
+                            and run.state == "exploring" else None)
         self.prior_discovery = prior_discovery(world, run)
         self.repair_is_current = still_closed(world, run)
         self.crossing = repaired_crossing(world, run, self.travel_network)

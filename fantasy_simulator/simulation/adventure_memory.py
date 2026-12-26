@@ -58,7 +58,13 @@ class AdventureMemoryMixin:
             key = "live_trace_rescue_completed" if run.objective.status == "completed" else "live_trace_rescue_failed"
             return tr(key, name=run.character_name, destination=dest_name, year=self.world.year)
         if run.objective is not None and run.objective.purpose == "study":
-            key = "study.trace" if run.objective.status == "completed" else "study.failed"
+            success = run.objective.status == "completed"
+            if run.objective.study_estate:
+                key = "estate.trace" if success else "estate.failed"
+            else:
+                key = "study.trace" if run.objective.study_root else "study.revisit_trace"
+                if not success:
+                    key = "study.failed"
             return tr(key, name=run.character_name, destination=dest_name, year=self.world.year)
         if run.objective is not None and run.objective.cargo is not None:
             cargo = run.objective.cargo

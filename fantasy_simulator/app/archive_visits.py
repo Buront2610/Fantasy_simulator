@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
@@ -52,15 +53,19 @@ def archive_visits(sim: Simulator) -> list[ArchiveVisit]:
         return []
     visits = []
     network = capture_travel_network(world)
+    for actor, origin in available_readers(sim):
+        visits.extend(_for_student(sim, actor, origin, notes, network))
+    return sorted(visits, key=lambda v: (v.travel.outbound if v.travel else 0, v.student_id, v.note_id))
+
+
+def available_readers(sim: Simulator) -> Iterator[tuple[Character, str]]:
+    world = sim.world
     for actor in world.characters:
         if (not actor.alive or actor.active_adventure_id or actor.injury_status != "none"
                 or not can_participate(actor, world, "skill_training")):
             continue
-        origin = world.character_presence_location_id(actor)
-        if not origin:
-            continue
-        visits.extend(_for_student(sim, actor, origin, notes, network))
-    return sorted(visits, key=lambda v: (v.travel.outbound if v.travel else 0, v.student_id, v.note_id))
+        if origin := world.character_presence_location_id(actor):
+            yield actor, origin
 
 
 def _known_words(sim: Simulator, actor: Character, key: str) -> frozenset[str]:
@@ -69,7 +74,7 @@ def _known_words(sim: Simulator, actor: Character, key: str) -> frozenset[str]:
     return reading.words if reading else learned_words(sim.world, item, actor)
 
 
-def _travel_to_archive(
+def travel_to_archive(
     sim: Simulator, actor: Character, origin: str, site: str, network: dict[str, tuple[TravelLeg, ...]],
 ) -> TransportEstimate | None:
     if sim.adventure_steps_per_year <= 0 or not can_depart(actor, sim.world, leader=True, purpose="study"):
@@ -102,7 +107,7 @@ def _for_student(
         if not words and (not drop or drop in offered_drops):
             continue
         if site not in travel:
-            travel[site] = _travel_to_archive(sim, actor, origin, site, network)
+            travel[site] = travel_to_archive(sim, actor, origin, site, network)
         if site != origin and travel[site] is None:
             continue
         visit = ArchiveVisit(note.record_id, actor.char_id, origin, site, words, travel[site])
@@ -120,7 +125,9 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str | None) -> Adven
     if visit not in archive_visits(sim) or (word not in visit.words if visit.words else word is not None):
         raise ValueError("Unavailable archive visit or word")
     if visit.travel:
-        return _depart(sim, visit, word)
+        goal = AdventureObjective(purpose="study", evidence_event_id=visit.note_id, study_root=word,
+                                  study_recovery=visit.recovery_operation)
+        return start_study_trip(sim, visit.student_id, visit.origin, visit.destination, goal)
     world = sim.world
     student = world.get_character_by_id(visit.student_id)
     if student is None:
@@ -155,15 +162,14 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str | None) -> Adven
 
 
 @restore_start_rng_on_failure
-def _depart(sim: Simulator, visit: ArchiveVisit, word: str | None) -> AdventureRun:
-    actor = sim.world.get_character_by_id(visit.student_id)
-    site = sim.world.get_location_by_id(visit.destination)
-    note = sim.world.get_event_by_id(visit.note_id)
-    if actor is None or site is None or note is None:
-        raise ValueError("Missing archive visit participants or location")
-    goal = AdventureObjective(purpose="study", evidence_event_id=visit.note_id, study_root=word,
-                              study_recovery=visit.recovery_operation)
-    run = AdventureRun(actor.char_id, actor.name, visit.origin, visit.destination, sim.world.year,
+def start_study_trip(
+    sim: Simulator, reader_id: str, origin: str, destination: str, goal: AdventureObjective,
+) -> AdventureRun:
+    actor = sim.world.get_character_by_id(reader_id)
+    site = sim.world.get_location_by_id(destination)
+    if actor is None or site is None or sim.world.get_event_by_id(goal.evidence_event_id or "") is None:
+        raise ValueError("Missing study participants, evidence or location")
+    run = AdventureRun(actor.char_id, actor.name, origin, destination, sim.world.year,
                        adventure_id=generate_adventure_id(sim.id_rng), danger_level=site.danger,
                        objective=goal)
     sim._commit_adventure_start(run, [actor])

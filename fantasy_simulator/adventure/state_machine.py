@@ -199,6 +199,8 @@ class AdventureStateMachine:
                   and self.run.objective.status == "completed"):
                 self.run.outcome = "safe_return"
                 kind, summary_key, severity = "adventure_study_returned", "summary_adventure_study_returned", 2
+                if self.run.objective.study_estate:
+                    summary_key = "summary_estate_returned"
                 summary = detail = tr(summary_key, name=self.run.character_name, destination=destination_name)
             elif self.run.loot_summary:
                 self.run.outcome = "safe_return"

@@ -53,8 +53,14 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
     params: dict[str, Any] = {"name": run.character_name, "destination": world.location_name(run.destination)}
     archive = visit_source(world, run)
     if archive is not None:
-        params.update(archive=archive, reader=archive["reader"], adventure_id=run.adventure_id,
-                      cause_event_id=goal.evidence_event_id)
+        params.update(archive=archive, adventure_id=run.adventure_id, cause_event_id=goal.evidence_event_id)
+        if goal.study_estate:
+            keeper = world.get_character_by_id(archive["keeper_id"])
+            if not keeper or keeper.alive:
+                raise ValueError("Estate requires a deceased custodian")
+            params["keeper"] = keeper.name
+            return "events.estate_departure.summary", params
+        params["reader"] = archive["reader"]
         return "events.study_departure.summary", params
     cargo = goal.cargo
     if cargo is not None:

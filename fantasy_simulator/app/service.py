@@ -8,9 +8,11 @@ from collections.abc import Mapping
 from typing import Any, Dict, List
 
 from ..assets.roadwork import RepairOrder
+from ..adventure import AdventureRun
 from ..simulation import Simulator
 from .archive_visits import archive_visits, consult_copy
 from ..world_language.inscriptions import InscriptionChange, compare_inscription
+from .estate_visits import copy_estate, estate_visits
 from .inscription_studies import study_inscription, study_options
 from .exploration import exploration_leaders, exploration_options, start_exploration
 from .relief import rescue_calls, start_rescue
@@ -92,7 +94,7 @@ class FantasyAppService:
             if not self._simulator.resolve_adventure_choice(adventure_id, option):
                 raise ValueError("Adventure or choice is not available")
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
-        if command_name in ("get_inscription_studies", "study_inscription", "consult_copy"):
+        if command_name in ("get_inscription_studies", "study_inscription", "consult_copy", "copy_estate"):
             return self._result(command_name, self._studies(command_name, command))
         if command_name in ("get_writer_history", "follow_writer"):
             return self._result(command_name, self._writer(command_name, command))
@@ -164,14 +166,8 @@ class FantasyAppService:
 
     def _studies(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
         sim = self._simulator
-        if name == "consult_copy":
-            if set(command) != {"command", "visit", "word"}:
-                raise ValueError("Expected an archive visit and one word")
-            visit = next((v for v in archive_visits(sim) if v.to_dict() == command["visit"]), None)
-            if visit is None:
-                raise ValueError("Unknown or stale archive visit")
-            word = None if command["word"] is None else _required_string(command, "word")
-            result = consult_copy(sim, visit, word)
+        if name in ("consult_copy", "copy_estate"):
+            result = _visit_command(sim, name, command)
             if isinstance(result, WorldEventRecord):
                 return {"record_id": result.record_id, "days_advanced": 1,
                         "choices": sim.get_pending_adventure_choices()}
@@ -179,6 +175,7 @@ class FantasyAppService:
         options = study_options(sim)
         if name == "get_inscription_studies":
             return {"notes": _study_records(sim), "options": [o.to_dict() for o in options], "cost_days": 1,
+                    "estates": [v.to_dict() for v in estate_visits(sim)],
                     "visits": [v.to_dict() for v in archive_visits(sim)], **_archive_history(sim)}
         if set(command) != {"command", "option"}:
             raise ValueError("Expected a single study option")
@@ -251,8 +248,26 @@ def _study_records(sim: Simulator) -> list[dict[str, Any]]:
             "survey": dict(params["survey"]) if params["survey"] else None,
             "clue_root": params.get("clue_root"), "arrival_id": params.get("arrival_id"),
             "causes": list(note.cause_event_ids),
+            **({k: params[k] for k in ("estate_event_id", "keeper_id")} if "estate_event_id" in params else {}),
         })
     return notes
+
+
+def _visit_command(sim: Simulator, name: str, command: Mapping[str, Any]) -> AdventureRun | WorldEventRecord:
+    if name == "copy_estate":
+        if set(command) != {"command", "visit"}:
+            raise ValueError("Expected one estate visit")
+        estate = next((v for v in estate_visits(sim) if v.to_dict() == command["visit"]), None)
+        if estate is None:
+            raise ValueError("Unknown or stale estate visit")
+        return copy_estate(sim, estate)
+    if set(command) != {"command", "visit", "word"}:
+        raise ValueError("Expected an archive visit and one word")
+    visit = next((v for v in archive_visits(sim) if v.to_dict() == command["visit"]), None)
+    if visit is None:
+        raise ValueError("Unknown or stale archive visit")
+    word = None if command["word"] is None else _required_string(command, "word")
+    return consult_copy(sim, visit, word)
 
 
 def _archive_history(sim: Simulator) -> dict[str, Any]:

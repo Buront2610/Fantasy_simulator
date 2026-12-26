@@ -5,8 +5,10 @@ from __future__ import annotations
 from ..i18n import get_locale, tr
 from .screen_simulation import Simulator
 from ..app.archive_visits import ArchiveVisit, archive_visits, consult_copy
+from ..app.estate_visits import EstateVisit, copy_estate, estate_visits
 from ..app.inscription_studies import StudyOption, study_inscription, study_options
 from ..app.writers import MAX_FOLLOW_YEARS, WriterHistory, follow_writer, writer_history, writers
+from ..simulation.adventure_travel import TransportEstimate
 from ..world import World
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
@@ -125,7 +127,10 @@ def _visit_summary(world: World, visit: ArchiveVisit, ctx: UIContext, index: int
     reading = saved_reading(note)
     meanings = " / ".join(lesson_word(reading, word) for word in visit.words)
     ctx.out.print_dim(f"   {reading.text.surface}   {meanings or tr('study.no_lesson')}")
-    travel = visit.travel
+    _print_journey(world, visit.travel, ctx)
+
+
+def _print_journey(world: World, travel: TransportEstimate | None, ctx: UIContext) -> None:
     cost = tr("study.local")
     if travel:
         route = " → ".join(world.location_name(site) for site in travel.route)
@@ -220,6 +225,46 @@ def _follow_writer(sim: Simulator, ctx: UIContext, authors: list[str]) -> bool:
     return sim.elapsed_days != before
 
 
+def _choose_estate(sim: Simulator, ctx: UIContext, visits: list[EstateVisit]) -> bool:
+    world = sim.world
+    sources: dict[str, list[EstateVisit]] = {}
+    for visit in visits:
+        sources.setdefault(visit.artifact_id, []).append(visit)
+    for index, (key, plans) in enumerate(sources.items(), 1):
+        visit = plans[0]
+        keeper = world.get_character_by_id(visit.keeper_id)
+        death = world.get_event_by_id(visit.estate_event_id)
+        if not keeper or not death:
+            raise ValueError("Missing estate records")
+        source = tr("estate.source", year=death.year, keeper=keeper.name, site=world.location_name(visit.destination),
+                    origin=world.location_name(world.assets.artifacts[key].origin_site_id))
+        ctx.out.print_line(f"{index}. {source}")
+    selected = _get_numeric_choice(tr("estate.readers"), len(sources), ctx=ctx, retry=True)
+    if selected is None:
+        return False
+    plans = list(sources.values())[selected]
+    for index, visit in enumerate(plans, 1):
+        reader = world.get_character_by_id(visit.reader_id)
+        if reader is None:
+            raise ValueError("Missing reader")
+        details = tr("estate.plan", name=reader.name, count=visit.words_recognized)
+        ctx.out.print_line(f"{index}. {details}")
+        _print_journey(world, visit.travel, ctx)
+    ctx.out.print_warning(tr("estate.risk"))
+    choice = _get_numeric_choice(tr("estate.confirm"), len(plans), ctx=ctx, retry=True)
+    if choice is None:
+        return False
+    visit = plans[choice]
+    result = copy_estate(sim, visit)
+    if isinstance(result, WorldEventRecord):
+        _print_note(world, ctx, result)
+    else:
+        ctx.out.print_line(result.summary_log[0])
+        if visit.travel:
+            ctx.out.print_dim(tr("watch.window", day=visit.travel.objective_day))
+    return True
+
+
 def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     out = ctx.out
     out.print_heading(tr("study.menu"))
@@ -230,7 +275,8 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     options = study_options(sim)
     visits = archive_visits(sim)
     authors = list(writers(sim))
-    if not options and not visits:
+    estates = estate_visits(sim)
+    if not options and not visits and not estates:
         out.print_dim(tr("study.none"))
         if not authors:
             return False
@@ -244,9 +290,14 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     history_index = len(options) + bool(visits)
     if authors:
         out.print_line(f"{history_index + 1}. " + tr("writer.review"))
-    selected = _get_numeric_choice(tr("study.prompt"), history_index + bool(authors), ctx=ctx, retry=True)
+    estate_index = history_index + bool(authors)
+    if estates:
+        out.print_line(f"{estate_index + 1}. " + tr("estate.menu"))
+    selected = _get_numeric_choice(tr("study.prompt"), estate_index + bool(estates), ctx=ctx, retry=True)
     if selected is None:
         return False
+    if selected == estate_index:
+        return _choose_estate(sim, ctx, estates)
     if selected == history_index:
         return _follow_writer(sim, ctx, authors)
     if selected == len(options):

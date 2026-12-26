@@ -42,6 +42,8 @@ class WatchTarget:
             return self.target_id in location_ids_for_record(event)
         if self.target_id in (event.primary_actor_id, *event.secondary_actor_ids):
             return True
+        if event.kind == "inscription_studied" and event.render_params.get("keeper_id") == self.target_id:
+            return True
         if event.kind == "archive_consulted":
             note = world.get_event_by_id(event.render_params.get("note_id", ""))
             return note is not None and note.primary_actor_id == self.target_id

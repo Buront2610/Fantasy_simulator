@@ -23,6 +23,7 @@ class AdventureObjective:
     study_root: str | None = None
     study_recovery: str | None = None
     sought_asset: str | None = None
+    study_estate: str | None = None
 
     def validate(self) -> None:
         if self.purpose not in ("explore", "rescue", "transport", "study") or self.pace not in PACE_DURATION:
@@ -30,7 +31,7 @@ class AdventureObjective:
         if self.status not in ("active", "rescued", "completed", "failed", "invalidated"):
             raise ValueError("Unknown objective status")
         for value in (self.target_id, self.source_adventure_id, self.evidence_event_id, self.reason,
-                      self.study_root, self.study_recovery):
+                      self.study_root, self.study_recovery, self.study_estate):
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError("Objective references must be nonempty strings")
         if (self.purpose == "rescue") != (self.target_id is not None):
@@ -38,8 +39,10 @@ class AdventureObjective:
         if (self.purpose == "transport") != (self.cargo is not None):
             raise ValueError("Transport requires a real cargo manifest")
         study = self.purpose == "study"
-        if study != bool(self.study_root or self.study_recovery):
-            raise ValueError("A study trip needs a word or an original to retrieve")
+        if self.study_estate and (self.study_root or self.study_recovery):
+            raise ValueError("An estate reading cannot take a family original or cite a lesson")
+        if study != bool(self.study_root or self.study_recovery or self.study_estate):
+            raise ValueError("A study trip needs a word, a family original or an estate record")
         if study and (not self.evidence_event_id or self.source_adventure_id or self.status == "rescued"):
             raise ValueError("A study trip needs a dated source")
         self._validate_search()
@@ -66,6 +69,8 @@ class AdventureObjective:
         result = asdict(self)
         if self.sought_asset is None:
             result.pop("sought_asset")
+        if self.study_estate is None:
+            result.pop("study_estate")
         if self.study_root is None:
             result.pop("study_root")
         if self.study_recovery is None:

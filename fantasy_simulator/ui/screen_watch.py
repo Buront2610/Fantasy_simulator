@@ -69,6 +69,8 @@ def _journey(world: World, run: AdventureRun) -> str:
                   if (member := world.get_character_by_id(key)) is not None]
     outcome = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
     objective = tr(f"adventure.goal_{goal.status}") if goal else tr("combat_log_unknown")
+    if goal and goal.study_estate:
+        purpose = tr("estate.purpose")
     if goal and goal.sought_asset:
         purpose = tr("search.goal", item=tr(f"assets.kind_{goal.sought_asset}"))
         if goal.reason == "depleted":
@@ -101,7 +103,7 @@ def _consequence(world: World, run: AdventureRun) -> WorldEventRecord | None:
         return None
     if run.objective.purpose == "study":
         return next((e for key in reversed(run.related_event_ids) if (e := world.get_event_by_id(key))
-                     and e.kind == "archive_consulted"), None)
+                     and e.kind in ("archive_consulted", "inscription_studied")), None)
     if run.objective.cargo and run.objective.cargo.repair:
         return next((row.first_crossing or row.work for row in repair_history(world)
                      if row.work.render_params["adventure_id"] == run.adventure_id), None)

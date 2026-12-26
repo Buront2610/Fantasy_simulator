@@ -9,6 +9,8 @@ from ..adventure.archive_recovery import validate_recovery
 from ..assets.models import Artifact, AssetRef, identifier
 from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
+from ..world_event.injury import DEATH_KINDS
+from .estates import validate_estate
 from .inscriptions import InscriptionReading, _reference
 
 if TYPE_CHECKING:
@@ -50,6 +52,10 @@ def _source(world: Any, note: WorldEventRecord, reading: InscriptionReading) -> 
     identifier(params.get("reader"), "reader name")
     if "site_name_at_study" in params:
         identifier(params["site_name_at_study"], "place name at study")
+    if "estate_event_id" in params:
+        reader = identifier(params.get("keeper_id"), "deceased keeper")
+    elif any(k in params for k in ("keeper_id", "estate_departure_id", "adventure_id")):
+        raise ValueError("Missing estate evidence")
     if (custody.get("kind") != "artifact_move" or custody.get("artifact_id") != item.artifact_id
             or custody.get("new_holder") != AssetRef("character", reader).to_dict()
             or custody["tick"] > note.absolute_day):
@@ -138,6 +144,10 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
             raise ValueError("Out of order inscription study")
         arrival = _survey_evidence(note, reading, arrivals)
         expected = [key for key in (acquisition, previous.record_id if previous else None, closure, arrival) if key]
+        if "estate_event_id" in note.render_params:
+            expected.append(note.render_params["estate_event_id"])
+            if "estate_departure_id" in note.render_params:
+                expected.append(note.render_params["estate_departure_id"])
         if note.cause_event_ids != expected:
             raise ValueError("Inscription study disagrees with its evidence")
         last[item.artifact_id] = note
@@ -149,29 +159,43 @@ def _validate_visits(world: Any, records: dict[str, WorldEventRecord], character
     finished: set[str] = set()
     notes: dict[str, WorldEventRecord] = {}
     learned: set[tuple[str, str, str]] = set()
+    deaths: dict[str, WorldEventRecord] = {}
     for event in records.values():
         params = event.render_params
-        if event.kind == "inscription_studied":
-            notes[event.record_id] = event
+        if event.kind in DEATH_KINDS:
+            deaths[event.record_id] = event
         if event.kind == "adventure_started" and "archive" in params:
             key = identifier(params.get("adventure_id"), "study adventure")
             if not isinstance(params["archive"], dict) or key in starts:
                 raise ValueError("Invalid archive departure")
-            _validate_visit_evidence(world, event, params["archive"], notes, characters)
+            if "estate_event_id" in params["archive"]:
+                validate_estate(world, event, params["archive"], deaths, characters)
+            else:
+                _validate_visit_evidence(world, event, params["archive"], notes, characters)
             starts[key] = event
-        if event.kind != "archive_consulted":
+        if event.kind == "inscription_studied":
+            notes[event.record_id] = event
+            if "estate_event_id" not in params:
+                continue
+            validate_estate(world, event, params, deaths, characters)
+        elif event.kind == "archive_consulted":
+            _validate_visit_evidence(world, event, params, notes, characters)
+            _unique_lesson(event, learned)
+        else:
             continue
-        _validate_visit_evidence(world, event, params, notes, characters)
-        if params["taught_root"] is not None:
-            lesson = (event.primary_actor_id or "", params["artifact_id"], params["taught_root"])
-            if lesson in learned:
-                raise ValueError("Repeated archive lesson")
-            learned.add(lesson)
-        if "adventure_id" not in params:
-            continue
-        _match_departure(event, starts, finished)
+        if "adventure_id" in params:
+            _match_departure(event, starts, finished)
     if characters:
         _validate_visit_state(world, starts, finished)
+
+
+def _unique_lesson(event: WorldEventRecord, learned: set[tuple[str, str, str]]) -> None:
+    params = event.render_params
+    if params["taught_root"] is not None:
+        lesson = (event.primary_actor_id or "", params["artifact_id"], params["taught_root"])
+        if lesson in learned:
+            raise ValueError("Repeated archive lesson")
+        learned.add(lesson)
 
 
 def _match_departure(
@@ -185,6 +209,8 @@ def _match_departure(
             or params.get("recovery_operation") != start.render_params["archive"].get("recovery_operation")
             or any(params.get(k) != v for k, v in start.render_params["archive"].items())):
         raise ValueError("Reading has no matching study departure")
+    if "estate_event_id" in params and start.record_id != params.get("estate_departure_id"):
+        raise ValueError("Wrong estate departure")
     finished.add(key)
 
 
