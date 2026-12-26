@@ -74,11 +74,16 @@ def _leg_days(leg: TravelLeg, interval: int, pace: float, scout: float) -> int:
     return max(1, ceil(leg.cost * interval * pace * navigation))
 
 
+def route_duration(path: list[TravelLeg], interval: int, pace: float, scout: float) -> int:
+    """Round each leg separately, just as when scheduling one departure at a time."""
+    return sum(_leg_days(leg, interval, pace, scout) for leg in path)
+
+
 def party_travel_days(run: Any, members: list[Any], interval: int, path: list[TravelLeg]) -> int:
     """Price the actual party's route, including scout and pace, one rounded leg at a time."""
     pace = PACE_DURATION[run.objective.pace] if run.objective else 1.0
     scout = capability(members, "scout").score if run.objective else 0.0
-    return sum(_leg_days(leg, interval, pace, scout) for leg in path)
+    return route_duration(path, interval, pace, scout)
 
 
 def _mission_budget(outward: list[TravelLeg], homeward: list[TravelLeg], travel: int, work: int) -> int:
@@ -120,7 +125,7 @@ def estimate_transport(world: Any, carrier: Any, destination: str, interval: int
     travel, work = mission_intervals(purpose, interval, world._setting_bundle.world_definition.route_days_per_cost)
 
     def days(legs: list[TravelLeg]) -> int:
-        return sum(_leg_days(leg, travel, PACE_DURATION["standard"], scout) for leg in legs)
+        return route_duration(legs, travel, PACE_DURATION["standard"], scout)
 
     return TransportEstimate(
         (carrier.location_id, *(leg.destination for leg in outward)),

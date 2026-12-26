@@ -3,7 +3,7 @@
 from typing import Any
 
 from ..adventure.objective import AdventureObjective, default_objective
-from ..adventure.rescue import rescue_dispatch
+from ..adventure.rescue import RESCUE_PACE, rescue_dispatch
 from ..adventure.roles import choose_companions
 from ..character_model.life_stages import can_depart
 from ..world_event.injury import injury_patient, last_patient_events
@@ -199,7 +199,7 @@ def dispatch_rescue(sim: Any, members: list[Any], target: Any, evidence: str | N
     run = AdventureRun(leader.char_id, leader.name, leader.location_id, target.location_id,
                        sim.world.year, adventure_id=generate_adventure_id(sim.id_rng),
                        member_ids=[member.char_id for member in members],
-                       objective=AdventureObjective("rescue", "swift", target.char_id,
+                       objective=AdventureObjective("rescue", RESCUE_PACE, target.char_id,
                                                     target.active_adventure_id, evidence))
     sim._commit_adventure_start(run, members, requested=requested)
     return run

@@ -7,6 +7,14 @@ from .results import AdventureStepResult, step_fact_result
 from ..i18n import tr
 
 
+RESCUE_PACE = "swift"
+
+
+def after_treatment(injury: str) -> str:
+    """The patient's condition for the return trip, before hand-off."""
+    return {"dying": "serious", "serious": "injured"}[injury]
+
+
 def _fact(world: Any, run: Any, kind: Any, reason: str = "") -> AdventureStepResult:
     goal = run.objective
     target = world.get_character_by_id(goal.target_id)
@@ -94,7 +102,7 @@ def perform_rescue(world: Any, run: Any) -> AdventureStepResult | None:
         run.state = "returning"
         return _fact(world, run, "adventure_objective_invalidated", "supplies")
     run.schedule.provisions -= cost
-    target.injury_status = {"dying": "serious", "serious": "injured"}[target.injury_status]
+    target.injury_status = after_treatment(target.injury_status)
     _detach_target(world, run, target)
     target.active_adventure_id = run.adventure_id
     run.member_ids.append(target.char_id)

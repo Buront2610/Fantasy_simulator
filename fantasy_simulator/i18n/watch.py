@@ -84,8 +84,8 @@ WATCH_JA = {
     "watch.no_leader": "今は救助に向かえる人がいません。",
     "watch.disabled": "冒険の進行を停止中です。",
     "watch.send": "負傷の報告を確かめ、救助に向かう人を選ぶ",
-    "watch.plan": "{index}. {name}が{origin}から急行する。順調なら今日を含めて{day}日目に手当てし、{origin}へ連れ帰る。",
-    "watch.risk": "途中で道が閉じたり救助者が負傷したりすることもあります。手当てには食料を使います。",
+    "watch.plan": "{index}. {name}が{origin}から急行。順調なら今日を含めて{day}日目に手当て、{home}日目に二人で帰還。",
+    "watch.risk": "現地で判断を求められると日程が延びます。道の封鎖や負傷にも注意。手当てには食料が要ります。",
     "watch.dispatch": "番号を選んで1人を派遣、空欄で戻る > ",
     "watch.limit": "この期間には新しい知らせがありませんでした。",
     "watch.result": "旅の状況　{journey}",
@@ -178,8 +178,9 @@ WATCH_EN = {
     "watch.disabled": "Adventures are paused.",
     "watch.send": "Review injury reports and send help",
     "watch.plan": "{index}. Send {name} from {origin}. If all goes well, treat on day {day} counting today, "
-                  "then bring the patient to {origin}.",
-    "watch.risk": "Roads can close and rescuers may be injured. Treatment consumes provisions.",
+                  "then return together on day {home}.",
+    "watch.risk": "A decision on arrival can delay treatment. Roads can close and rescuers may be injured. "
+                  "Treatment consumes provisions.",
     "watch.dispatch": "Choose a number to send one rescuer, or Enter to go back > ",
     "watch.limit": "No new developments in this period.",
     "watch.result": "Journey  {journey}",

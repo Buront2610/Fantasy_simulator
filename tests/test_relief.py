@@ -1,6 +1,7 @@
 """A second rescue follows real evidence, with no additional random dispatch lottery."""
 
 from copy import deepcopy
+from dataclasses import replace
 
 import pytest
 
@@ -47,6 +48,7 @@ def test_leader_brings_the_other_traveler_back_even_after_reload(sim, leader, da
     assert len(calls) == 1 and calls[0]["target_id"] == "ivo"
     plan = next(p for p in calls[0]["plans"] if p["leader_id"] == leader)
     assert plan["treatment_day"] == day
+    assert plan["return_day"] == home
     actor = sim.world.get_character_by_id(leader)
     assert not known_rescue_targets(sim.world, actor)
     initial = actor.get_relationship("ivo")
@@ -176,7 +178,7 @@ def test_pending_decision_and_failed_dispatch_roll_back_cleanly(sim, monkeypatch
 
 
 @pytest.mark.parametrize("change", [{"treatment_day": 36.0}, {"report_id": "missing"}, {"origin_id": "wrong"},
-                                    {"leader_id": True}, {"extra": "x"}])
+                                    {"leader_id": True}, {"extra": "x"}, {"return_day": 61.0}, {"return_day": 60}])
 def test_modified_forecast_rejected_at_command_boundary(sim, change):
     plan = rescue_calls(sim)[0].plans[0]
     before = deepcopy(sim.to_dict())
@@ -195,6 +197,7 @@ def test_rescue_prompt_cancel_and_follow_through(sim, locale):
         ctx = _ctx("6", "2")
         assert show_watch(sim, ctx)
         assert "36" in ctx.out.text and "42" in ctx.out.text and "watch." not in ctx.out.text
+        assert "61" in ctx.out.text and "77" in ctx.out.text
         run, = tracked_journeys(sim)
         assert run.character_id == "tess"
         for stage in ("rescued", "completed"):
@@ -202,3 +205,38 @@ def test_rescue_prompt_cancel_and_follow_through(sim, locale):
             line = tr(f"watch.{stage}", patient=sim.world.get_character_by_id("ivo").name,
                       site=sim.world.location_name(run.origin))
             assert line in " ".join(watch_lines(sim))
+
+
+@pytest.mark.parametrize("origin,day,home", [
+    ("loc_coral_cove", 48, 89), ("loc_dragonbone_ridge", 59, 111), ("loc_elderroot_forest", 48, 89),
+])
+def test_distant_rescue_allows_the_entire_treatment_even_after_a_long_approach(sim, origin, day, home):
+    sim.world.get_character_by_id("tess").location_id = origin
+    before = deepcopy(sim.to_dict())
+    plan = next(p for p in rescue_calls(sim)[0].plans if p.leader_id == "tess")
+    assert (plan.treatment_day, plan.return_day) == (day, home)
+    with pytest.raises(ValueError, match="stale"):
+        start_rescue(sim, replace(plan, return_day=float(home)))
+    assert sim.to_dict() == before
+    run = start_rescue(sim, plan)
+    sim.advance_days(day - 1)
+    assert run.objective.status == "active"
+    sim.advance_days(1)
+    assert run.objective.status == "rescued"
+    sim.advance_days(home - day - 1)
+    assert not run.is_resolved
+    sim.advance_days(1)
+    assert run.objective.status == "completed"
+
+
+def test_rescue_at_same_site_costs_one_tick_each_way_and_choice_delay_is_separate(sim):
+    sim.world.get_character_by_id("tess").location_id = "loc_stormwatch_keep"
+    plan = rescue_calls(sim)[0].plans[0]
+    assert (plan.leader_id, plan.treatment_day, plan.return_day) == ("tess", 8, 9)
+    run = start_rescue(sim, plan)
+    assert advance_until_watch(sim, 60)["reasons"] == ["decision"]
+    sim.resolve_adventure_choice(run.adventure_id, None)
+    sim.advance_days(7)
+    assert run.objective.status == "rescued"
+    sim.advance_days(1)
+    assert run.objective.status == "completed"

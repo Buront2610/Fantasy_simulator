@@ -221,7 +221,8 @@ def _send_help(sim: Simulator, ctx: UIContext, calls: list[RescueCall]) -> bool:
                 raise ValueError("Unknown rescue leader")
             plans.append(plan)
             ctx.out.print_wrapped(tr("watch.plan", index=len(plans), name=leader.name,
-                                     origin=world.location_name(plan.origin_id), day=plan.treatment_day), indent=2)
+                                     origin=world.location_name(plan.origin_id), day=plan.treatment_day,
+                                     home=plan.return_day), indent=2)
     if not plans:
         return False
     ctx.out.print_dim(tr("watch.risk"))
