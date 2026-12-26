@@ -157,6 +157,43 @@ def test_unrecorded_backdated_or_future_events_cannot_pollute_typed_history(monk
     assert innovations(World.from_dict(world.to_dict())) == innovations(world)
 
 
+@pytest.mark.parametrize("damage", ["missing", "closed", "unpaid", "duplicate", "other_road"])
+def test_innovation_requires_one_attested_contact_even_in_the_same_year(damage):
+    world = configured(LOAN)
+    opening = reopen(world)
+    other = reopen(world, "route_007")
+    data = world.to_dict()
+    history = data["language_evolution_history"]
+    change = next(item for item in history if item["cause_event_id"] == opening.record_id
+                  and item.get("kind") == "borrowing")
+    if damage == "missing":
+        change["cause_event_id"] = "missing"
+    elif damage == "closed":
+        change["cause_event_id"] = next(e.record_id for e in world.event_records if e.kind == "route_blocked")
+    elif damage == "unpaid":
+        change["cause_key"] = "road_repaired"
+    elif damage == "other_road":
+        change["cause_event_id"] = other.record_id
+    else:
+        history.insert(history.index(change), dict(change))
+    with pytest.raises(ValueError, match="Language innovation|Language borrowing"):
+        World.from_dict(data)
+
+
+def test_invalid_innovation_cannot_be_saved_or_reassigned_by_a_bundle_edit():
+    world = configured(LOAN)
+    reopen(world)
+    bundle = world.setting_bundle
+    destination = next(site for site in bundle.world_definition.site_seeds if site.location_id == "loc_thornwood")
+    destination.language_key = "khazic"
+    with pytest.raises(ValueError, match="Language borrowing|Language innovation"):
+        world.apply_setting_bundle(bundle)
+    assert World.from_dict(world.to_dict())
+    innovations(world)[0].cause_event_id = "missing"
+    with pytest.raises(ValueError, match="Language innovation"):
+        world.to_dict()
+
+
 def test_real_repair_teaches_the_delivery_side_and_links_the_adventure_after_compaction(monkeypatch):
     world = World()
     origin, destination = "loc_ashenvale", "loc_thornwood"

@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..language.grammar import LanguageGrammar
-from ..language.innovation_rules import CONTACT, LanguageInnovation
+from ..language.innovation_rules import CONTACT, TRIGGERS, LanguageInnovation
 from ..language.state import LanguageEvolutionRecord
 
 if TYPE_CHECKING:
+    from ..content.setting_bundle_schema import WorldDefinition
     from ..world import World
     from ..world_event.models import WorldEventRecord
 
@@ -21,14 +22,16 @@ class _Context:
     donor: str = ""
 
 
-def _contact(world: World, event: WorldEventRecord) -> _Context | None:
+def _contact(
+    definition: WorldDefinition, event: WorldEventRecord, causes: list[WorldEventRecord],
+) -> _Context | None:
     """Only two attested endpoint languages qualify. Never use the lingua franca fallback."""
     params = event.render_params
     here, there = params.get("from_location_id"), params.get("to_location_id")
     if not isinstance(here, str) or not isinstance(there, str) or here == there:
         return None
     trigger = "route_reopened"
-    for cause in world.get_event_causes(event.record_id):
+    for cause in causes:
         if cause.kind != "adventure_road_repaired":
             continue
         order = cause.render_params.get("repair", {})
@@ -40,11 +43,49 @@ def _contact(world: World, event: WorldEventRecord) -> _Context | None:
         here, there = ends
         trigger = "road_repaired"
         break
-    languages = {s.location_id: s.language_key for s in world._setting_bundle.world_definition.site_seeds}
+    languages = {s.location_id: s.language_key for s in definition.site_seeds}
     recipient, donor = languages.get(here), languages.get(there)
     if not recipient:
         return None
     return _Context(trigger, recipient, donor if donor and donor != recipient else "")
+
+
+def _recorded_trigger(
+    definition: WorldDefinition, events: dict[str, WorldEventRecord],
+    event: WorldEventRecord, change: LanguageEvolutionRecord,
+) -> str:
+    if event.kind != "route_reopened":
+        return event.kind
+    causes = [events[key] for key in event.cause_event_ids if key in events]
+    context = _contact(definition, event, causes)
+    if context is None or change.language_key != context.recipient:
+        raise ValueError("Language innovation has no matching contact")
+    if change.kind == "borrowing" and change.payload["source_language_key"] != context.donor:
+        raise ValueError("Language borrowing has no matching donor at this contact")
+    return context.trigger
+
+
+def validate_innovation_origins(world: World, definition: WorldDefinition) -> None:
+    """World-triggered grammar entries must still cite the event that explains them."""
+    changes = [c for c in world.language_evolution_history
+               if c.kind != "sound" and (c.cause_key in TRIGGERS or c.cause_event_id)]
+    if not changes:
+        return
+    # Imported sound changes predate event-backed innovations. A user-authored
+    # grammar history can also be independent of this world's event stream.
+    events = {record.record_id: record for record in world.event_records}
+    seen = set()
+    for change in changes:
+        event = events.get(change.cause_event_id)
+        if event is None or event.year != change.year:
+            raise ValueError("Language innovation has no matching event at that date")
+        if change.cause_key not in TRIGGERS:
+            continue
+        trigger = _recorded_trigger(definition, events, event, change)
+        identity = (event.record_id, change.language_key, change.kind)
+        if change.cause_key != trigger or identity in seen:
+            raise ValueError("Language innovation conflicts with its trigger")
+        seen.add(identity)
 
 
 def _matching_rules(rules: list[LanguageInnovation], context: _Context) -> list[LanguageInnovation]:
@@ -110,7 +151,9 @@ def _event_context(
     stored = world.get_event_by_id(event.record_id)
     if stored is None or stored.kind != event.kind or stored.year != event.year:
         return None
-    return _contact(world, stored) if event.kind == "route_reopened" else _Context(event.kind, language_key)
+    if stored.kind == "route_reopened":
+        return _contact(world._setting_bundle.world_definition, stored, world.get_event_causes(stored.record_id))
+    return _Context(stored.kind, language_key)
 
 
 def apply_innovations(world: World, event: WorldEventRecord, language_key: str) -> LanguageEvolutionRecord | None:
