@@ -9,7 +9,7 @@ from fantasy_simulator.app import FantasyAppService
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.simulation.adventure_objectives import known_rescue_targets
+from fantasy_simulator.simulation.adventure_objectives import dispatch_rescue, known_rescue_targets
 from fantasy_simulator.app.crossroads import new_crossroads
 from fantasy_simulator.app.relief import rescue_calls, start_rescue
 from fantasy_simulator.app.watch import advance_until_watch, tracked_journeys
@@ -314,3 +314,77 @@ def test_a_repair_on_the_rescuers_last_way_home_is_not_an_outbound_shortcut(sim,
         assert witness.kind == "adventure_repaired_crossing"
         assert witness.render_params["days_saved"] is None
         assert witness.render_params["reopening_id"] == plan.road.reopening_id
+
+
+def test_skipping_a_rescue_stops_when_the_patient_moves_even_if_help_was_available(sim, tmp_path):
+    call, = rescue_calls(sim)
+    sim.advance_days(203)
+    assert sim.elapsed_days == 279 and rescue_calls(sim)[0].report_id == call.report_id
+    resumed = _resume(sim, tmp_path / "eve.json")
+    result = FantasyAppService(resumed).handle_command({"command": "advance_until_watch", "max_days": 360})
+    data = result.to_dict()["data"]
+    assert data["days_advanced"] == 1 and data["reasons"] == ["rescue"]
+    assert data["changed_calls"] == [{"report_id": call.report_id, "target_id": "ivo", "status": "closed"}]
+    event, = [resumed.world.get_event_by_id(key) for key in data["event_ids"]]
+    assert event.kind == "journey" and event.primary_actor_id == "ivo" and event.location_id == "loc_ironvein_mine"
+    assert not rescue_calls(resumed)
+    sim.advance_days(1)
+    assert resumed.to_dict() == sim.to_dict()
+    assert advance_until_watch(resumed, 5)["reasons"] == ["limit"]
+    sim.advance_days(5)
+    assert resumed.to_dict() == sim.to_dict()
+
+
+def test_a_route_closure_suspends_help_without_cancelling_the_report(sim, monkeypatch):
+    call, = rescue_calls(sim)
+    assert call.plans and call.target_id == "ivo"
+    start = sim.elapsed_days
+
+    def run_day(month, day):
+        if sim.elapsed_days == start:
+            sim._record_world_event("Training", kind="skill_training", primary_actor_id="ivo")
+        else:
+            sim.world.apply_route_blocked_change("route_007", sim.elapsed_days == start + 1,
+                                                 recording=sim._world_change_recording())
+
+    monkeypatch.setattr(sim, "_run_day", run_day)
+    for expected, kind, days in (("blocked", "route_blocked", 2), ("available", "route_reopened", 1)):
+        result = advance_until_watch(sim, 12)
+        assert result["days_advanced"] == days and result["reasons"] == ["rescue"]
+        assert result["changed_calls"] == [{"report_id": call.report_id, "target_id": "ivo", "status": expected}]
+        assert [sim.world.get_event_by_id(key).kind for key in result["event_ids"]] == [kind]
+    assert rescue_calls(sim)[0].report_id == call.report_id
+
+
+def test_a_party_answering_the_report_closes_the_request_before_any_treatment(sim, monkeypatch):
+    call, = rescue_calls(sim)
+    patient = sim.world.get_character_by_id(call.target_id)
+    leader = sim.world.get_character_by_id("tess")
+
+    def run_day(month, day):
+        dispatch_rescue(sim, [leader], patient, call.report_id)
+
+    monkeypatch.setattr(sim, "_run_day", run_day)
+    result = advance_until_watch(sim, 20)
+    assert result["days_advanced"] == 1 and result["reasons"] == ["rescue"]
+    assert result["changed_calls"] == [{"report_id": call.report_id, "target_id": "ivo", "status": "closed"}]
+    event, = (sim.world.get_event_by_id(key) for key in result["event_ids"])
+    assert event.kind == "adventure_started" and event.primary_actor_id == "tess"
+    assert event.render_params["rescue_target_id"] == "ivo"
+    assert patient.injury_status == "serious" and not rescue_calls(sim)
+
+
+def test_losing_one_of_two_rescuers_does_not_stop_the_clock(sim, monkeypatch):
+    call, = rescue_calls(sim)
+    assert len(call.plans) == 2
+
+    def run_day(month, day):
+        actor = sim.world.get_character_by_id("mira")
+        actor.injury_status = "injured"
+        sim._record_world_event("Hurt", kind="condition_worsened", primary_actor_id=actor.char_id)
+
+    monkeypatch.setattr(sim, "_run_day", run_day)
+    result = advance_until_watch(sim, 2)
+    assert result["days_advanced"] == 2 and result["reasons"] == ["limit"]
+    assert result["changed_calls"] == [] and result["event_ids"] == []
+    assert [p.leader_id for p in rescue_calls(sim)[0].plans] == ["tess"]

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ..world_event.injury import death_subject, report_patient
 from ..world_history.requests import player_action
-from .relief import rescue_calls
+from .relief import RescueCall, rescue_calls
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
@@ -99,6 +100,34 @@ def _is_update(sim: Simulator, event: WorldEventRecord) -> bool:
     return sim.watch_target is not None and sim.watch_target.includes(sim.world, event)
 
 
+def _changed_calls(sim: Simulator, waiting: list[RescueCall]) -> list[dict[str, str]]:
+    """Stop when an existing request closes, or sending anyone becomes possible or impossible."""
+    current = {c.report_id: c for c in rescue_calls(sim)}
+    changed = []
+    for previous in waiting:
+        call = current.get(previous.report_id)
+        if call is None:
+            status = "closed"  # The old report no longer authorizes travel. This does not imply recovery.
+        elif call.blocked == "decision" or bool(call.plans) == bool(previous.plans):
+            continue
+        else:
+            status = "available" if call.plans else "blocked"
+        changed.append({"report_id": previous.report_id, "target_id": previous.target_id, "status": status})
+    return changed
+
+
+def _rescue_news(event: WorldEventRecord, changes: list[dict[str, str]]) -> bool:
+    if not changes:
+        return False
+    if event.kind in ("route_reopened", "route_blocked"):
+        status = "available" if event.kind == "route_reopened" else "blocked"
+        return any(item["status"] == status for item in changes)
+    subject = death_subject(event) or report_patient(event)
+    if event.kind == "adventure_started":
+        subject = event.render_params.get("rescue_target_id")
+    return any(item["target_id"] == subject for item in changes)
+
+
 def advance_until_watch(sim: Simulator, max_days: int) -> dict[str, Any]:
     """Stop once for new evidence. Only unresolved decisions can stop the clock at zero."""
     if type(max_days) is not int or max_days < 0:
@@ -109,8 +138,8 @@ def advance_until_watch(sim: Simulator, max_days: int) -> dict[str, Any]:
     if sim.watch_target and sim.watch_target.kind == "character":
         actors.add(sim.watch_target.target_id)
     health = _health(sim, actors)
-    waiting = {call.report_id: call.target_id for call in rescue_calls(sim)
-               if call.blocked in ("no_route", "no_leader")}
+    waiting = [call for call in rescue_calls(sim) if call.blocked not in ("decision", "disabled")]
+    calls: list[dict[str, str]] = []
     world = sim.world
     cursor = world.event_records[-1].record_id if world.event_records else None
     changed: list[str] = []
@@ -127,17 +156,13 @@ def advance_until_watch(sim: Simulator, max_days: int) -> dict[str, Any]:
             reasons.append("character")
         events = _new_events(sim, cursor)
         if events and waiting:
-            blocked = {call.report_id for call in rescue_calls(sim) if call.blocked}
-            if waiting.keys() - blocked:
+            calls.extend(_changed_calls(sim, waiting))
+            if calls:
                 reasons.append("rescue")
         for event in events:
             cursor = event.record_id
-            report = event.kind == "route_reopened" or (
-                event.primary_actor_id in waiting.values()
-                and event.kind in ("injury_recovery", "dying_rescued", "journey", "death", "condition_worsened")
-            )
             if (_is_update(sim, event) or event.render_params.get("adventure_id") in changed
-                    or ("rescue" in reasons and report)):
+                    or _rescue_news(event, calls)):
                 updates.append(event.record_id)
         if updates and not reasons:
             reasons.append("news")
@@ -151,4 +176,4 @@ def advance_until_watch(sim: Simulator, max_days: int) -> dict[str, Any]:
         reasons.insert(0, "decision")
     results = [journey_result(world, run) for key in changed if (run := world.get_adventure_by_id(key)) is not None]
     return {"days_advanced": days, "reasons": reasons or ["limit"], "event_ids": updates,
-            "changed_journeys": results, "choices": choices}
+            "changed_journeys": results, "changed_calls": calls, "choices": choices}

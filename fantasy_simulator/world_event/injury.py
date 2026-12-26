@@ -50,6 +50,18 @@ def rescue_pair(event: WorldEventRecord) -> tuple[str, str] | None:
     return leader, patient
 
 
+def report_patient(event: WorldEventRecord) -> str | None:
+    """Whose injury report does this event replace? Failed travel leaves the patient in place."""
+    if event.kind == "adventure_rescued":
+        target = event.render_params.get("target_id")
+        return target if isinstance(target, str) else None
+    if event.kind == "journey" and event.summary_key == "events.journey_no_destination.summary":
+        return None
+    if event.kind in ("injury_recovery", "dying_rescued", "journey"):
+        return event.primary_actor_id
+    return injury_patient(event)
+
+
 def last_patient_events(world: Any, patient_ids: set[str]) -> dict[str, WorldEventRecord]:
     """A new injury, move or treatment supersedes every previous report, even on the same day."""
     pending = patient_ids.copy()
@@ -57,14 +69,7 @@ def last_patient_events(world: Any, patient_ids: set[str]) -> dict[str, WorldEve
     for event in reversed(world.event_records):
         if not pending:
             break
-        if event.kind == "adventure_rescued":
-            patient = event.render_params.get("target_id")
-        elif event.kind == "journey" and event.summary_key == "events.journey_no_destination.summary":
-            continue
-        elif event.kind in ("injury_recovery", "dying_rescued", "journey"):
-            patient = event.primary_actor_id
-        else:
-            patient = injury_patient(event)
+        patient = report_patient(event)
         if patient is not None and patient in pending:
             pending.remove(patient)
             latest[patient] = event

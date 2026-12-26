@@ -311,6 +311,15 @@ The latter comes from the journey's own departure record and can be null.
 An old name or alias by itself is not proof that a particular order used it.
 Event summaries retain their historical names.
 
+For a previously known call for help, `advance_until_watch.changed_calls`
+contains the original `report_id`, the patient's `target_id` and `status` on the
+day the player can send help again (`available`), loses the last option
+(`blocked`), or can no longer act on that report (`closed`). A patient moving
+away or a different party taking the job closes the old request. Neither
+proves recovery. A pending decision pauses commands without invalidating the
+request. This list is derived for the current advance and is empty if none
+of those transitions occurred. The save carries no extra notification queue.
+
 ## Guardrails
 
 - Add tests for every new serialized field that can conflict with an older
