@@ -10,7 +10,7 @@ from ..character_model.kinship import build_kinship_index
 from ..simulation import Simulator
 from ..world_event.injury import death_subject
 from ..world_event.models import WorldEventRecord
-from ..world_history.witnesses import witness_acts
+from ..world_history.witnesses import reciprocal_rescues, witness_acts
 from ..world_history.repairs import repair_history
 from .archive_visits import ArchiveVisit, archive_visits
 
@@ -28,6 +28,10 @@ class WriterHistory:
         return {
             "writer_id": self.writer.char_id, "alive": self.writer.alive,
             "living_children": list(self.living_children), "record_ids": [e.record_id for e in self.events],
+            "reciprocal_rescues": [
+                {"earlier": earlier.record_id, "later": later.record_id}
+                for earlier, later in reciprocal_rescues(self.events, self.writer.char_id)
+            ],
             "visits": [v.to_dict() for v in self.visits],
         }
 

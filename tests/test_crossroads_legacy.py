@@ -14,6 +14,7 @@ from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.i18n import get_locale, set_locale, tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.ui.screen_crossroads import start_crossroads
+from fantasy_simulator.ui.screen_roster import _relationship_memory_lines
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.ui.screen_watch import show_watch
 from fantasy_simulator.world_history.repairs import repair_history
@@ -110,6 +111,10 @@ def test_a_child_already_at_the_archive_can_recover_the_original_in_one_day():
                    for e in events)
         assert any(e.year == 1049 and e.kind == "adventure_rescued" and e.primary_actor_id == returns[1].student_id
                    for e in events)
+        memories = _relationship_memory_lines(world, world.get_character_by_id("ivo"))
+        assert "1000年4月28日" in memories[0] and "1035年3月29日" in memories[0]
+        assert "テスがイヴォ" in memories[0] and "イヴォがテス" in memories[0]
+        assert memories[0] in ctx.out.text
         assert events[-1].kind == "death" and events[-1].year == 1050
         assert render_event_record(events[-1], world=world) in ctx.out.text
         note = world.get_event_by_id(local.note_id)

@@ -15,11 +15,13 @@ from ..character_model.personality import (
 from ..character_model.presentation import relation_target_label
 from ..combat_system.log_index import CombatLogEntryView, build_combat_log_index
 from ..world_event.rendering import render_event_record
+from ..world_history.witnesses import rescue_pair
 from ..i18n import tr, tr_term
 from ..world import World
 from ..assets.models import AssetRef
 from .asset_presenter import asset_lines
 from .kinship_presenter import profile_family_lines
+from .rescue_presenter import rescue_memories
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext, _default_ctx
 from .ui_helpers import fit_display_width
@@ -195,6 +197,10 @@ def _relationship_history_lines(world: World, character: Any) -> list[str]:
             continue
         render_params = getattr(record, "render_params", {})
         is_relationship_event = getattr(record, "kind", "") in PROFILE_RELATION_EVENT_KINDS
+        if getattr(record, "kind", "") == "adventure_rescued":
+            if char_id not in (rescue_pair(record) or ()):
+                continue
+            is_relationship_event = True
         has_relationship_factors = isinstance(render_params, dict) and "personality_affinity" in render_params
         if not is_relationship_event and not has_relationship_factors:
             continue
@@ -233,9 +239,11 @@ def _relationship_memory_lines(world: World, character: Any) -> list[str]:
                 ),
             ))
     rows.sort(key=lambda item: item[0], reverse=True)
-    return [line for _, line in rows[:PROFILE_RELATION_MEMORY_LIMIT]] or [
-        tr("roster_profile_no_relationship_memory")
-    ]
+    memories = rescue_memories(world, world.get_events_by_kind("adventure_rescued"), character.char_id)
+    # Keep the most recent reversal visible even after many newer relationship events.
+    latest = [next(reversed(memories.values()))] if memories else []
+    lines = latest + [line for _, line in rows[:PROFILE_RELATION_MEMORY_LIMIT]]
+    return lines[:PROFILE_RELATION_MEMORY_LIMIT] or [tr("roster_profile_no_relationship_memory")]
 
 
 def _parse_relation_source_key(key: object) -> tuple[str, str] | None:

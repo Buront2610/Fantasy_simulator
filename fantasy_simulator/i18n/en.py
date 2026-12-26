@@ -135,6 +135,8 @@ TEXT_EN: Dict[str, str] = {
     "writer.pick": "Whose story? Leave blank to go back > ",
     "writer.alive": "{name} (living)",
     "writer.dead": "{name} (deceased)",
+    "rescue.at": "{date} in {place}",
+    "rescue.reversal": "{then}, {first} rescued {second}. {now}, it was {second} who rescued {first}.",
     "writer.title": "Records of {name} and their copies, as of {year}",
     "writer.children": "Known living children — {names}",
     "writer.no_children": "There are no living children on record.",

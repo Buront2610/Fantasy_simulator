@@ -19,6 +19,7 @@ from ..world_language.inscriptions import (
 from ..world_language.studies import saved_reading
 from ..world_history.repairs import repair_history
 from .inscription_presenter import lesson_word, repair_history_lines, survey_hint
+from .rescue_presenter import rescue_memories
 from .screen_cargo import request_survey_repair
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext
@@ -188,9 +189,13 @@ def print_writer_history(
 ) -> None:
     out, world = ctx.out, sim.world
     out.print_heading(tr("writer.title", name=history.writer.name, year=world.year))
+    memories = rescue_memories(world, history.events, history.writer.char_id)
     for event in history.events:
         if since is None or event.absolute_day > since:
-            out.print_line(tr("crossroads.legacy.entry", year=event.year, news=render_event_record(event, world=world)))
+            news = render_event_record(event, world=world)
+            out.print_line(tr("crossroads.legacy.entry", year=event.year, news=news))
+            if event.record_id in memories:
+                out.print_wrapped(memories[event.record_id])
     if history.living_children:
         names = [c.name for k in history.living_children if (c := world.get_character_by_id(k))]
         out.print_line(tr("writer.children", names=", ".join(names)))

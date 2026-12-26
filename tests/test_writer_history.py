@@ -131,3 +131,68 @@ def test_writer_retains_personal_rescues_without_appropriating_companions_or_unk
     compact_world_history(world, max_event_records=1, recent_years=0)
     events = writer_history(sim, "ivo").events
     assert rescue in events and crossing in events
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_only_the_patient_and_leader_share_the_two_dates_after_a_reload(locale):
+    from fantasy_simulator.ui.screen_roster import _relationship_history_lines, _relationship_memory_lines
+    from fantasy_simulator.ui.screen_studies import print_writer_history
+
+    with use_locale(locale):
+        sim = new_crossroads()
+        first = sim._record_world_event(
+            "outbound rescue", kind="adventure_rescued", primary_actor_id="tess", secondary_actor_ids=["mira", "ivo"],
+            render_params={"target_id": "ivo"},
+        )
+        sim.advance_days(1)
+        second = sim._record_world_event(
+            "return rescue", kind="adventure_rescued", primary_actor_id="ivo", secondary_actor_ids=["mira", "tess"],
+            location_id=sim.world.get_character_by_id("ivo").location_id,
+            render_params={"target_id": "tess", "participant_roles": {
+                "mira": "companion", "ivo": "leader", "tess": "rescue_target",
+            }},
+        )
+        sim.advance_days(1)
+        sim = Simulator.from_dict(deepcopy(sim.to_dict()))
+        before = deepcopy(sim.to_dict())
+        world = sim.world
+        mira = world.get_character_by_id("mira")
+        assert "return rescue" not in " ".join(_relationship_history_lines(world, mira))
+        expected = [{"earlier": first.record_id, "later": second.record_id}]
+        for key in ("tess", "ivo"):
+            actor = world.get_character_by_id(key)
+            assert "return rescue" in " ".join(_relationship_history_lines(world, actor))
+            line = _relationship_memory_lines(world, actor)[0]
+            assert line not in _relationship_memory_lines(world, mira)
+            assert world.location_name(second.location_id) in line
+            assert all(world.get_character_by_id(person).name in line for person in ("tess", "ivo"))
+            result = FantasyAppService(sim).handle_command({"command": "get_writer_history", "writer_id": key})
+            assert result.data["reciprocal_rescues"] == expected
+            history = writer_history(sim, key)
+            for since, count in [(None, 1), (first.absolute_day, 1), (second.absolute_day, 0)]:
+                ctx = _ctx()
+                print_writer_history(sim, ctx, history, since=since)
+                assert ctx.out.text.count(line) == count
+        assert sim.to_dict() == before
+
+
+def test_a_companion_a_contradictory_role_or_a_second_trip_in_the_same_direction_is_not_a_reversal():
+    from fantasy_simulator.world_event.models import WorldEventRecord
+    from fantasy_simulator.world_history.witnesses import reciprocal_rescues
+
+    def rescue(day, a, b, **extra):
+        return WorldEventRecord(
+            kind="adventure_rescued", absolute_day=day, primary_actor_id=a,
+            secondary_actor_ids=[b, "mira"], render_params={"target_id": b, **extra},
+        )
+
+    first = rescue(1, "tess", "ivo")
+    next_trip = rescue(20, "tess", "ivo")
+    reversal = rescue(25, "ivo", "tess")
+    again = rescue(27, "ivo", "tess")
+    wrong = rescue(23, "ivo", "tess", participant_roles={"ivo": "leader", "mira": "rescue_target"})
+    records = [first, next_trip, wrong, reversal, again]
+    assert list(reciprocal_rescues(records, "tess")) == [(next_trip, reversal)]
+    assert not list(reciprocal_rescues(records, "mira"))
+    assert not list(reciprocal_rescues([first, rescue(1, "ivo", "tess")], "ivo"))
+    assert not list(reciprocal_rescues([reversal, first], "ivo"))

@@ -126,6 +126,8 @@ TEXT_JA: Dict[str, str] = {
     "writer.pick": "誰の記録をたどる？　空欄で戻る > ",
     "writer.alive": "{name}（存命）",
     "writer.dead": "{name}（故人）",
+    "rescue.at": "{date} {place}で",
+    "rescue.reversal": "{then}、{first}が{second}を救った。{now}、今度は{second}が{first}を救った。",
     "writer.title": "{year}年現在　{name}と写しにまつわる記録",
     "writer.children": "記録で確認できる存命の子　{names}",
     "writer.no_children": "記録からは存命の子を確認できません。",
