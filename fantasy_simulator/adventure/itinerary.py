@@ -93,4 +93,6 @@ def affected_location_ids(run, world=None) -> list[str]:
         target = world.get_character_by_id(run.objective.target_id)
         if target is not None and target.location_id:
             locations.append(target.location_id)
+    if run.objective is not None and run.objective.cargo is not None and run.objective.cargo.repair is not None:
+        locations.append(run.objective.cargo.repair.other_end)
     return list(dict.fromkeys(locations))

@@ -5,6 +5,8 @@ from dataclasses import replace
 from typing import Any
 
 from ..assets.models import AssetRef
+from ..assets.roadwork import spend_silver
+from .roadwork import available_repairs
 from ..character_model.life_stages import require_departure
 from ..i18n import tr
 from .results import AdventureStepResult, step_fact_result
@@ -15,6 +17,8 @@ def load_cargo(world: Any, run: Any, tick: int) -> list[str]:
     if cargo is None:
         return []
     cargo.validate()
+    if cargo.repair is not None and cargo.repair not in available_repairs(world, [run.destination]):
+        raise ValueError("Road repair is unavailable or already assigned")
     carrier = world.get_character_by_id(run.character_id)
     require_departure(carrier, world, leader=True, purpose="transport")
     if (cargo.state != "planned" or not carrier.alive or carrier.active_adventure_id is not None
@@ -48,17 +52,27 @@ def deliver_cargo(world: Any, run: Any) -> AdventureStepResult | None:
                                   {"name": run.character_name}, severity=2)
         run._record(result.facts[0].description, result.facts[0].description)
         return result
-    operation = f"cargo:{run.adventure_id}:deliver"
-    world.assets.transfer_stock(cargo.resource, owner, owner, owner, site, cargo.quantity,
-                                operation_id=operation, tick=world.tick)
+    if cargo.repair is not None:
+        if not world.repair_is_current or cargo.repair.destination != run.destination:
+            raise ValueError("Repair authorization is no longer current")
+        operation = spend_silver(world.assets, cargo.repair, owner, run.adventure_id, world.tick)
+        result = step_fact_result(run, "adventure_road_repaired", "summary_adventure_road_repaired",
+                                  {"name": run.character_name, "quantity": cargo.quantity,
+                                   "destination": world.location_name(run.destination),
+                                   "other": world.location_name(cargo.repair.other_end),
+                                   "repair": cargo.repair.to_dict(), "asset_operations": [operation]}, severity=3)
+    else:
+        operation = f"cargo:{run.adventure_id}:deliver"
+        world.assets.transfer_stock(cargo.resource, owner, owner, owner, site, cargo.quantity,
+                                    operation_id=operation, tick=world.tick)
+        result = step_fact_result(run, "adventure_cargo_delivered", "summary_adventure_cargo_delivered",
+                                  {"name": run.character_name, "resource": tr(f"assets.kind_{cargo.resource}"),
+                                   "quantity": cargo.quantity, "destination": world.location_name(run.destination),
+                                   "asset_operations": [operation], "resource_key": cargo.resource}, severity=2)
     cargo.state, goal.status, run.state = "delivered", "completed", "returning"
     run.pending_choice = None
-    result = step_fact_result(run, "adventure_cargo_delivered", "summary_adventure_cargo_delivered",
-                              {"name": run.character_name, "resource": tr(f"assets.kind_{cargo.resource}"),
-                               "quantity": cargo.quantity, "destination": world.location_name(run.destination),
-                               "asset_operations": [operation], "resource_key": cargo.resource}, severity=2)
     run._record(result.facts[0].description, result.facts[0].description)
-    return result
+    return replace(result, new_state=run.state)
 
 
 def complete_cargo_return(world: Any, run: Any, carrier: Any) -> AdventureStepResult | None:

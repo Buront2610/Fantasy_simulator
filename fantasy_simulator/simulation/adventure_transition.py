@@ -16,9 +16,11 @@ from ..adventure.validation import validate_adventure_run_payload
 from ..i18n import tr
 from ..adventure.routing import capture_travel_network, validate_itinerary_references
 from ..adventure.rescue import finalize_objective, reassess_rescue
+from ..adventure.roadwork import abandon_stale_order, still_closed
 from .adventure_objectives import rescue_source_run
 from .adventure_travel import arrive_if_due, plan_departure, travel_step
 from .adventure_schedule import prepare_scheduled_step
+from .roadwork import commit_repair, record_crossing, repaired_crossing
 from .adventure_transaction import AdventureTransaction, affected_characters, clone_rng, copy_rng_state
 
 
@@ -51,6 +53,8 @@ class AdventureDraftWorld:
         previous_run = world.get_adventure_by_id(source_id) if source_id else None
         self.rescue_origin = previous_run.origin if previous_run is not None else None
         self.travel_network = capture_travel_network(world) if run.itinerary is not None else None
+        self.repair_is_current = still_closed(world, run)
+        self.crossing = repaired_crossing(world, run, self.travel_network)
         self.original_characters = {member.char_id: member for member in affected_characters(world, run)}
         self.characters = {key: deepcopy(member) for key, member in self.original_characters.items()}
         self.presence = {key: world.character_presence_location_id(actor)
@@ -137,6 +141,10 @@ def apply_adventure_transition(simulator: Any, run: Any, *, choice: bool = False
         transaction.commit_assets(draft.assets)
         copy_rng_state(simulator.rng, rng)
         simulator._record_adventure_step_result(run, result)
+        if any(fact.kind == "adventure_road_repaired" for fact in result.facts):
+            commit_repair(simulator, run, transaction)
+            validate_adventure_run_payload(run)
+            validate_itinerary_references(simulator.world, run)
         validate_cargo_shipment(simulator.world, run)
         if draft.source_changed:
             validate_cargo_shipment(simulator.world, draft.original_source)
@@ -150,34 +158,38 @@ def _plan_step(
     draft.tick = tick
     duties = role_holders([draft.get_character_by_id(mid) for mid in draft.run.member_ids])
     blocked = arrive_if_due(draft, draft.run, tick) if character.alive else False
-    scheduled_result = prepare_scheduled_step(draft.run, tick) if character.alive else None
-    objective_result = (reassess_rescue(draft, draft.run)
-                        if character.alive and scheduled_result is None else None)
-    route_result = (travel_step(draft, draft.run, blocked=blocked)
-                    if character.alive and not choice
-                    and scheduled_result is None and objective_result is None else None)
-    if scheduled_result is not None:
-        result = scheduled_result
-    elif objective_result is not None:
-        result = objective_result
-    elif route_result is not None:
-        result = route_result
-    elif choice:
-        if not character.alive or draft.run.pending_choice is None:
-            raise ValueError("Adventure choice is no longer available")
-        result = draft.run.resolve_choice_result(draft, character, option=option)
-    elif not character.alive:
-        result = _dead_leader_result(draft, character)
-    else:
-        result = draft.run.step_result(character, draft, rng=rng)
+    result = _resolve_action(draft, character, rng, blocked, choice, option)
     # A rescue can also close the casualty's own trip. Settle that manifest
     # against the same ledger, and bind any actual unload to the rescue fact.
     if draft.source_changed and draft.source_run is not None:
         result = settle_cargo(draft, draft.source_run, result)
     result = settle_cargo(draft, draft.run, result)
+    if draft.crossing and character.alive and not blocked:
+        result = record_crossing(draft.run, result, draft.crossing)
     finalize_objective(draft, draft.run)
     _plan_following_steps(draft, tick)
     return _record_roles(result, duties) if draft.run.objective is not None else result
+
+
+def _resolve_action(draft: AdventureDraftWorld, character: Any, rng: Any, blocked: bool,
+                    choice: bool, option: str | None) -> AdventureStepResult:
+    if character.alive:
+        forced = (prepare_scheduled_step(draft.run, draft.tick)
+                  or abandon_stale_order(draft, draft.run)
+                  or reassess_rescue(draft, draft.run))
+        if forced is not None:
+            return forced
+        if not choice:
+            moving = travel_step(draft, draft.run, blocked=blocked)
+            if moving is not None:
+                return moving
+    if choice:
+        if not character.alive or draft.run.pending_choice is None:
+            raise ValueError("Adventure choice is no longer available")
+        return draft.run.resolve_choice_result(draft, character, option=option)
+    if not character.alive:
+        return _dead_leader_result(draft, character)
+    return draft.run.step_result(character, draft, rng=rng)
 
 
 def _plan_following_steps(draft: AdventureDraftWorld, tick: int) -> None:

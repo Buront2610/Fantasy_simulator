@@ -5,6 +5,7 @@ from copy import deepcopy
 from typing import Any
 
 from .models import Artifact, AssetRef, RESOURCES, identifier
+from .roadwork import validate_repair_events, validate_repair_receipt
 
 
 def hydrate_ledger(ledger: Any, data: dict[str, Any]) -> Any:
@@ -27,7 +28,7 @@ def hydrate_ledger(ledger: Any, data: dict[str, Any]) -> Any:
     return ledger
 
 
-def validate_ledger(ledger: Any) -> None:
+def _validate_stocks(ledger: Any) -> None:
     totals: Counter[str] = Counter()
     for (resource, owner, holder), quantity in ledger.stocks.items():
         if resource not in RESOURCES or type(quantity) is not int or quantity <= 0:
@@ -35,14 +36,21 @@ def validate_ledger(ledger: Any) -> None:
         if not isinstance(owner, AssetRef) or not isinstance(holder, AssetRef):
             raise ValueError("Invalid stock owner or custodian")
         totals[resource] += quantity
+    for operation in ledger.operations.values():
+        if operation["kind"] == "road_repair":
+            totals["moon_silver"] += operation["quantity"]
     expected = {"moon_silver": 20 * len(ledger.seeded_sites), "monster_trophy": 6 * len(ledger.seeded_sites)}
     if any(totals[resource] != quantity for resource, quantity in expected.items()):
         raise ValueError("Finite stock conservation violated")
+
+
+def validate_ledger(ledger: Any) -> None:
+    _validate_operations(ledger)
+    _validate_stocks(ledger)
     for site in ledger.seeded_sites:
         identifier(site, "cache site")
         if ledger.operations.get(f"cache:{site}", {}).get("site") != site:
             raise ValueError("Missing initial cache provenance")
-    _validate_operations(ledger)
     _validate_stock_history(ledger)
     seen = set()
     for key, item in ledger.artifacts.items():
@@ -60,9 +68,10 @@ def validate_ledger(ledger: Any) -> None:
 
 
 def _validate_operations(ledger: Any) -> None:
+    kinds = ("initial_cache", "stock_transfer", "artifact_move", "ward_used", "road_repair")
     for key, operation in ledger.operations.items():
         identifier(key, "asset operation")
-        if operation.get("kind") not in ("initial_cache", "stock_transfer", "artifact_move", "ward_used"):
+        if operation.get("kind") not in kinds:
             raise ValueError("Unknown asset operation")
         event_id = operation.get("event_id")
         if event_id is not None:
@@ -79,6 +88,8 @@ def _validate_operations(ledger: Any) -> None:
 
 
 def _validate_operation_provenance(ledger: Any, key: str, operation: dict[str, Any]) -> None:
+    if operation["kind"] == "road_repair":
+        validate_repair_receipt(ledger, key, operation)
     if operation["kind"] in ("artifact_move", "ward_used"):
         if operation.get("artifact_id") not in ledger.artifacts:
             raise ValueError("Asset operation references an unknown artifact")
@@ -96,6 +107,9 @@ def _validate_stock_history(ledger: Any) -> None:
         expected[("moon_silver", site, site)] += 20
         expected[("monster_trophy", site, site)] += 6
     for operation in ledger.operations.values():
+        if operation["kind"] == "road_repair":
+            owner = AssetRef.from_dict(operation["owner"])
+            expected[("moon_silver", owner, owner)] -= operation["quantity"]
         if operation["kind"] == "stock_transfer":
             resource, quantity = operation["resource"], operation["quantity"]
             source = (resource, AssetRef.from_dict(operation["owner"]), AssetRef.from_dict(operation["holder"]))
@@ -160,6 +174,8 @@ def validate_asset_references(world: Any, *, characters: bool = True) -> None:
             raise ValueError("Asset references an unknown character")
     records = {record.record_id: record for record in world.event_records}
     for key, operation in ledger.operations.items():
+        if operation["kind"] == "road_repair":
+            validate_repair_events(world, key, operation, records)
         event_id = operation.get("event_id")
         if event_id is not None:
             record = records.get(event_id)

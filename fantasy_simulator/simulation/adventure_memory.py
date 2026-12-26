@@ -10,11 +10,20 @@ from ..i18n import tr
 from ..narrative.context import alias_for_event, build_narrative_context, derive_relation_hint, epitaph_for_character
 
 if TYPE_CHECKING:
+    from random import Random
     from ..character import Character
+    from ..world import World
 
 
 class AdventureMemoryMixin:
     """Mixin for recording traces, memorials, and aliases from adventures."""
+
+    if TYPE_CHECKING:
+        world: World
+        id_rng: Random
+
+        @staticmethod
+        def _format_party_names_from_list(names: List[str], max_shown: int = 3) -> str: ...
 
     def _apply_world_memory(self, run: AdventureRun) -> None:
         """Record live traces, memorials, and aliases from a resolved adventure."""
@@ -47,6 +56,9 @@ class AdventureMemoryMixin:
             return tr(key, name=run.character_name, destination=dest_name, year=self.world.year)
         if run.objective is not None and run.objective.cargo is not None:
             cargo = run.objective.cargo
+            if cargo.repair is not None and cargo.state == "delivered":
+                return tr("repair.trace", year=self.world.year, name=run.character_name, destination=dest_name,
+                          other=self.world.location_name(cargo.repair.other_end))
             return tr("cargo.trace", name=run.character_name, destination=dest_name,
                       state=tr(f"cargo.state_{cargo.state}"), year=self.world.year)
         if run.is_party:

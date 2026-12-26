@@ -3,11 +3,18 @@
 from typing import Any
 
 from ..assets.models import AssetRef
+from .roadwork import assigned_repair
 
 
 def validate_cargo_shipments(world: Any) -> None:
+    reserved = set()
     for run in (*world.active_adventures, *world.completed_adventures):
         validate_cargo_shipment(world, run)
+        repair = assigned_repair(run)
+        if repair is not None:
+            if repair.route_id in reserved:
+                raise ValueError("Road repair has already been assigned")
+            reserved.add(repair.route_id)
 
 
 def validate_cargo_shipment(world: Any, run: Any) -> None:
@@ -25,13 +32,39 @@ def validate_cargo_shipment(world: Any, run: Any) -> None:
     owner = AssetRef("character", run.character_id)
     source = owner if cargo.source_kind == "character" else AssetRef("site", run.origin)
     _require_transfer(world, run, "load", owner, source, owner)
+    _validate_order(world, run, cargo)
     delivery = world.assets.operations.get(f"cargo:{run.adventure_id}:deliver")
     if cargo.state == "delivered":
-        _require_transfer(world, run, "deliver", owner, owner, AssetRef("site", run.destination))
+        if cargo.repair is None:
+            _require_transfer(world, run, "deliver", owner, owner, AssetRef("site", run.destination))
+        elif (not delivery or delivery.get("kind") != "road_repair" or not delivery.get("event_id")
+              or delivery.get("repair") != cargo.repair.to_dict() or delivery.get("owner") != owner.to_dict()):
+            raise ValueError("Missing or mismatched road repair receipt")
     elif delivery is not None:
         raise ValueError("Delivery receipt conflicts with shipment state")
     if cargo.state == "returned":
         _require_transfer(world, run, "return", owner, owner, AssetRef("site", run.origin))
+
+
+def _validate_order(world: Any, run: Any, cargo: Any) -> None:
+    load = world.assets.operations[f"cargo:{run.adventure_id}:load"]
+    record = world.get_event_by_id(load["event_id"])
+    order = cargo.repair
+    if (record is None or record.kind != "adventure_started" or record.primary_actor_id != run.character_id
+            or record.render_params.get("repair") != (order.to_dict() if order is not None else None)):
+        raise ValueError("Shipment disagrees with its original authorization")
+    if order is None:
+        return
+    if order.destination != run.destination or not any(
+        route.route_id == order.route_id and route.other_end(run.destination) == order.other_end
+        for route in world.get_routes_for_site(run.destination)
+    ):
+        raise ValueError("Road repair has invalid route endpoints")
+    if order.closure_event_id is not None:
+        closure = world.get_event_by_id(order.closure_event_id)
+        if (closure is None or closure.kind != "route_blocked" or closure.record_id not in record.cause_event_ids
+                or closure.render_params.get("route_id") != order.route_id):
+            raise ValueError("Road repair refers to an unknown closure")
 
 
 def _require_transfer(world: Any, run: Any, action: str, owner: AssetRef,

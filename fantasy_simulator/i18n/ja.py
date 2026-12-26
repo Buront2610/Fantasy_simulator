@@ -15,7 +15,32 @@ TEXT_JA: Dict[str, str] = {
     "event_type_adventure_cargo_returned": "配達後の帰還",
     "cargo.trace": "{year}年、{name}による{destination}への運搬: {state}。",
     'adventure.purpose_transport': '運搬',
-    'cargo.menu': '所有資源を運搬する',
+    'cargo.menu': '資源の運搬・道の修復',
+    'repair.hint': '通行止めあり。月銀を{quantity}個以上持つ人を選ぶと、行ける場所に修復依頼が出ます。',
+    'repair.option': '【修復】{destination} 側から {other} への道に月銀{quantity}個を使う。{effect}',
+    'repair.compare': '両地点の移動は今の迂回路で{detour}日、直通で{direct}日。',
+    'repair.reconnect': '現在は行き来できません。開通すれば片道{direct}日。',
+    'repair.confirm': (
+        '{name}の月銀{quantity}個を、{destination}と{other}を結ぶ道の修復時に消費します。'
+        '先に開通したら修復を中止。下の見積もりは現在の道で往復する場合です。'
+    ),
+    'repair.consent': '月銀の使用に同意して出発するなら1、取り消すには空欄で決定してください。 ',
+    'repair.departure': '{name}が月銀{quantity}個を携え、{destination}から{other}への道を直しに出発した。',
+    'repair.manifest': '道の修復　{destination} ～ {other}　月銀{quantity}個（{state}）',
+    'repair.trace': '{year}年、{name}が{destination}と{other}を結ぶ道を直した。',
+    'event_type_adventure_road_repaired': '道の修復',
+    'event_type_adventure_repair_cancelled': '修復依頼の取り消し',
+    'event_type_adventure_repaired_crossing': '修復された道の通行',
+    'events.adventure_road_repaired.summary': '{name}が月銀{quantity}個を使い、{destination}と{other}の間の道を直した。',
+    'events.adventure_repair_cancelled.summary': (
+        '{destination}と{other}の間ではすでに通行止めが解かれたため、{name}は月銀を使わず引き返す。'
+    ),
+    'events.adventure_repaired_crossing.summary': (
+        '{name}は{builder}が直した道で{origin}から{destination}へ。{days}日で着き、迂回より{days_saved}日早かった。'
+    ),
+    'events.adventure_reconnected.summary': (
+        '{name}は{builder}が直した一本道を通り、{origin}から{destination}へ{days}日で着いた。'
+    ),
     'cargo.departure': '{name}が{resource}を{quantity}個、{destination}へ預けるために出発した。',
     'cargo.no_stock': '運搬できる荷物がありません。所有者が運搬できる年齢で、負傷せず待機中か、資源が手元か現在地にあるかを確認してください。',
     'cargo.option': '{name}: {resource} 最大{quantity}個（{source}）',

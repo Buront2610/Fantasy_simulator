@@ -8,6 +8,7 @@ from math import ceil
 from ..character_model.life_stages import can_depart, require_departure
 from ..adventure.schedule import AdventureSchedule, mission_intervals
 from ..adventure.cargo import load_cargo
+from ..adventure.roadwork import assigned_repair
 from ..adventure.roles import choose_companions
 
 from ..adventure import (
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     from typing import Any
 
     from ..character import Character
+    from ..assets.roadwork import RepairOrder
     from ..world import World
     from ..world_event.models import WorldEventRecord
 
@@ -60,10 +62,17 @@ class AdventureStartMixin:
             raise ValueError("Unknown carrier")
         return estimate_transport(self.world, carrier, destination, self._adventure_interval())
 
+    def preview_road_repair(self, carrier: Character, repair: RepairOrder) -> str:
+        from .roadwork import preview_repair
+        days, _ = mission_intervals("transport", self._adventure_interval(),
+                                    self.world._setting_bundle.world_definition.route_days_per_cost)
+        return preview_repair(self.world, repair, carrier, days)
+
     def start_cargo_transport(self, carrier_id: str, destination: str, resource: str, quantity: int,
-                              *, source_kind: str = "character") -> AdventureRun:
+                              *, source_kind: str = "character", repair: RepairOrder | None = None) -> AdventureRun:
         from .cargo_dispatch import start_transport
-        return start_transport(self, carrier_id, destination, resource, quantity, source_kind=source_kind)
+        return start_transport(self, carrier_id, destination, resource, quantity, source_kind=source_kind,
+                               repair=repair)
 
     @restore_start_rng_on_failure
     def _maybe_start_adventure(self, year_fraction: float = 1.0) -> None:
@@ -172,10 +181,16 @@ class AdventureStartMixin:
                     origin=self.world.location_name(run.origin), destination=self.world.location_name(run.destination),
                 ))
             self.world.add_adventure(run)
+            params: dict[str, Any] = {"asset_operations": asset_operations} if asset_operations else {}
+            repair = assigned_repair(run)
+            if repair is not None:
+                params["repair"] = repair.to_dict()
+                if repair.closure_event_id:
+                    params["cause_event_id"] = repair.closure_event_id
             record = self._record_world_event(
                 run.summary_log[-1], kind="adventure_started", location_id=run.origin,
                 primary_actor_id=run.character_id, severity=2,
-                render_params={"asset_operations": asset_operations} if asset_operations else {},
+                render_params=params,
             )
             self.world.assets.bind_event(asset_operations, record.record_id)
             run.related_event_ids.append(record.record_id)

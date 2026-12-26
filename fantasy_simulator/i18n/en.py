@@ -15,7 +15,35 @@ TEXT_EN: Dict[str, str] = {
     "event_type_adventure_cargo_returned": "Carrier returned after delivery",
     "cargo.trace": "Year {year}: {name}'s shipment to {destination}: {state}.",
     'adventure.purpose_transport': 'Transport',
-    'cargo.menu': 'Transport owned resources',
+    'cargo.menu': 'Transport resources or repair a road',
+    'repair.hint': 'Roads are blocked. Select a carrier with {quantity} moon silver to see reachable repair sites.',
+    'repair.option': '[Repair] Spend {quantity} moon silver at {destination} on the road to {other}. {effect}',
+    'repair.compare': 'Travel between these sites takes {detour} days by detour, {direct} days directly.',
+    'repair.reconnect': 'No connection now. The repaired link would take {direct} days one way.',
+    'repair.confirm': (
+        'Spend {quantity} of {name}’s moon silver to repair the road between {destination} and {other} on arrival. '
+        'If it reopens first, the order lapses. Estimates use current roads both ways.'
+    ),
+    'repair.consent': 'Enter 1 to authorize the expense and depart, or leave blank to cancel. ',
+    'repair.departure': '{name} left with {quantity} moon silver to repair the road from {destination} to {other}.',
+    'repair.manifest': 'Road work between {destination} and {other} · {quantity} moon silver ({state})',
+    'repair.trace': 'In year {year}, {name} repaired the road between {destination} and {other}.',
+    'event_type_adventure_road_repaired': 'Road repaired',
+    'event_type_adventure_repair_cancelled': 'Road repair cancelled',
+    'event_type_adventure_repaired_crossing': 'Travel on a repaired road',
+    'events.adventure_road_repaired.summary': (
+        '{name} used {quantity} moon silver to repair the road between {destination} and {other}.'
+    ),
+    'events.adventure_repair_cancelled.summary': (
+        'The road between {destination} and {other} reopened. {name} turned back without spending the silver.'
+    ),
+    'events.adventure_repaired_crossing.summary': (
+        '{name} took the road {builder} repaired from {origin} to {destination}, '
+        'arriving in {days} days and saving {days_saved} days over the detour.'
+    ),
+    'events.adventure_reconnected.summary': (
+        '{name} went from {origin} to {destination} in {days} days on the only road, repaired by {builder}.'
+    ),
     'cargo.departure': '{name} set out to store {quantity} units of {resource} at {destination}.',
     'cargo.no_stock': ('No cargo available. Check that the owner is old enough, uninjured and idle, '
                        'and has stock on hand or at their current location.'),

@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from ..adventure.itinerary import affected_location_ids
 from .adventure_objectives import objective_participants, rescue_source_run
+from .roadwork import RoadChangeSnapshot
 
 from ..assets.ledger import AssetLedger
 from ..world_event.api import WorldEventRecorderPort
@@ -96,6 +97,7 @@ class AdventureTransaction:
         self.sim = simulator
         self.world = simulator.world
         self.assets = self.world.assets
+        self.road_change: RoadChangeSnapshot | None = None
         source = rescue_source_run(self.world, run)
         party = [run, *([source] if source else []), *affected_characters(self.world, run)]
         # Planned commits replace every party object's attributes with isolated copies.
@@ -135,6 +137,8 @@ class AdventureTransaction:
         self.world.assets = draft
 
     def restore(self) -> None:
+        if self.road_change is not None:
+            self.road_change.restore(self.world)
         self.world.assets = self.assets
         for obj, state in self.objects:
             obj.__dict__.clear()

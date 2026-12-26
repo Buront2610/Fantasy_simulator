@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 
 from .schedule import PACE_DURATION
 from .cargo_model import CargoLoad
+from ..assets.roadwork import RepairOrder
 
 
 @dataclass
@@ -31,6 +32,8 @@ class AdventureObjective:
             raise ValueError("Transport requires a real cargo manifest")
         if self.cargo is not None:
             self.cargo.validate()
+            if self.cargo.repair is not None and self.cargo.repair.closure_event_id != self.evidence_event_id:
+                raise ValueError("Repair evidence disagrees with the requested closure")
             if (self.status == "completed") != (self.cargo.state == "delivered"):
                 raise ValueError("Transport completion requires delivery")
             if self.cargo.state in ("returned", "stranded") and self.status != "failed":
@@ -40,13 +43,18 @@ class AdventureObjective:
         result = asdict(self)
         if self.cargo is None:
             result.pop("cargo")
+        elif self.cargo.repair is None:
+            result["cargo"].pop("repair")
         return result
 
     @classmethod
     def from_dict(cls, data: dict) -> "AdventureObjective":
         data = dict(data)
         if data.get("cargo") is not None:
-            data["cargo"] = CargoLoad(**data["cargo"])
+            manifest = dict(data["cargo"])
+            if manifest.get("repair") is not None:
+                manifest["repair"] = RepairOrder.from_dict(manifest["repair"])
+            data["cargo"] = CargoLoad(**manifest)
         result = cls(**data)
         result.validate()
         return result

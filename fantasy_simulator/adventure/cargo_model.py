@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from ..assets.models import RESOURCES
+from ..assets.roadwork import ROAD_SILVER, RepairOrder
 
 CARGO_CAPACITY = 10
 
@@ -13,6 +14,7 @@ class CargoLoad:
     quantity: int
     source_kind: str = "character"
     state: str = "planned"
+    repair: RepairOrder | None = None
 
     def validate(self) -> None:
         if self.resource not in RESOURCES or type(self.quantity) is not int or not 1 <= self.quantity <= CARGO_CAPACITY:
@@ -21,3 +23,6 @@ class CargoLoad:
             raise ValueError("Unknown cargo source")
         if self.state not in ("planned", "in_transit", "delivered", "returned", "stranded"):
             raise ValueError("Unknown cargo state")
+        if self.repair is not None and (not isinstance(self.repair, RepairOrder)
+                                        or self.resource != "moon_silver" or self.quantity != ROAD_SILVER):
+            raise ValueError("Road work requires an explicit order and the exact silver cost")
