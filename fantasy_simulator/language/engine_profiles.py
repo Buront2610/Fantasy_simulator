@@ -37,6 +37,10 @@ class LanguageEngineProfileMixin:
         def _runtime_rules(self, language_key: str) -> List[SoundChangeRuleDefinition]: ...
         def evolve_stage(self, language_key: str, text: str, rules: Sequence[SoundChangeRuleDefinition]) -> str: ...
 
+        def _evolve_innovations(
+            self, language_key: str, text: str, rules: Sequence[SoundChangeRuleDefinition],
+        ) -> str: ...
+
     def describe_language_lineage(self, language_key: str) -> List[str]:
         return [stage.display_name for stage in self._lineage(language_key)]
 
@@ -106,7 +110,7 @@ class LanguageEngineProfileMixin:
             fork = self._forks.get(language_key)
             if fork is not None:
                 cached = dedupe_preserve_order(
-                    self.evolve_stage(language.parent_key, form, fork.parent_rules) for form in parent_lexicon
+                    self._evolve_innovations(language.parent_key, form, fork.parent_rules) for form in parent_lexicon
                 )
             else:
                 cached = self._lexicon_generator.build_lexicon(language, parent_lexicon=parent_lexicon)
@@ -117,7 +121,7 @@ class LanguageEngineProfileMixin:
         key = language.language_key
         static_forms = self._static_lexicon(key)
         rules = self._runtime_rules(key)
-        return dedupe_preserve_order(self.evolve_stage(key, form, rules) for form in static_forms[:limit])
+        return dedupe_preserve_order(self._evolve_innovations(key, form, rules) for form in static_forms[:limit])
 
     def _build_naming_rules(self, language: LanguageDefinition, lexicon: List[str]) -> NamingRulesDefinition:
         return self._name_generator.build_naming_rules(language, lexicon)

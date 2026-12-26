@@ -24,7 +24,7 @@ class LanguageEvolutionPlanner:
         language_index: Mapping[str, LanguageDefinition],
         *,
         fallback_targets: Mapping[str, Sequence[str]],
-        evolve_stage: Callable[[str, str, Sequence[SoundChangeRuleDefinition]], str],
+        evolve_innovations: Callable[[str, str, Sequence[SoundChangeRuleDefinition]], str],
         effective_sound_shift_map: Callable[[str], Dict[str, str]],
         resolved_list: Callable[[LanguageDefinition, str, List[str]], List[str]],
         default_consonants: List[str],
@@ -34,7 +34,7 @@ class LanguageEvolutionPlanner:
         self._fallback_targets = {
             source: list(targets) for source, targets in fallback_targets.items()
         }
-        self._evolve_stage = evolve_stage
+        self._evolve_innovations = evolve_innovations
         self._effective_sound_shift_map = effective_sound_shift_map
         self._resolved_list = resolved_list
         self._default_consonants = list(default_consonants)
@@ -118,7 +118,7 @@ class LanguageEvolutionPlanner:
     ) -> str:
         biased_stem, _ = lexical_bias_for_cause(cause_key)
         material = [biased_stem, *language.name_stems]
-        candidates = [self._evolve_stage(language.language_key, value, runtime_state.applied_rules)
+        candidates = [self._evolve_innovations(language.language_key, value, runtime_state.applied_rules)
                       for value in material if value]
         for surface in [*candidates, *lexicon]:
             candidate = shorten_stem(surface, max_length=4)
@@ -136,7 +136,7 @@ class LanguageEvolutionPlanner:
     ) -> str:
         _, biased_suffix = lexical_bias_for_cause(cause_key)
         material = [biased_suffix, *(language.toponym_suffixes or language.surname_suffixes)]
-        candidates = [self._evolve_stage(language.language_key, value, runtime_state.applied_rules)
+        candidates = [self._evolve_innovations(language.language_key, value, runtime_state.applied_rules)
                       for value in material if value]
         for surface in [*candidates, *lexicon]:
             candidate = shorten_stem(surface, max_length=4)
@@ -204,7 +204,7 @@ class LanguageEvolutionPlanner:
         # The sample already represents the present language. Only the
         # proposed innovation can operate on it, never the entire history.
         return any(
-            self._evolve_stage(language_key, form, (rule,)) != form
+            self._evolve_innovations(language_key, form, (rule,)) != form
             for form in sample_forms[:MAX_EVOLUTION_SAMPLES]
             if rule.source.lower() in form
         )

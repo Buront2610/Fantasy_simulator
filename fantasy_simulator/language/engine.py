@@ -65,7 +65,7 @@ class LanguageEngine(
         self._evolution_planner = LanguageEvolutionPlanner(
             self._language_index,
             fallback_targets=_FALLBACK_EVOLUTION_TARGETS,
-            evolve_stage=self.evolve_stage,
+            evolve_innovations=self._evolve_innovations,
             effective_sound_shift_map=self.effective_sound_shift_map,
             resolved_list=self._resolved_list,
             default_consonants=DEFAULT_CONSONANTS,

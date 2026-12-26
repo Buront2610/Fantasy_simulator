@@ -6,7 +6,13 @@ import json
 import pytest
 
 from fantasy_simulator.content.__main__ import main
+from fantasy_simulator.content.grammar_cli import _trace_word
+from fantasy_simulator.content.setting_bundle_schema_world import WorldDefinition
+from fantasy_simulator.language.definitions import LanguageDefinition
+from fantasy_simulator.language.engine import LanguageEngine
+from fantasy_simulator.language.forks import create_registration
 from fantasy_simulator.language.grammar import LanguageGrammar
+from fantasy_simulator.language.schema import SoundChangeRuleDefinition
 from fantasy_simulator.language.state import LanguageEvolutionRecord, LanguageRuntimeState
 from fantasy_simulator.world import World
 
@@ -107,3 +113,65 @@ def test_only_the_authoritative_representation_checks_cached_identities(corrupti
     restored = World.from_dict(data)
     assert restored.language_engine.evolve_surface_form("khazic", "papa") == "baba"
     assert len(restored.language_engine.runtime_state("khazic").applied_rules) == 1
+
+
+def _language(*rules):
+    return LanguageDefinition(
+        "parent", "Parent", consonants=["r", "d", "l", "t"], vowels=["e", "i", "a", "ia"],
+        seed_syllables=["read"], name_stems=["read"], toponym_suffixes=["read"], lexicon_size=1,
+        sound_change_rules=list(rules), evolution_rule_pool=[SoundChangeRuleDefinition("lateral", "r", "l")],
+    )
+
+
+def _engine(parent, history):
+    setting = WorldDefinition("sound_history", "Sound History", "A sound history fixture.", languages=[parent])
+    engine = LanguageEngine(setting, evolution_history=history)
+    for event in history:
+        engine.apply_evolution_record(event)
+    return engine
+
+
+def _vowel_changes():
+    return [
+        LanguageEvolutionRecord(999, "parent", "e", "i", rule_key="raise"),
+        LanguageEvolutionRecord(1000, "parent", "i", "e", rule_key="lower"),
+    ]
+
+
+@pytest.mark.parametrize("authored_count,expected", [(0, "riad"), (1, "riad"), (2, "read")])
+def test_new_diphthong_retokenizes_between_historical_changes_only(authored_count, expected):
+    changes = _vowel_changes()
+    rules = [change.to_rule_definition() for change in changes]
+    history = changes[authored_count:]
+    engine = _engine(_language(*rules[:authored_count]), history)
+    grammar = engine.grammar_at(history)
+    assert _trace_word(grammar, "parent", 1000, text="read")["surface"] == expected
+    assert engine.evolve_stage("parent", "read", rules) == "read"
+    assert engine.evolve_surface_form("parent", "read") == expected
+    assert engine.profile("parent").lexicon == [expected]
+    assert [r.rule_key for r in engine.effective_sound_change_rules("parent", include_lineage=True)] == [
+        "raise", "lower",
+    ]
+
+
+def test_names_and_the_next_innovation_use_the_same_surface_as_the_dictionary():
+    history = _vowel_changes()
+    engine = _engine(_language(), history)
+    change = engine.derive_evolution_record("parent", year=1001, evolution_history=history)
+    assert change and change.rule_key == "lateral"
+    assert change.added_name_stem == change.added_toponym_suffix == "riad"
+
+
+def test_branch_inherits_each_sound_until_the_split_even_in_the_same_year():
+    parent = _language()
+    history = [
+        *_vowel_changes(),
+        create_registration(parent, "child", "Child", 1000, None),
+        LanguageEvolutionRecord(1000, "parent", "d", "t", rule_key="devoice"),
+    ]
+    engine = _engine(parent, history)
+    grammar = engine.grammar_at(history)
+    for key, expected in (("parent", "riat"), ("child", "riad")):
+        assert _trace_word(grammar, key, 1000, text="read")["surface"] == expected
+        assert engine.evolve_surface_form(key, "read") == expected
+        assert engine.profile(key).lexicon == [expected]
