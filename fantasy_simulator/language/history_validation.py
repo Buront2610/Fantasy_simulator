@@ -23,6 +23,13 @@ def _validate_lexeme(grammar: LanguageGrammar, record: LanguageEvolutionRecord, 
         if "origin_kind" in data:
             require_key(data["origin_kind"], "origin_kind")
             fields.add("origin_kind")
+        if "modifier" in data or "head" in data:
+            modifier = require_key(data.get("modifier"), "compound modifier")
+            head = require_key(data.get("head"), "compound head")
+            if (data.get("origin_kind") != "compound" or root in (modifier, head)
+                    or form != grammar.compound(record.language_key, modifier, head, cursor=index).surface):
+                raise ValueError("Invalid compound source or form")
+            fields.update(("modifier", "head"))
         if data.keys() == fields:
             return
     if data.keys() != fields | source:

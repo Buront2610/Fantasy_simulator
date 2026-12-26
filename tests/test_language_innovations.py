@@ -225,3 +225,71 @@ def test_real_repair_teaches_the_delivery_side_and_links_the_adventure_after_com
             assert not repair_loan_lines(restored, "another")
     finally:
         set_locale(locale)
+
+
+@pytest.mark.parametrize(("kind", "field", "unattested"), [
+    ("borrowing", "form", "fabricated"),
+    ("borrowing", "root_key", "bridge"),
+    ("syntax", "value", "SOV"),
+    ("morphology", "form", "lib"),
+    ("morphology", "position", "prefix"),
+    ("lexical", "form", "fake"),
+])
+def test_history_checks_the_outcome_against_the_attested_stages(kind, field, unattested):
+    world = configured(CLAUSE, BRIDGE, BIND, LOAN)
+    reopen(world)
+    change, = (edit for edit in innovations(world) if edit.kind == kind)
+    assert change.payload[field] != unattested
+    data = world.to_dict()
+    broken, = (item for item in data["language_evolution_history"] if item.get("kind") == kind)
+    broken["payload"][field] = unattested
+    with pytest.raises(ValueError, match="innovation|compound"):
+        World.from_dict(data)
+
+    change.payload[field] = unattested
+    with pytest.raises(ValueError, match="innovation|compound"):
+        world.to_dict()
+
+
+def test_the_trigger_must_support_its_recorded_kind():
+    world = configured(CLAUSE)
+    reopen(world)
+    edit, = innovations(world)
+    edit.cause_event_id = world.get_events_by_kind("route_blocked")[0].record_id
+    edit.cause_key = "route_blocked"
+    with pytest.raises(ValueError, match="innovation"):
+        world.to_dict()
+
+
+def test_compounds_keep_their_parts_when_the_author_replaces_the_rule():
+    world = configured(CLAUSE, LOAN, BRIDGE, BIND)
+    reopen(world)
+    reopen(world, "route_007")
+    bundle = world.setting_bundle
+    bundle.world_definition.language_innovations = []
+    world.apply_setting_bundle(bundle)
+    data = world.to_dict()
+    changes = [r for r in data["language_evolution_history"] if r.get("kind") == "lexical"]
+    assert changes
+    for change in changes:
+        assert change["payload"]["modifier"] == "stone" and change["payload"]["head"] == "road"
+    assert World.from_dict(data).to_dict() == data
+
+    old = changes[0]["payload"]
+    del old["head"]
+    with pytest.raises(ValueError, match="compound"):
+        World.from_dict(data)
+    del old["modifier"]
+    assert World.from_dict(data).to_dict() == data  # pre-recipe entry
+
+
+def test_attested_order_is_compared_before_later_same_year_contact():
+    world = configured(CLAUSE, LOAN, BIND)
+    reopen(world)
+    edit = next(c for c in innovations(world) if c.kind == "syntax")
+    from fantasy_simulator.language.state import LanguageEvolutionRecord
+    world.language_evolution_history.append(LanguageEvolutionRecord(
+        world.year, "sindral", kind="syntax", payload={"parameter": "clause_order", "value": "SOV"},
+    ))
+    assert grammar_for(world).syntax("sindral").clause_order != edit.payload["value"]
+    assert World.from_dict(world.to_dict()).to_dict() == world.to_dict()

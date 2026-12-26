@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..language.grammar import LanguageGrammar
-from ..language.innovation_rules import CONTACT, TRIGGERS, LanguageInnovation
+from ..language.innovation_rules import CONTACT, FIELDS, TRIGGERS, LanguageInnovation
 from ..language.state import LanguageEvolutionRecord
 from ..world_event.queries import recent_record, recent_records
 
@@ -51,41 +51,69 @@ def _contact(
     return _Context(trigger, recipient, donor if donor and donor != recipient else "")
 
 
-def _recorded_trigger(
+def _recorded_context(
     definition: WorldDefinition, events: dict[str, WorldEventRecord],
     event: WorldEventRecord, change: LanguageEvolutionRecord,
-) -> str:
+) -> _Context:
     if event.kind != "route_reopened":
-        return event.kind
+        if change.kind in ("syntax", "borrowing"):
+            raise ValueError("Language innovation requires contact")
+        return _Context(event.kind, change.language_key)
     causes = [events[key] for key in event.cause_event_ids if key in events]
     context = _contact(definition, event, causes)
     if context is None or change.language_key != context.recipient:
         raise ValueError("Language innovation has no matching contact")
     if change.kind == "borrowing" and change.payload["source_language_key"] != context.donor:
         raise ValueError("Language borrowing has no matching donor at this contact")
-    return context.trigger
+    return context
+
+
+def _verify_result(
+    grammar: LanguageGrammar, index: int, change: LanguageEvolutionRecord, context: _Context, event: WorldEventRecord,
+) -> None:
+    # The trigger may no longer be enabled. Use only the recipe recorded at the time.
+    if change.kind == "lexical":
+        # Earlier compounds lack their parts. New ones have already been recomputed by history_validation.
+        if change.payload.get("origin_kind") != "compound":
+            raise ValueError("Language innovation requires a compound")
+        return
+    fields = FIELDS.get(change.kind)
+    if not fields or not fields <= change.payload.keys():
+        raise ValueError("Invalid language innovation parameters")
+    rule = LanguageInnovation(context.trigger, change.kind, 1, {key: change.payload[key] for key in fields})
+    expected = _derive(grammar, rule, context, event, cursor=index)
+    if expected is None:
+        raise ValueError("Language innovation has no effect at this date")
+    if change.kind == "borrowing":
+        # history_validation has checked this ID, including accepted legacy spellings.
+        expected.payload["source_stage_id"] = change.payload["source_stage_id"]
+    if expected.payload != change.payload:
+        raise ValueError("Language innovation cannot be derived from the recorded contact or stage")
 
 
 def validate_innovation_origins(world: World, definition: WorldDefinition) -> None:
     """World-triggered grammar entries must still cite the event that explains them."""
-    changes = [c for c in world.language_evolution_history
+    history = world.language_evolution_history
+    changes = [(i, c) for i, c in enumerate(history)
                if c.kind != "sound" and (c.cause_key in TRIGGERS or c.cause_event_id)]
     if not changes:
         return
     # Imported sound changes predate event-backed innovations. A user-authored
     # grammar history can also be independent of this world's event stream.
     events = {record.record_id: record for record in world.event_records}
+    grammar = LanguageGrammar(definition, history)
     seen = set()
-    for change in changes:
+    for index, change in changes:
         event = events.get(change.cause_event_id)
         if event is None or event.year != change.year:
             raise ValueError("Language innovation has no matching event at that date")
         if change.cause_key not in TRIGGERS:
             continue
-        trigger = _recorded_trigger(definition, events, event, change)
+        context = _recorded_context(definition, events, event, change)
         identity = (event.record_id, change.language_key, change.kind)
-        if change.cause_key != trigger or identity in seen:
+        if change.cause_key != context.trigger or identity in seen:
             raise ValueError("Language innovation conflicts with its trigger")
+        _verify_result(grammar, index, change, context, event)
         seen.add(identity)
 
 
@@ -101,27 +129,30 @@ def _matching_rules(rules: list[LanguageInnovation], context: _Context) -> list[
     return [matching[kind] for kind in sorted(matching)]
 
 
-def _change_payload(grammar: LanguageGrammar, rule: LanguageInnovation, context: _Context) -> dict[str, str] | None:
+def _change_payload(
+    grammar: LanguageGrammar, rule: LanguageInnovation, context: _Context, cursor: int | None,
+) -> dict[str, str] | None:
     target = context.recipient
     data = rule.payload
     if rule.kind == "syntax":
         if not context.donor:
             return None
         parameter = data["parameter"]
-        value = getattr(grammar.syntax(context.donor), parameter)
-        if value == getattr(grammar.syntax(target), parameter):
+        value = getattr(grammar.syntax(context.donor, cursor=cursor), parameter)
+        if value == getattr(grammar.syntax(target, cursor=cursor), parameter):
             return None
         return {"parameter": parameter, "value": str(value).lower() if isinstance(value, bool) else value}
     if rule.kind == "morphology":
-        return grammar.bind_particle(target, data["morpheme_key"])
-    word = grammar.compound(target, data["modifier"], data["head"])
-    if word.surface == grammar.lexeme(target, data["root_key"]).surface:
+        return grammar.bind_particle(target, data["morpheme_key"], cursor=cursor)
+    word = grammar.compound(target, data["modifier"], data["head"], cursor=cursor)
+    if word.surface == grammar.lexeme(target, data["root_key"], cursor=cursor).surface:
         return None
-    return {"root_key": data["root_key"], "form": word.surface, "origin_kind": "compound"}
+    return {**data, "form": word.surface, "origin_kind": "compound"}
 
 
 def _derive(
     grammar: LanguageGrammar, rule: LanguageInnovation, context: _Context, event: WorldEventRecord,
+    *, cursor: int | None = None,
 ) -> LanguageEvolutionRecord | None:
     target = context.recipient
     if rule.kind == "borrowing":
@@ -129,9 +160,11 @@ def _derive(
             return None
         root = rule.payload["root_key"]
         loan = grammar.borrowing(target, root, source_language=context.donor, source_root=root,
-                                 year=event.year, cause_key=context.trigger, cause_event_id=event.record_id)
-        return loan if loan.payload["form"] != grammar.lexeme(target, root).surface else None
-    payload = _change_payload(grammar, rule, context)
+                                 year=event.year, cause_key=context.trigger, cause_event_id=event.record_id,
+                                 cursor=cursor)
+        previous = grammar.lexeme(target, root, cursor=cursor)
+        return loan if loan.payload["form"] != previous.surface else None
+    payload = _change_payload(grammar, rule, context, cursor)
     if payload is None:
         return None
     return LanguageEvolutionRecord(event.year, target, kind=rule.kind, payload=payload,

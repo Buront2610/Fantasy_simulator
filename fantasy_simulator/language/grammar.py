@@ -50,9 +50,11 @@ class LanguageGrammar:
     def syntax(self, language_key: str, *, year: int | None = None, cursor: int | None = None) -> SyntaxProfile:
         return syntax.syntax_at(self.history.stage(language_key, year=year, cursor=cursor))
 
-    def bind_particle(self, language_key: str, marker: str) -> dict[str, str] | None:
+    def bind_particle(
+        self, language_key: str, marker: str, *, cursor: int | None = None,
+    ) -> dict[str, str] | None:
         """Freeze a free particle's present pronunciation as a new affix."""
-        stage = self.history.stage(language_key)
+        stage = self.history.stage(language_key, cursor=cursor)
         paradigm = self._paradigm(stage)
         entry = next((m for m in paradigm.profile.morphemes if m.morpheme_key == marker), None)
         if not entry or not entry.form or entry.position not in {"particle_before", "particle_after"}:
@@ -95,12 +97,12 @@ class LanguageGrammar:
 
     def borrowing(self, language_key: str, root_key: str, *, source_language: str, source_root: str,
                   year: int, overrides: Mapping[str, str] | None = None, cause_key: str = "",
-                  cause_event_id: str = "") -> LanguageEvolutionRecord:
+                  cause_event_id: str = "", cursor: int | None = None) -> LanguageEvolutionRecord:
         """Borrow the attested donor form, never a pointer to the future donor."""
-        donor = self.lexeme(source_language, source_root, year=year)
+        donor = self.lexeme(source_language, source_root, year=year, cursor=cursor)
         if root_key not in self.lexicon.roots or language_key not in self.lexicon.languages:
             raise ValueError("Unknown borrowing target")
-        self.history.stage(language_key, year=year)
+        self.history.stage(language_key, year=year, cursor=cursor)
         shape = features.adapt(donor.surface, self.lexicon.inventory(source_language),
                                self.lexicon.inventory(language_key), overrides)
         return LanguageEvolutionRecord(
