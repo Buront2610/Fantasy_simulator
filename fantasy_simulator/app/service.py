@@ -11,6 +11,7 @@ from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
 from ..simulation.transport_plans import cargo_destinations, cargo_options
 from ..world_event.models import WorldEventRecord
+from ..world_history.repairs import repair_history
 from .contracts import AppCommandResult, EventSummaryView, WorldDashboardSnapshot
 
 
@@ -77,6 +78,8 @@ class FantasyAppService:
             if not self._simulator.resolve_adventure_choice(adventure_id, option):
                 raise ValueError("Adventure or choice is not available")
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
+        if command_name == "get_road_history":
+            return self._result(command_name, {"repairs": [r.to_dict() for r in repair_history(self._simulator.world)]})
         if command_name == "get_event_causes":
             record_id = _required_string(command, "record_id")
             causes = [_event_summary(record).to_dict() for record in self._simulator.world.get_event_causes(record_id)]

@@ -6,8 +6,9 @@ from typing import Any
 
 from ..i18n import tr, tr_term
 from ..world import World
+from ..world_history.repairs import repair_history
 from .combat_log_presenter import combat_log_lines_for_adventure
-from .inscription_presenter import repair_loan_lines
+from .inscription_presenter import repair_history_lines
 from .presenters import AdventurePresenter
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext, _default_ctx
@@ -84,8 +85,10 @@ def _print_cargo_details(world: World, run: Any, ctx: UIContext) -> None:
         return
     ctx.out.print_line(_cargo_manifest(world, run))
     if run.objective.cargo.repair:
-        for line in repair_loan_lines(world, run.adventure_id):
-            ctx.out.print_wrapped(line, indent=2)
+        for row in repair_history(world):
+            if row.work.render_params["adventure_id"] == run.adventure_id:
+                for line in repair_history_lines(world, row):
+                    ctx.out.print_wrapped(line, indent=2)
 
 
 def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:

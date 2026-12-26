@@ -6,9 +6,12 @@ from typing import TYPE_CHECKING
 
 from ..assets.models import Artifact, AssetRef
 from ..i18n import get_locale, tr
+from ..world_event.rendering import render_event_record
+from ..world_history.repairs import RepairHistory, repair_history
 from ..world_language.inscriptions import read_inscription
 
 if TYPE_CHECKING:
+    from ..language.state import LanguageEvolutionRecord
     from ..world import World
 
 
@@ -36,13 +39,25 @@ def inscription_lines(world: World, item: Artifact, subject: AssetRef) -> list[s
 
 
 def repair_loan_lines(world: World, adventure_id: str) -> list[str]:
-    receipt = world.assets.operations.get(f"cargo:{adventure_id}:deliver")
-    if not receipt or receipt.get("kind") != "road_repair":
-        return []
-    openings = {event.record_id for event in world.get_events_by_kind("route_reopened")
-                if receipt["event_id"] in event.cause_event_ids}
-    loans = [change for change in world.language_evolution_history
-             if change.kind == "borrowing" and change.cause_event_id in openings]
+    row = next((r for r in repair_history(world) if r.work.render_params["adventure_id"] == adventure_id), None)
+    return _loan_lines(world, row.loans) if row else []
+
+
+def repair_history_lines(world: World, row: RepairHistory) -> list[str]:
+    """Keep a past crossing and a later closure visible together."""
+    work = render_event_record(row.work, world=world)
+    lines = [tr("repair.history", year=row.work.year, work=work, status=tr(f"repair.status_{row.status}"))]
+    if row.decision:
+        lines.append(render_event_record(row.decision, world=world))
+    if row.first_crossing:
+        crossing = render_event_record(row.first_crossing, world=world)
+        lines.append(tr("repair.witness", year=row.first_crossing.year, crossing=crossing))
+    else:
+        lines.append(tr("repair.unconfirmed"))
+    return lines + _loan_lines(world, row.loans)
+
+
+def _loan_lines(world: World, loans: tuple[LanguageEvolutionRecord, ...]) -> list[str]:
     if not loans:
         return []
     labels = {lang.language_key: lang.display_name for lang in world.language_engine.language_definitions}

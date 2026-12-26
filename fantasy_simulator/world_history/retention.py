@@ -7,6 +7,7 @@ from typing import Any
 from ..character import MAX_RELATION_TAG_SOURCE_EVENTS
 from ..world_event.models import WorldEventRecord
 from ..world_event.record_updates import archive_pruned_causes
+from .repairs import first_crossings, repair_decisions
 
 
 EVENT_HISTORY_TARGET_RECORDS = 2500
@@ -119,9 +120,26 @@ def protected_event_ids(world: Any) -> set[str]:
     return ids
 
 
-def _referenced_event_ids(world: Any) -> set[str]:
+def _asset_event_ids(world: Any) -> set[str]:
     assets = getattr(world, "assets", None)
-    ids = {op["event_id"] for op in assets.operations.values() if op.get("event_id")} if assets else set()
+    if not assets:
+        return set()
+    ids, missions = set(), set()
+    for key, receipt in assets.operations.items():
+        if receipt.get("event_id"):
+            ids.add(receipt["event_id"])
+        if receipt.get("kind") == "road_repair":
+            missions.add(key.removeprefix("cargo:").removesuffix(":deliver"))
+    if missions:
+        crossings = first_crossings(world.get_events_by_kind("adventure_repaired_crossing"))
+        choices = repair_decisions(world.get_events_by_kind("adventure_choice"), missions)
+        ids.update(event.record_id for event in crossings.values())
+        ids.update(event.record_id for event in choices.values())
+    return ids
+
+
+def _referenced_event_ids(world: Any) -> set[str]:
+    ids = _asset_event_ids(world)
     ids.update(item.cause_event_id for item in getattr(world, "language_evolution_history", [])
                if item.cause_event_id)
     ids.update(item.source_event_id for item in getattr(world, "location_name_history", [])
