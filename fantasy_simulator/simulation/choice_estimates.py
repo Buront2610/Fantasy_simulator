@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..adventure.choices import default_reason_key, segment_mode
 from ..adventure.constants import CHOICE_RETREAT, CHOICE_WITHDRAW
-from ..adventure.policy import AdventurePolicyEngine
+from ..adventure.policy import AdventurePolicyEngine, hazard_threshold
 from ..adventure.roles import capability
 from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..adventure.schedule import AdventureSchedule, PACE_DURATION
@@ -66,7 +66,7 @@ def _estimate(world: World, run: AdventureRun, schedule: AdventureSchedule, opti
     members = policy.party_members(world)
     if not limit and (run.is_party or run.objective is not None) and policy.should_auto_retreat(members):
         limit = "policy"
-    hazard = None if limit else round(100 * policy.compute_injury_chance(members), 1)
+    hazard = None if limit else round(100 * hazard_threshold(policy.compute_injury_chance(members)), 1)
     return OptionEstimate("work", due - tick, count * (due - tick), scheduled.remaining_provisions(due, count),
                           limit, hazard)
 

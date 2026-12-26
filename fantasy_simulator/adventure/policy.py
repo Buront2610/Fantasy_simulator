@@ -6,6 +6,7 @@ import random
 from typing import TYPE_CHECKING, Any, Dict, List
 
 from .constants import (
+    BASE_CRITICAL_RATIO,
     BASE_INJURY_CHANCE,
     CHOICE_PRESS_ON,
     CHOICE_PROCEED_CAUTIOUSLY,
@@ -79,6 +80,11 @@ def default_retreat_rule_for_policy(policy: str) -> str:
         POLICY_ASSAULT: RETREAT_NEVER,
     }
     return mapping.get(policy, RETREAT_ON_SERIOUS)
+
+
+def hazard_threshold(injury_chance: float) -> float:
+    """Inclusive of the critical band on the same roll. Combat can still end unharmed."""
+    return min(injury_chance * BASE_CRITICAL_RATIO, 0.60)
 
 
 class AdventurePolicyEngine:

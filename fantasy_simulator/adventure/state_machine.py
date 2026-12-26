@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, Type
 
 from .choices import AdventureChoiceResolver
 from .constants import (
-    BASE_CRITICAL_RATIO,
     CHOICE_PRESS_ON,
     CHOICE_PROCEED_CAUTIOUSLY,
     CHOICE_RETREAT,
@@ -17,7 +16,7 @@ from .hazards import (
     resolve_critical_hazard,
     resolve_hazard_band,
 )
-from .policy import AdventurePolicyEngine
+from .policy import AdventurePolicyEngine, hazard_threshold
 from .rescue import perform_rescue
 from .protocols import AdventureRunLike
 from .roles import capability
@@ -131,7 +130,7 @@ class AdventureStateMachine:
             self.policy.tick_supply(rng)
 
         injury_chance = self.policy.compute_injury_chance(members)
-        critical_chance = min(injury_chance * BASE_CRITICAL_RATIO, 0.60)
+        hazard_chance = hazard_threshold(injury_chance)
         roll = rng.random()
         injured_member = character
         if self.run.objective is not None:
@@ -143,7 +142,7 @@ class AdventureStateMachine:
         hazard = None
         if roll < injury_chance:
             hazard = resolve_hazard_band(self.run, injured_member, character, world, rng, destination_name)
-        elif roll < critical_chance:
+        elif roll < hazard_chance:
             hazard = resolve_critical_hazard(self.run, injured_member, world, rng, destination_name)
         result = _finish_at_destination(world, self.run, hazard)
         if result is not None:

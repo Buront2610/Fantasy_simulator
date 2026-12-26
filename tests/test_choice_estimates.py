@@ -34,10 +34,20 @@ def test_current_choice_cost_matches_resolution_and_leaves_rng_untouched(simulat
     assert run.schedule.next_step_tick == sim.elapsed_days + 1 + days
     assert run.schedule.remaining_provisions(run.schedule.next_step_tick, 1) == estimate["remaining"]
     if option != "retreat":
-        assert estimate["hazard_percent"] == round(100 * run._compute_injury_chance(sim.world.characters), 1)
+        risk = run._compute_injury_chance(sim.world.characters)
+        assert estimate["hazard_percent"] == round(100 * min(0.60, risk * (0.24 / 0.18)), 1)
     else:
         assert estimate["hazard_percent"] is None
     assert not sim.world.event_records[-1].render_params.get("delegated")
+
+
+def test_forecast_counts_both_bands_of_the_single_encounter_roll(simulation, monkeypatch):  # noqa: F811
+    sim, run, _ = simulation
+    waiting(run)
+    monkeypatch.setattr("fantasy_simulator.adventure.policy.AdventurePolicyEngine.compute_injury_chance",
+                        lambda *_: 0.18)
+    estimates = sim.get_pending_adventure_choices()[0]["option_estimates"]
+    assert estimates["press_on"]["hazard_percent"] == 24.0
 
 
 @pytest.mark.parametrize("limit", ["deadline", "supplies"])
