@@ -29,9 +29,9 @@ MAX_CHARACTER_HISTORY = 120
 MAX_RELATION_TAG_SOURCE_EVENTS = 3
 
 
-def _validated_residence(value: Optional[str]) -> Optional[str]:
-    if value is not None and (not isinstance(value, str) or not value):
-        raise ValueError("residence_location_id must be a nonempty string or None")
+def _optional_key(value: Optional[str], field: str) -> Optional[str]:
+    if value is not None and (not isinstance(value, str) or not value.strip()):
+        raise ValueError(f"{field} must be a nonempty string or None")
     return value
 
 
@@ -112,7 +112,9 @@ class Character(CharacterHealth):
         relation_tag_sources: Optional[Dict[str, List[str]]] = None,
         rng: Any = None,
         care_adventure_id: Optional[str] = None,
+        culture_key: Optional[str] = None,
     ) -> None:
+        self.culture_key = _optional_key(culture_key, "culture_key")
         if char_id:
             self.char_id: str = char_id
         elif rng is not None:
@@ -134,7 +136,7 @@ class Character(CharacterHealth):
         self.skills: Dict[str, int] = _normalize_skill_levels(skills)
         self.relationships: Dict[str, int] = _normalize_relationship_scores(relationships)
         self.alive = alive
-        self.residence_location_id = _validated_residence(residence_location_id)
+        self.residence_location_id = _optional_key(residence_location_id, "residence_location_id")
         self.favorite = favorite
         self.spotlighted = spotlighted
         self.playable = playable

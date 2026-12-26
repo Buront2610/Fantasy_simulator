@@ -1,6 +1,13 @@
 """Texts for inspection of recorded family ties."""
 
 KINSHIP_JA = {
+    "kinship.culture": "所属文化　{culture}",
+    "kinship.custom": "{culture}の慣習では、{reason}の婚姻は認められません。",
+    "kinship.custom.cross_race": "異なる種族同士",
+    "kinship.custom.lineal": "直系の親族同士",
+    "kinship.custom.siblings": "きょうだい同士",
+    "kinship.custom.avuncular": "おじ・おばと甥・姪",
+    "kinship.custom.first_cousins": "いとこ同士",
     "kinship.pick_heading": "血縁を調べる人物",
     "kinship.pick_subject": "人物番号を入力（Enterで戻る）: ",
     "kinship.pick_other": "比較する人物の番号を入力（Enterで戻る）: ",
@@ -33,6 +40,13 @@ KINSHIP_JA = {
 }
 
 KINSHIP_EN = {
+    "kinship.culture": "Culture  {culture}",
+    "kinship.custom": "Under the customs of {culture}, {reason} may not marry.",
+    "kinship.custom.cross_race": "people of different races",
+    "kinship.custom.lineal": "direct ancestors and descendants",
+    "kinship.custom.siblings": "siblings",
+    "kinship.custom.avuncular": "aunts or uncles and their nieces or nephews",
+    "kinship.custom.first_cousins": "first cousins",
     "kinship.pick_heading": "Look up a person's kinship",
     "kinship.pick_subject": "Enter a person number (Enter to go back): ",
     "kinship.pick_other": "Enter another person number to compare (Enter to go back): ",

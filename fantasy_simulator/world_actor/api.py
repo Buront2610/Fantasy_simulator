@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..adventure.roles import validate_departure_stages
 from ..adventure.routing import validate_itinerary_references
+from ..character_model.culture import local_culture, validate_memberships
 from .index import (
     add_adventure as add_adventure_to_index,
     add_character as add_character_to_index,
@@ -84,6 +85,8 @@ class WorldActorMixin:
         )
 
     def add_character(self, character: Character, rng: Any = random) -> None:
+        definition = self._setting_bundle.world_definition
+        validate_memberships(definition, (character,))
         add_character_to_index(
             characters=self.characters,
             character_index=self._char_index,
@@ -94,6 +97,8 @@ class WorldActorMixin:
             mark_visited=self.mark_location_visited,
             rng=rng,
         )
+        if character.culture_key is None:
+            character.culture_key = local_culture(definition, character.residence_location_id or character.location_id)
         self._ensure_character_language_knowledge(character)
 
     def _ensure_character_language_knowledge(self, character: Character) -> None:

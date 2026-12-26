@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 from ..language.grammar_schema import UtteranceFrame, collection
+from .cultures import CultureRule, decode_culture_rules
 from .setting_bundle_inspection import (
     SettingEntryInspection,
     community_keys_by_region as inspect_community_keys_by_region,
@@ -49,6 +50,8 @@ def _encode_simulation_rules(definition: WorldDefinition) -> Dict[str, Any]:
         payload["lifecycle_minimum_stages"] = dict(definition.lifecycle_minimum_stages)
     if definition.route_days_per_cost is not None:
         payload["route_days_per_cost"] = definition.route_days_per_cost
+    if definition.culture_rules:
+        payload["culture_rules"] = [rule.to_dict() for rule in definition.culture_rules]
     return payload
 
 
@@ -61,6 +64,7 @@ def _decode_simulation_rules(data: Dict[str, Any]) -> Dict[str, Any]:
         "lifecycle_reference_lifespan_years": data.get("lifecycle_reference_lifespan_years"),
         "lifecycle_minimum_stages": dict(rules),
         "route_days_per_cost": data.get("route_days_per_cost"),
+        "culture_rules": decode_culture_rules(data.get("culture_rules", [])),
     }
 
 
@@ -127,6 +131,7 @@ class WorldDefinition:
     lifecycle_reference_lifespan_years: int | None = None
     lifecycle_minimum_stages: Dict[str, str] = field(default_factory=dict)
     route_days_per_cost: int | None = None
+    culture_rules: List[CultureRule] = field(default_factory=list)
 
     def site_seed_index(self) -> Dict[str, SiteSeedDefinition]:
         """Return location_id -> site seed lookup for authoring helpers."""

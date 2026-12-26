@@ -5,6 +5,7 @@ from __future__ import annotations
 from itertools import groupby
 from typing import TYPE_CHECKING
 
+from ..character_model.culture import MarriageCustoms
 from ..character_model.kinship import KinshipIndex, Lineage, build_kinship_index
 from ..i18n import tr
 
@@ -37,7 +38,24 @@ def profile_family_lines(world: World, character: Character) -> list[str]:
     ):
         if people:
             result.append(tr(key, names=", ".join(sorted(member_label(index, person) for person in people))))
-    return result or [tr("roster_profile_no_family")]
+    if not result:
+        result.append(tr("roster_profile_no_family"))
+    if character.culture_key:
+        labels = {e.key: e.display_name for e in world._setting_bundle.world_definition.culture_entries()}
+        result.append(tr("kinship.culture", culture=labels[character.culture_key]))
+    return result
+
+
+def custom_lines(world: World, index: KinshipIndex, first_id: str, second_id: str) -> list[str]:
+    first, second = world.get_character_by_id(first_id), world.get_character_by_id(second_id)
+    if not first or not second:
+        return []
+    restrictions = MarriageCustoms(world, index).restrictions(first, second)
+    if not restrictions:
+        return []
+    labels = {e.key: e.display_name for e in world._setting_bundle.world_definition.culture_entries()}
+    return [tr("kinship.custom", culture=labels[key], reason=tr(f"kinship.custom.{reason}"))
+            for key, reason in restrictions]
 
 
 def lineage_lines(index: KinshipIndex, char_id: str) -> list[str]:

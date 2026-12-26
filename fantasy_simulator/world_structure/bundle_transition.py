@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Tuple
 
+from ..character_model.culture import validate_memberships
 from ..character_model.life_stages import compile_life_stages
 from ..content.setting_bundle import SettingBundle, validate_setting_bundle
 from ..language.forks import registration_keys
@@ -96,6 +97,7 @@ def apply_setting_bundle(
     previous_definition = world._setting_bundle.world_definition
     previous_language_signature = language_signature(previous_definition)
     next_definition = bundle.world_definition
+    validate_memberships(next_definition, world.characters)
     next_language_signature = language_signature(next_definition)
     if registration_keys(world.language_evolution_history) and (
         previous_language_signature != next_language_signature

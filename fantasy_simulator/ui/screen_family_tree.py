@@ -7,7 +7,7 @@ from typing import Any
 from ..character_model.family_tree import render_family_tree_lines
 from ..character_model.kinship import build_kinship_index
 from ..i18n import tr
-from .kinship_presenter import comparison_lines, lineage_lines, member_label
+from .kinship_presenter import comparison_lines, custom_lines, lineage_lines, member_label
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext, _default_ctx
 
@@ -44,5 +44,7 @@ def _show_family_tree(sim: Any, ctx: UIContext | None = None) -> None:
         tr("kinship.compare_title", first=member_label(index, subject), second=member_label(index, other)),
     )
     for line in comparison_lines(index, subject, other):
+        ctx.out.print_wrapped(line, indent=2)
+    for line in custom_lines(sim.world, index, subject, other):
         ctx.out.print_wrapped(line, indent=2)
     ctx.inp.pause()

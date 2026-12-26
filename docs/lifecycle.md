@@ -80,12 +80,45 @@ python -m fantasy_simulator
 職能と語学はまだ空です。年末にその場にいる生存中の親の言葉を少しずつ覚えます。
 離れていた年の学習分を後から補うことはありません。見習い期から成人の年までの間に、
 同席する親の得意技能を一つだけレベル1で習得できます。履歴には教えた親と技能が残ります。
-親と子の自動同行、文化別の資格・婚姻規則はこの設定には含みません。
+親と子の自動同行はありません。
+
+## 文化と婚姻
+
+`world_definition.cultures` の名前をそのまま使い、必要な文化だけに `culture_rules` を追加できます。
+以下は既存の地点を持つバンドルに加える設定例です。
+
+```json
+{
+  "cultures": ["Lake Folk", "Hill Folk"],
+  "culture_rules": [
+    {
+      "culture_key": "lake_folk",
+      "home_site_ids": ["loc_the_grey_pass"],
+      "allow_cross_race": true,
+      "excluded_relations": ["lineal", "siblings", "avuncular", "first_cousins"]
+    },
+    {"culture_key": "hill_folk", "allow_cross_race": false}
+  ]
+}
+```
+
+- 文化キーは `culture_entries()` のキー。人物に `culture_key` を明示でき、空欄なら新規登録時の
+  居住地（なければ現在地）の設定を使います。一つの地点に複数の既定文化は指定できません。
+  旅や移住で所属は変わりません。旧セーブに所属のない人は未設定のままです。
+- 子は親の文化が一つならそれを継ぎ、二つなら出生地の文化を優先します。その土地に指定が
+  なければ親の文化キーを並べてシミュレーションの乱数で選びます。両親とも未設定なら登録時と同じです。
+- 成長段階の条件に加え、双方の慣習を満たす未婚者だけが交際候補です。異種族間は既定で許可され、
+  続柄の除外も既定は空です。規則がある世界で候補が尽きた時は同席する既婚の二人の記念日だけが
+  代わりに選ばれます。新しい規則で既存の婚姻や出産を取り消すことはありません。
+- 続柄は[家系図](kinship.md)と同じ記録から、直系を優先し、最も近い確認済み共通祖先に
+  基づいて判定します。順に直系、きょうだい（片親のみ共通でも該当）、おじ・おばと甥・姪、
+  いとこです。家系図の二人の比較に制約の理由が出ます。未確認の記録があれば血縁を見落とす
+  可能性があります。設定を省くと従来の抽選と保存項目を保ちます。
 
 ## 検証する
 
 ```bash
-python -m pytest -q tests/test_life_stages.py tests/test_lifecycle_audit.py
+python -m pytest -q tests/test_life_stages.py tests/test_lifecycle_audit.py tests/test_culture_rules.py
 python -m scripts.lifecycle_audit --years 40 --legacy
 python -m scripts.lifecycle_audit --years 40
 python -m scripts.lifecycle_audit --years 150

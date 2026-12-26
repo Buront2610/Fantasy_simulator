@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..character_model.life_stages import validate_life_stages
+from .cultures import validate_culture_rules
 from .setting_bundle_schema import SettingBundle
 from .setting_bundle_validation_language import (
     validate_language_families,
@@ -30,6 +31,7 @@ def validate_setting_bundle(bundle: SettingBundle, *, source: str) -> None:
     if days is not None and (type(days) is not int or days < 1):
         raise ValueError(f"{source}: route_days_per_cost must be a positive integer")
     site_ids, canonical_ids = validate_site_seeds(world, source=source)
+    validate_culture_rules(world, canonical_ids)
     validate_route_seeds(world, canonical_ids, source=source)
     validate_faction_relationships(world, canonical_ids, source=source)
     validate_naming_rules(world, source=source)

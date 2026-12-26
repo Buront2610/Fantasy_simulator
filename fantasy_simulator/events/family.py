@@ -9,6 +9,7 @@ from ..character_model.life_stages import life_stages, require_participants
 from ..character_creator.builders import create_newborn_character
 from ..world_event.causality import pair_cause_event_ids
 from ..character_creator import CharacterCreator
+from ..character_model.culture import child_culture
 from ..world_event.models import EventResult, generate_record_id
 from ..i18n import tr
 
@@ -29,6 +30,7 @@ def resolve_birth_event(
     """Create a child for an established couple and tag the family links."""
     require_participants(world, "birth", parent1, parent2)
     child = _create_child(parent1, parent2, world, rng)
+    child.culture_key = child_culture(world, parent1, parent2, rng)
     world.add_character(child, rng=rng)
     if life_stages(child, world).enabled:
         # Registration seeds an adult's language proficiency; a newborn has no such knowledge.

@@ -7,6 +7,7 @@ import random
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from ..adventure.rescue import validate_rescue_care
+from ..character_model.culture import validate_memberships
 from ..i18n import get_locale
 from ..narrative.template_history import TemplateHistory
 from ..world_core.schema import CURRENT_SCHEMA_VERSION
@@ -129,6 +130,7 @@ class EnginePersistenceMixin:
         from ..adventure.cargo_validation import validate_cargo_shipments
         validate_cargo_shipments(self.world)
         validate_rescue_care(self.world)
+        validate_memberships(self.world._setting_bundle.world_definition, self.world.characters)
         return {
             "schema_version": CURRENT_SCHEMA_VERSION,
             "world": self.world.to_dict(),
@@ -172,6 +174,7 @@ class EnginePersistenceMixin:
             )
             characters.append(character)
         world.characters = characters
+        validate_memberships(world._setting_bundle.world_definition, characters)
         validate_rescue_care(world)
         world.normalize_after_load()
         from ..assets.persistence import validate_asset_references

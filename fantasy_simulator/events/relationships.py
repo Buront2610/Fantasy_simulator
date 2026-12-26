@@ -6,6 +6,7 @@ import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, List
 
+from ..character_model.culture import MarriageCustoms
 from ..character_model.life_stages import life_stages, require_participants
 from .lifecycle import is_character_mature
 from ..character_model.personality import (
@@ -486,6 +487,9 @@ def resolve_marriage_event(
 ) -> EventResult:
     """Resolve romance, anniversary, or marriage between two characters."""
     require_participants(world, "marriage", char1, char2)
+    restrictions = MarriageCustoms(world).restrictions(char1, char2)
+    if restrictions:
+        raise ValueError(f"Marriage excluded by culture: {restrictions}")
     rel1 = char1.get_relationship(char2.char_id)
     rel2 = char2.get_relationship(char1.char_id)
     avg_rel = (rel1 + rel2) / 2

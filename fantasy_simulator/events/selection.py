@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import random
+from itertools import combinations
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
+from ..character_model.culture import MarriageCustoms
 from ..character_model.life_stages import can_participate, life_stages
 from .lifecycle import is_character_mature
 from ..world_event.models import EventResult
@@ -66,26 +68,31 @@ def find_romance_pair(
     alive: List["Character"], rng: Any = random, *, world: "World | None" = None,
 ) -> Optional[Tuple["Character", "Character"]]:
     """Pick a collocated unmarried pair, preferring existing affection."""
+    customs = None
     if world is not None:
         alive = [c for c in alive if can_participate(c, world, "marriage")]
+        if world._setting_bundle.world_definition.culture_rules:
+            customs = MarriageCustoms(world)
     pairs: List[Tuple["Character", "Character"]] = []
     weights: List[float] = []
     by_loc: Dict[str, List["Character"]] = {}
     for character in alive:
         by_loc.setdefault(character.location_id, []).append(character)
     for group in by_loc.values():
-        for index, char1 in enumerate(group):
-            if char1.spouse_id is not None:
+        singles = (person for person in group if person.spouse_id is None)
+        for char1, char2 in combinations(singles, 2):
+            if customs and customs.restrictions(char1, char2):
                 continue
-            for char2 in group[index + 1:]:
-                if char2.spouse_id is not None:
-                    continue
-                avg_rel = (char1.get_relationship(char2.char_id) + char2.get_relationship(char1.char_id)) / 2
-                pairs.append((char1, char2))
-                weights.append(max(1.0, 1.0 + avg_rel))
-    if not pairs:
-        return find_collocated_pair(alive, rng=rng)
-    return rng.choices(pairs, weights=weights, k=1)[0]
+            avg_rel = (char1.get_relationship(char2.char_id) + char2.get_relationship(char1.char_id)) / 2
+            pairs.append((char1, char2))
+            weights.append(max(1.0, 1.0 + avg_rel))
+    if pairs:
+        return rng.choices(pairs, weights=weights, k=1)[0]
+    if customs:
+        anniversaries = [(a, b) for group in by_loc.values() for a, b in combinations(group, 2)
+                         if a.spouse_id == b.char_id and b.spouse_id == a.char_id]
+        return rng.choice(anniversaries) if anniversaries else None
+    return find_collocated_pair(alive, rng=rng)
 
 
 def _can_be_parent(char: "Character", world: "World | None") -> bool:
