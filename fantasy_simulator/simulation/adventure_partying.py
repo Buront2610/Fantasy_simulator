@@ -84,6 +84,20 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
     return "events.adventure_set_out.summary", params
 
 
+def _require_departure_party(world: World, run: AdventureRun, members: list[Character]) -> None:
+    if any(world.get_character_by_id(member.char_id) is not member for member in members):
+        raise ValueError("Adventure must start with live world character instances")
+    ids = [member.char_id for member in members]
+    if not ids or ids != run.member_ids or len(set(ids)) != len(ids) or ids[0] != run.character_id:
+        raise ValueError("Adventure departure roster must match the leader and party")
+    purpose = run.objective.purpose if run.objective else "explore"
+    for member in members:
+        if (not member.alive or member.injury_status != "none" or member.active_adventure_id is not None
+                or member.location_id != run.origin):
+            raise ValueError("Adventure departure requires available participants at the origin")
+        require_departure(member, world, leader=member.char_id == run.character_id, purpose=purpose)
+
+
 class AdventureStartMixin:
     """Mixin for creating solo and party adventures."""
 
@@ -205,11 +219,7 @@ class AdventureStartMixin:
 
     def _commit_adventure_start(self, run: AdventureRun, members: List["Character"], *,
                                 requested: bool = False) -> None:
-        if any(self.world.get_character_by_id(member.char_id) is not member for member in members):
-            raise ValueError("Adventure must start with live world character instances")
-        purpose = run.objective.purpose if run.objective else "explore"
-        for member in members:
-            require_departure(member, self.world, leader=member.char_id == run.character_id, purpose=purpose)
+        _require_departure_party(self.world, run, members)
         with AdventureTransaction(self, run):
             objective = prepare_objective(self.world, run)
             route_days, work_days = mission_intervals(
@@ -231,8 +241,9 @@ class AdventureStartMixin:
                 ))
             self.world.add_adventure(run)
             key, params = _departure_event(self.world, run, self._format_party_names(members))
+            params["adventure_id"] = run.adventure_id
             if requested or objective.purpose in ("transport", "study"):
-                params.update(player_action=True, adventure_id=run.adventure_id)
+                params["player_action"] = True
             if asset_operations:
                 params["asset_operations"] = asset_operations
             text = tr(key, **params)
@@ -241,7 +252,7 @@ class AdventureStartMixin:
                 run.detail_log.append(text)
             record = self._record_world_event(
                 text, kind="adventure_started", location_id=run.origin,
-                primary_actor_id=run.character_id, severity=2,
+                primary_actor_id=run.character_id, secondary_actor_ids=run.member_ids[1:], severity=2,
                 summary_key=key, render_params=params,
             )
             self.world.assets.bind_event(asset_operations, record.record_id)

@@ -11,6 +11,7 @@ from fantasy_simulator.persistence.save_load import load_simulation, save_simula
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_transition import apply_adventure_transition
 from fantasy_simulator.world import World
+from fantasy_simulator.world_event.watch import WatchTarget
 
 
 @pytest.fixture
@@ -250,3 +251,45 @@ def test_start_rejects_detached_character_before_any_live_mutation(sim):
         sim._start_solo_adventure([detached])
     assert snapshot(sim) == before
     assert detached.active_adventure_id is None
+
+
+@pytest.mark.parametrize("party", [False, True])
+def test_automatic_departure_identifies_the_run_and_all_tracked_members(sim, party):
+    if party:
+        sim._start_party_adventure(sim.world.characters)
+    else:
+        sim._start_solo_adventure(sim.world.characters)
+    world = Simulator.from_dict(sim.to_dict()).world
+    run, = world.active_adventures
+    record = world.get_event_by_id(run.related_event_ids[0])
+    assert record.kind == "adventure_started"
+    assert record.render_params["adventure_id"] == run.adventure_id
+    assert not record.render_params.get("player_action")
+    assert record.primary_actor_id == run.character_id
+    assert record.secondary_actor_ids == run.member_ids[1:]
+    assert bool(record.secondary_actor_ids) == party
+    for actor in world.characters:
+        assert WatchTarget("character", actor.char_id).includes(world, record) == (actor.char_id in run.member_ids)
+
+
+@pytest.mark.parametrize("invalid", ["missing", "swapped", "remote", "unavailable", "dead"])
+def test_departure_refuses_a_stale_roster_before_touching_live_party(sim, invalid):
+    hero, companion, other = sim.world.characters
+    run = AdventureRun(hero.char_id, hero.name, hero.location_id, "loc_thornwood", sim.world.year,
+                       adventure_id="bad-party", member_ids=[hero.char_id, companion.char_id])
+    members = [hero, companion]
+    if invalid == "missing":
+        members.pop()
+    elif invalid == "swapped":
+        members[1] = other
+    elif invalid == "remote":
+        companion.location_id = "loc_thornwood"
+    elif invalid == "unavailable":
+        companion.injury_status = "serious"
+    else:
+        companion.alive = False
+    before = snapshot(sim)
+    with pytest.raises(ValueError, match="departure"):
+        sim._commit_adventure_start(run, members)
+    assert snapshot(sim) == before
+    assert run.schedule is None
