@@ -111,3 +111,18 @@ def test_validate_propagation_rules_rejects_unknown_topology_mode() -> None:
 
     with pytest.raises(ValueError, match="must be one of"):
         validate_propagation_rules(rules)
+
+
+def test_settings_and_recorder_use_the_same_bounds_and_impact_validation():
+    from fantasy_simulator.world_core import indicators
+    from fantasy_simulator.world_event import state as event_state
+    from fantasy_simulator.world_location import state as location_state
+
+    assert validate_event_impact_rules is indicators.validate_event_impact_rules
+    assert event_state.validate_event_impact_rules is validate_event_impact_rules
+    assert event_state.DEFAULT_EVENT_IMPACT_RULES is indicators.DEFAULT_EVENT_IMPACT_RULES
+    assert resolve_event_impact_rule_overrides is indicators.resolve_event_impact_rule_overrides
+    assert location_state.clamp_state is indicators.clamp_state
+    assert location_state.clamp_reputation is indicators.clamp_reputation
+    assert [indicators.clamp_state(n) for n in (-101, -1, 0, 27, 101)] == [0, 0, 0, 27, 100]
+    assert [indicators.clamp_reputation(n) for n in (-101, -1, 0, 27, 101)] == [-100, -1, 0, 27, 100]

@@ -15,7 +15,7 @@ from .record_updates import (
     event_record_with_normalized_location_references,
     retained_history_ids,
 )
-from ..world_dynamics.rule_overrides import (
+from ..world_core.indicators import (
     DEFAULT_EVENT_IMPACT_RULES,
     clone_default_event_impact_rules as _clone_default_event_impact_rules,
     validate_event_impact_rules,

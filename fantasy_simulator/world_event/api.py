@@ -24,7 +24,7 @@ from .queries import (
 )
 from .state import apply_event_impact_to_location
 from .record_updates import event_record_with_semantic_render_params
-from ..world_location.state import clamp_state as _clamp_state
+from ..world_core.indicators import clamp_state as _clamp_state
 
 if TYPE_CHECKING:
     from ..character import Character

@@ -8,7 +8,7 @@ from ..world_event.models import WorldEventRecord
 from ..world_event.scores import world_score_changes
 from ..world_event.rendering import render_event_record
 from ..i18n import tr
-from ..world_location.state import clamp_state
+from ..world_core.indicators import clamp_state
 
 
 class SupportsConflictPressureLocation(Protocol):

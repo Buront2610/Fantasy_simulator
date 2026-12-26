@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Protocol, Tuple
 
 from ..i18n import tr
 from ..world_core.ids import legacy_location_id_alias
+from ..world_core.indicators import clamp_reputation, clamp_state
 from ..world_core.schema import string_list_payload
 
 
@@ -31,14 +32,6 @@ MOOD_LABELS = [
     (45, 75, "calm"),
     (75, 101, "festive"),
 ]
-
-
-def clamp_state(value: int) -> int:
-    return max(0, min(100, int(value)))
-
-
-def clamp_reputation(value: int) -> int:
-    return max(-100, min(100, int(value)))
 
 
 def trace_list_payload(payload: Any, *, field_name: str) -> List[Dict[str, Any]]:

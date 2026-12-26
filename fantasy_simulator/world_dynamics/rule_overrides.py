@@ -5,10 +5,23 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Dict, Mapping
 
+from ..world_core.indicators import (
+    DEFAULT_EVENT_IMPACT_RULES,
+    clone_default_event_impact_rules,
+    resolve_event_impact_rule_overrides,
+    validate_event_impact_rules,
+)
 from ..world_topology import (
     PROPAGATION_TOPOLOGY_TRAVEL,
     VALID_PROPAGATION_TOPOLOGIES,
 )
+
+__all__ = [
+    "DEFAULT_EVENT_IMPACT_RULES", "DEFAULT_PROPAGATION_RULES", "DISABLED_ROAD_DAMAGE_THRESHOLD",
+    "clone_default_event_impact_rules", "clone_default_propagation_rules", "is_disabled_threshold",
+    "resolve_event_impact_rule_overrides", "resolve_propagation_rule_overrides",
+    "validate_event_impact_rules", "validate_propagation_rules",
+]
 
 DISABLED_ROAD_DAMAGE_THRESHOLD = 101
 
@@ -41,32 +54,6 @@ _PROPAGATION_STRING_KEYS = {
 }
 
 
-_VALID_IMPACT_ATTRIBUTES = {
-    "prosperity",
-    "safety",
-    "mood",
-    "danger",
-    "traffic",
-    "rumor_heat",
-    "road_condition",
-}
-
-DEFAULT_EVENT_IMPACT_RULES: Dict[str, Dict[str, int]] = {
-    "death": {"safety": -3, "mood": -5, "rumor_heat": +10},
-    "battle_fatal": {"safety": -5, "mood": -8, "danger": +5, "rumor_heat": +15},
-    "battle": {"safety": -2, "mood": -3, "danger": +3, "rumor_heat": +5},
-    "discovery": {"rumor_heat": +5, "traffic": +3},
-    "marriage": {"mood": +3},
-    "adventure_death": {"danger": +5, "mood": -5, "rumor_heat": +10},
-    "adventure_discovery": {"rumor_heat": +5, "traffic": +2, "prosperity": +2},
-    "adventure_started": {"traffic": +2},
-    "adventure_returned": {"mood": +2, "traffic": +1},
-    "journey": {"traffic": +1},
-    "injury_recovery": {"mood": +1},
-    "condition_worsened": {"mood": -2, "rumor_heat": +3},
-    "dying_rescued": {"mood": +3, "rumor_heat": +5},
-}
-
 DEFAULT_PROPAGATION_RULES: Dict[str, Dict[str, Any]] = {
     "danger": {
         "decay": 0.30,
@@ -92,18 +79,6 @@ DEFAULT_PROPAGATION_RULES: Dict[str, Dict[str, Any]] = {
         "include_blocked_routes": False,
     },
 }
-
-
-def validate_event_impact_rules(rules: Mapping[str, Mapping[str, int]]) -> None:
-    """Validate impact-rule schema (DbC fail-fast for configuration errors)."""
-    for kind, deltas in rules.items():
-        for attr, delta in deltas.items():
-            if attr not in _VALID_IMPACT_ATTRIBUTES:
-                raise ValueError(f"Unsupported impact attribute in EVENT_IMPACT_RULES[{kind!r}]: {attr}")
-            if not isinstance(delta, int) or isinstance(delta, bool):
-                raise ValueError(
-                    f"Unsupported impact delta type in EVENT_IMPACT_RULES[{kind!r}][{attr!r}]: {type(delta)!r}"
-                )
 
 
 def _validate_probability(*, section: str, key: str, value: Any) -> None:
@@ -223,33 +198,9 @@ def validate_propagation_rules(rules: Mapping[str, Mapping[str, Any]]) -> None:
     _validate_propagation_value_ranges(rules)
 
 
-def clone_default_event_impact_rules() -> Dict[str, Dict[str, int]]:
-    """Return a mutable deep copy of bundled default impact rules."""
-    return deepcopy(DEFAULT_EVENT_IMPACT_RULES)
-
-
 def clone_default_propagation_rules() -> Dict[str, Dict[str, Any]]:
     """Return a mutable deep copy of bundled default propagation rules."""
     return deepcopy(DEFAULT_PROPAGATION_RULES)
-
-
-def resolve_event_impact_rule_overrides(
-    overrides: Mapping[str, Mapping[str, Any]] | None,
-) -> Dict[str, Dict[str, int]]:
-    """Layer event impact overrides onto the canonical default table."""
-    merged = clone_default_event_impact_rules()
-    if overrides:
-        for kind, deltas in overrides.items():
-            if not isinstance(deltas, Mapping):
-                raise ValueError(f"event_impact_rules[{kind!r}] must be an object")
-            bucket = merged.setdefault(str(kind), {})
-            for attr, delta in deltas.items():
-                bucket[str(attr)] = delta
-    validate_event_impact_rules(merged)
-    return {
-        kind: {attr: int(delta) for attr, delta in deltas.items()}
-        for kind, deltas in merged.items()
-    }
 
 
 def resolve_propagation_rule_overrides(

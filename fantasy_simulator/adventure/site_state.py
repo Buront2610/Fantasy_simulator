@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..world_location.state import clamp_reputation, clamp_state
+from ..world_core.indicators import clamp_reputation, clamp_state
 
 
 _OUTCOME_DELTAS: dict[str, tuple[int, int]] = {
