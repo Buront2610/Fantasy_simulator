@@ -168,6 +168,34 @@ list is mirrored by `scripts/quality_gate.py` and guarded by
 `tests/test_quality_gate.py`; workflow
 coverage should be reviewed against the same list when CI changes are in scope.
 
+## Crossroads
+
+```bash
+python -m fantasy_simulator --crossroads
+python -m fantasy_simulator --crossroads --lang en
+python -m fantasy_simulator --crossroads --legacy
+```
+
+Two couriers are stranded. Mira has enough moon silver to rebuild one road.
+Compare the opening date with the time each courier has left. Asking a writer
+to investigate a letter costs a day and may reveal a different road.
+
+- Try **1 → 4** to repair Tess's road and delegate the choice on the journey.
+  In the results menu, **5 → 6 → 2** sends Tess to help Ivo. Use **5 → 1**
+  for the next update, then repeat to see who comes home.
+- Use **25** to study a text, visit a copy or follow its writer's life.
+  With an explicit year limit you can let decisions run automatically until
+  the writer dies. The people who can visit the copy depend on that history.
+- `--legacy` replays a particular rescue and 65 years of this world. Allow
+  time for simulation. Try **25 → 2 → 3 → 1** to send one of Ivo's children
+  after the original, then **5 → 1** to follow the trip.
+
+These openings continue in the standard simulation. For a fresh campaign,
+start with **0** elapsed years and use **5 → 7** to send out an explorer.
+New campaigns use lifespan-scaled maturity and local marriage customs.
+Loaded worlds keep their saved rules. See the [play report and findings](docs/review_2026-12-26.md)
+(in Japanese) for conditions, failure cases and reproducible comparisons.
+
 ## Grey Pass: The Two Gates
 
 Play the standalone scenario without installing any extras:
@@ -308,6 +336,9 @@ After a simulation starts or is loaded, the post-simulation menu currently
 supports:
 
 - advancing by 1 year / 5 years / auto-pause
+- watching a person, location or expedition and responding to calls for help
+- directing a search, transporting assets or repairing a specific closed road
+- studying inscriptions, visiting copies and tracing a writer's family
 - yearly and monthly reports
 - atlas/world map browsing
 - character roster and stories
@@ -381,10 +412,10 @@ free-form text, or make shared mutable simulators safe to advance concurrently.
   characterization/golden masters, typed-ID ratchet, save policy, natural
   generation, SettingBundle rule/baseline inputs, and user-visible
   world-change integration all have guardrail coverage.
-- The next mainline focus is integrated design v1.0, starting with combat
-  outcome consistency. The [implementation plan](docs/implementation_plan.md)
-  separates this first slice from the remaining health, language, culture,
-  economy and scenario work. The complete design is not yet implemented.
+- The next mainline focus is integrated design v1.0. Combat outcomes, travel,
+  family ties, language history and cargo now interact in a playable opening.
+  The [implementation plan](docs/implementation_plan.md) tracks outstanding
+  work on settlements, inheritance and long-running worlds.
 - Treat the technical-review stream as PR-K support work: Python-version ADR,
   architecture override ledger metadata, and the v8 serializer/hydrator split
   reduce risk without changing the save JSON shape prematurely. The canonical

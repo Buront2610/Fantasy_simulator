@@ -146,12 +146,26 @@ Non-sound changes do not affect the seed or interval for annual sound changes.
 The reopening ID links the loan back to the repair and the original work order.
 
 An inscription preserves the original text and a history cursor, including
-within the same year. A reader with direct proficiency of 35 sees root glosses
-and a reader with 75 sees the translation. Below 35, another known language
-at 50 or above may reveal individual cognates. Each comparison uses the
-original word and today's matching word. Only recognized roots are revealed,
-and indirect understanding is capped at 60. Editing a display label has no
-effect on the inscription. Older stage fingerprints are accepted on replay.
+within the same year. For the same stage, direct proficiency of 35 unlocks
+root glosses and 75 unlocks the translation. With an older stage, compare
+each original word with its counterpart today. Use the same language from
+proficiency 35 and other languages from 50. A word counts if proficiency
+times one minus the distance rounds to at least 35. A remembered word also
+counts for this particular inscription. Show only recognized roots. Indirect
+understanding is capped at 60. Full translation still requires direct
+proficiency of 75, all roots, and matching order and grammatical markers.
+Editing a display label leaves the inscription intact. Older stage fingerprints
+are accepted on replay.
+
+An on-site note keeps the text, analysis, reader, place name, date and evidence
+of custody. Today's comparison is a separate projection. At a fresh closure,
+the word for road is enough to look for a route. The clues for old or close
+need that same reader's earlier arrival at the site. A survey takes a day.
+A companion can learn one visible word. A later reader may visit the copy
+in person, including after the writer dies. A travelling student learns on
+arrival. The writer's child can additionally request custody of a lost original
+with a matching record of loss. A visit without that request leaves custody
+alone. A child who already knows every word can return for the original.
 
 ## Registering a daughter language during a campaign
 

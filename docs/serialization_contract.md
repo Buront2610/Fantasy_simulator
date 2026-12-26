@@ -168,6 +168,29 @@ this precedence:
 - For language and endonym details, keep this contract aligned with
   [`docs/language_engine.md`](language_engine.md).
 
+## Optional campaign state in v9
+
+- New campaign settings travel in the saved bundle. Loading an old world never opts
+  it into age scaling, culture rules or new language triggers. Missing character
+  `culture_key` and `care_adventure_id` remain absent. The latter links a living,
+  injured patient to the rescue that treated them at this location.
+- `Simulator.watch_target` is an optional bookmark. The selected actor or
+  location must exist. A deceased actor remains a valid subject. Journey tracking
+  uses committed actions in the history. Reading the board consumes no time.
+- A missing `travel_days_per_cost` on an existing journey uses its original
+  schedule. A delegated choice keeps the selected option and the explanation
+  at decision time. A saved objective can name a sought resource, study word
+  or recovery request. Validate the departure against the same participants
+  and source before resuming.
+- A repair authorization points to one closure and one end of the road.
+  Receipts, the actual reopening and a later crossing are separate evidence.
+  The history keeper also protects the first independent witness, live rescue
+  evidence, dated readings and the event behind a recorded language change.
+- Explicit endonyms in bundled worlds survive even when identical to the
+  public name. Validate all names together before rebuilding lookups. Legacy
+  migrations supply missing event IDs. A current event with no ID or a
+  duplicate ID is invalid on input and output.
+
 ## Guardrails
 
 - Add tests for every new serialized field that can conflict with an older
