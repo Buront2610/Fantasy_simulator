@@ -40,6 +40,19 @@ def notes(sim, reader="tess"):
     return [n for n in sim.world.get_events_by_kind("inscription_studied") if n.primary_actor_id == reader]
 
 
+def test_an_absent_roster_and_an_explicit_empty_roster_have_different_contracts(initial):
+    payload = deepcopy(initial)
+    world = World.from_dict(payload["world"])
+    assert not world.characters
+    with pytest.raises(ValueError, match="unknown character"):
+        World.from_dict(payload["world"], character_data=[])
+    with pytest.raises(ValueError, match="unknown character"):
+        Simulator.from_dict({**payload, "characters": []})
+    restored = World.from_dict(payload["world"], character_data=payload["characters"])
+    assert restored.get_character_by_id("tess").char_id == "tess"
+    assert restored.to_dict(validate_characters=True) == world.to_dict()
+
+
 def test_world_alone_rejects_a_forged_copy_before_writing_it(initial):
     world = World.from_dict(deepcopy(initial["world"]))
     note = world.get_events_by_kind("inscription_studied")[0]

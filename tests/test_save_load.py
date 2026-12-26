@@ -294,6 +294,21 @@ class TestLoadSimulation:
         result = load_simulation(str(path))
         assert result is None
 
+    @pytest.mark.parametrize("roster", [None, {}, "", [None], [False]])
+    def test_malformed_roster_is_not_treated_as_an_empty_world(self, roster):
+        data = Simulator(_make_world(), seed=18).to_dict()
+        data["characters"] = roster
+        with pytest.raises(ValueError, match="character"):
+            Simulator.from_dict(data)
+
+    def test_discarding_a_stale_era_projection_does_not_edit_the_callers_dictionary(self):
+        data = Simulator(_make_world(), seed=7).to_dict()
+        data["world"].update(era_runtime={"era_key": "ignored"}, world_scores={"safety": 0})
+        before = json.dumps(data, sort_keys=True)
+        after = Simulator.from_dict(data).to_dict()
+        assert "era_runtime" not in after["world"] and "world_scores" not in after["world"]
+        assert json.dumps(data, sort_keys=True) == before
+
     def test_round_trip_preserves_characters(self, tmp_path):
         path = tmp_path / "roundtrip.json"
         sim = Simulator(_make_world(n_chars=5), seed=7)

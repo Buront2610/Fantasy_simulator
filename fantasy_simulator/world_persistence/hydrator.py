@@ -15,6 +15,7 @@ from ..world_event.record_updates import normalize_event_record_locations
 from ..world_language import location_endonym
 from ..world_arc import WorldArc
 from .evidence import validate_world_evidence
+from .roster import hydrate_roster
 from .terrain import (
     apply_sparse_terrain_event_overlay,
     restore_bundle_terrain_snapshot,
@@ -296,6 +297,7 @@ def hydrate_world_state(
     world: Any,
     data: Dict[str, Any],
     *,
+    character_data: list[Dict[str, Any]] | None = None,
     memorial_record_cls: Type[Any],
     world_event_record_cls: Type[Any],
     calendar_change_record_cls: Type[Any],
@@ -303,6 +305,7 @@ def hydrate_world_state(
 ) -> Any:
     """Hydrate a world instance from serialized state."""
     saved_integer(world.year, "world.year")
+    data = data.copy()
     _discard_unsupported_era_runtime_fields(data)
     serialized_grid = list(data.get("grid", []))
     bundle_backed_structure = _hydrate_world_bundle_and_grid(world, data, serialized_grid)
@@ -325,5 +328,7 @@ def hydrate_world_state(
         world._seed_initial_location_name_history()
     world.normalize_after_load()
     world.assets = AssetLedger.from_dict(data.get("assets", {}))
-    validate_world_evidence(world, characters=False)
+    if character_data is not None:
+        hydrate_roster(world, character_data)
+    validate_world_evidence(world, characters=character_data is not None)
     return world

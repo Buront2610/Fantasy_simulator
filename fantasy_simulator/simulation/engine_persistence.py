@@ -209,31 +209,13 @@ class EnginePersistenceMixin:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]):
         """Rebuild simulation state without changing the caller's UI locale."""
-        from ..character import Character
         from ..world import World
 
         _validate_progress(data)
-        world = World.from_dict(data["world"])
-        characters = []
-        for char_data in data.get("characters", []):
-            character = Character.from_dict(
-                char_data,
-                location_resolver=world.resolve_location_id_from_name,
-            )
-            character.location_id = (
-                world.normalize_location_id(
-                    character.location_id,
-                    location_name=char_data.get("location"),
-                )
-                or character.location_id
-            )
-            characters.append(character)
-        world.characters = characters
-        validate_memberships(world._setting_bundle.world_definition, characters)
-        validate_rescue_care(world)
-        world.normalize_after_load()
-        from ..world_persistence.evidence import validate_world_evidence
-        validate_world_evidence(world, characters=True)
+        roster = data.get("characters", [])
+        if not isinstance(roster, list):
+            raise ValueError("characters must be a list")
+        world = World.from_dict(data["world"], character_data=roster)
         from ..adventure.cargo_validation import validate_cargo_shipments
         validate_cargo_shipments(world)
         _validate_active_journeys(world)

@@ -481,6 +481,18 @@ def test_patient_leaving_care_releases_rescue_reference(rescue_case, reason):
     assert "care_adventure_id" not in target.to_dict()
 
 
+def test_fallback_location_cannot_validate_a_missing_rescue_handoff(rescue_case):
+    sim, run, _, target = rescue_case
+    target.injury_status = "dying"
+    finish(sim, run)
+    assert target.care_adventure_id == run.adventure_id
+    saved = sim.to_dict()
+    patient = next(row for row in saved["characters"] if row["char_id"] == target.char_id)
+    patient["location_id"] = "missing"
+    with pytest.raises(ValueError, match="aftercare"):
+        Simulator.from_dict(saved)
+
+
 def test_care_must_reference_the_correct_completed_rescue(rescue_case):
     sim, run, hero, target = rescue_case
     finish(sim, run)

@@ -280,18 +280,13 @@ class World(
         )
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "World":
-        """Restore a World from a serialised dict.
+    def from_dict(
+        cls, data: Dict[str, Any], *, character_data: list[Dict[str, Any]] | None = None,
+    ) -> "World":
+        """Restore the world and optional simulator roster. An empty roster is checked like any other.
 
-        Uses ``_skip_defaults=True`` so construction stays inert until
-        the active source of truth is known. If an embedded
-        ``setting_bundle`` is present, world structure is rebuilt from
-        its site seeds and the serialized grid is treated as runtime
-        state to overlay onto those locations. Otherwise, the serialized
-        grid remains the compatibility source for structure.
-
-        If no terrain data is present in *data*, terrain/site/routes
-        are derived from the loaded grid via ``_build_terrain_from_grid()``.
+        Overlay runtime state onto compatible embedded site seeds, otherwise use
+        the saved grid as the structure. Derive missing terrain and routes from it.
         """
         world = cls(
             name=data["name"],
@@ -304,6 +299,7 @@ class World(
         return hydrate_world_state(
             world,
             data,
+            character_data=character_data,
             memorial_record_cls=MemorialRecord,
             world_event_record_cls=WorldEventRecord,
             calendar_change_record_cls=CalendarChangeRecord,
