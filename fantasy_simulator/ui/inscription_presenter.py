@@ -8,11 +8,29 @@ from ..assets.models import Artifact, AssetRef
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import RepairHistory, repair_history
-from ..world_language.inscriptions import reading_for
+from ..world_language.inscriptions import InscriptionReading, reading_for
+from ..world_language.studies import saved_reading
 
 if TYPE_CHECKING:
     from ..language.state import LanguageEvolutionRecord
     from ..world import World
+
+
+def lesson_word(reading: InscriptionReading, root: str) -> str:
+    for token in reading.text.tokens:
+        labels = token.glosses_ja if get_locale() == "ja" else token.glosses
+        if root in token.root_keys:
+            return labels[token.root_keys.index(root)]
+    raise ValueError("Missing lesson word")
+
+
+def study_plan(world: World, note_id: str, root: str) -> str:
+    note = world.get_event_by_id(note_id)
+    if not note:
+        raise ValueError("Missing study source")
+    word = lesson_word(saved_reading(note), root)
+    return tr("study.plan", reader=note.render_params["reader"], word=word,
+              year=note.year, month=note.month, day=note.day)
 
 
 def inscription_lines(world: World, item: Artifact, subject: AssetRef) -> list[str]:

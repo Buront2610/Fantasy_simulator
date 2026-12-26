@@ -9,6 +9,7 @@ from ..adventure.roadwork import current_order
 from ..assets.models import Artifact
 from ..assets.roadwork import RepairOrder
 from ..character import Character
+from ..character_model.life_stages import can_participate
 from ..i18n import tr
 from ..world_language.inscriptions import InscriptionReading, reading_for
 
@@ -40,7 +41,8 @@ class StudyOption:
 
 
 def _present(world: World, actor: Character) -> str | None:
-    if not actor.alive or actor.injury_status in ("serious", "dying"):
+    if (not actor.alive or actor.injury_status in ("serious", "dying")
+            or not can_participate(actor, world, "skill_training")):
         return None
     if actor.active_adventure_id:
         run = world.get_adventure_by_id(actor.active_adventure_id)
@@ -82,7 +84,9 @@ def _lessons(world: World, item: Artifact, base: StudyOption) -> list[StudyOptio
 
 
 def _surveys(world: World, item: Artifact, base: StudyOption, notes: list[WorldEventRecord]) -> list[StudyOption]:
-    if (base.reading.text.frame_key != "road_closed" or not base.reading.words
+    reader = world.get_character_by_id(base.reader_id)
+    if (reader is None or not can_participate(reader, world, "discovery")
+            or base.reading.text.frame_key != "road_closed" or not base.reading.words
             or base.site_id != item.origin_site_id):
         return []
     checked = [note.render_params.get("survey") for note in notes]

@@ -17,19 +17,27 @@ class AdventureObjective:
     status: str = "active"
     reason: str | None = None
     cargo: CargoLoad | None = None
+    study_root: str | None = None
 
     def validate(self) -> None:
-        if self.purpose not in ("explore", "rescue", "transport") or self.pace not in PACE_DURATION:
+        if self.purpose not in ("explore", "rescue", "transport", "study") or self.pace not in PACE_DURATION:
             raise ValueError("Unknown adventure purpose or pace")
         if self.status not in ("active", "rescued", "completed", "failed", "invalidated"):
             raise ValueError("Unknown objective status")
-        for value in (self.target_id, self.source_adventure_id, self.evidence_event_id, self.reason):
+        for value in (self.target_id, self.source_adventure_id, self.evidence_event_id, self.reason, self.study_root):
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError("Objective references must be nonempty strings")
         if (self.purpose == "rescue") != (self.target_id is not None):
             raise ValueError("Rescue requires a real target; exploration has no target")
         if (self.purpose == "transport") != (self.cargo is not None):
             raise ValueError("Transport requires a real cargo manifest")
+        if (self.purpose == "study") != (self.study_root is not None):
+            raise ValueError("A study trip must specify one word")
+        if self.study_root and (not self.evidence_event_id or self.source_adventure_id or self.status == "rescued"):
+            raise ValueError("A study trip needs a dated source")
+        self._validate_manifest()
+
+    def _validate_manifest(self) -> None:
         if self.cargo is not None:
             self.cargo.validate()
             if self.cargo.repair is not None and self.cargo.repair.closure_event_id != self.evidence_event_id:
@@ -41,6 +49,8 @@ class AdventureObjective:
 
     def to_dict(self) -> dict:
         result = asdict(self)
+        if self.study_root is None:
+            result.pop("study_root")
         if self.cargo is None:
             result.pop("cargo")
         elif self.cargo.repair is None:

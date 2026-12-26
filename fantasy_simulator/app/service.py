@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 
 from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
+from ..simulation.archive_visits import archive_visits, consult_copy
 from ..simulation.inscription_studies import study_inscription, study_options
 from ..simulation.transport_plans import cargo_destinations, cargo_options
 from ..world_event.models import WorldEventRecord
@@ -79,7 +80,7 @@ class FantasyAppService:
             if not self._simulator.resolve_adventure_choice(adventure_id, option):
                 raise ValueError("Adventure or choice is not available")
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
-        if command_name in ("get_inscription_studies", "study_inscription"):
+        if command_name in ("get_inscription_studies", "study_inscription", "consult_copy"):
             return self._result(command_name, self._studies(command_name, command))
         if command_name == "get_road_history":
             return self._result(command_name, {"repairs": [r.to_dict() for r in repair_history(self._simulator.world)]})
@@ -95,6 +96,17 @@ class FantasyAppService:
 
     def _studies(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
         sim = self._simulator
+        if name == "consult_copy":
+            if set(command) != {"command", "visit", "word"}:
+                raise ValueError("Expected an archive visit and one word")
+            visit = next((v for v in archive_visits(sim) if v.to_dict() == command["visit"]), None)
+            if visit is None:
+                raise ValueError("Unknown or stale archive visit")
+            result = consult_copy(sim, visit, _required_string(command, "word"))
+            if isinstance(result, WorldEventRecord):
+                return {"record_id": result.record_id, "days_advanced": 1,
+                        "choices": sim.get_pending_adventure_choices()}
+            return {"adventure_id": result.adventure_id, "days_advanced": 0}
         options = study_options(sim)
         if name == "get_inscription_studies":
             notes = []
@@ -109,7 +121,13 @@ class FantasyAppService:
                     "survey": dict(params["survey"]) if params["survey"] else None,
                     "causes": list(note.cause_event_ids),
                 })
-            return {"notes": notes, "options": [o.to_dict() for o in options], "cost_days": 1}
+            learned = [
+                {"record_id": r.record_id, "note_id": r.render_params["note_id"],
+                 "student_id": r.primary_actor_id, "taught_root": r.render_params["taught_root"]}
+                for r in sim.world.get_events_by_kind("archive_consulted")
+            ]
+            return {"notes": notes, "options": [o.to_dict() for o in options], "cost_days": 1,
+                    "visits": [v.to_dict() for v in archive_visits(sim)], "learned": learned}
         if set(command) != {"command", "option"}:
             raise ValueError("Expected a single study option")
         selected = next((o for o in options if o.to_dict() == command["option"]), None)

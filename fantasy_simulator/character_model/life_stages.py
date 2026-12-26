@@ -18,7 +18,7 @@ STAGES = ("child", "apprentice", "young", "prime", "middle", "old")
 APPRENTICE_EVENTS = frozenset({"meeting", "skill_training"})
 EVENTS = APPRENTICE_EVENTS | {
     "discovery", "journey", "battle", "marriage", "birth", "relationship_turning_point",
-    "adventure", "adventure_leader", "rescue", "transport",
+    "adventure", "adventure_leader", "rescue", "transport", "study",
 }
 RATIO_FIELDS = ("maturity_ratio", "prime_ratio", "middle_ratio", "old_ratio")
 

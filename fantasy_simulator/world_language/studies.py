@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ..adventure.archive import archive_reference, visit_source
 from ..assets.models import Artifact, AssetRef, identifier
 from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
@@ -39,6 +40,7 @@ def _source(world: Any, note: WorldEventRecord, reading: InscriptionReading) -> 
         raise ValueError("Inscription study refers to a different source")
     custody = world.assets.operations.get(key, {})
     reader = identifier(note.primary_actor_id, "reader")
+    identifier(params.get("reader"), "reader name")
     if (custody.get("kind") != "artifact_move" or custody.get("artifact_id") != item.artifact_id
             or custody.get("new_holder") != AssetRef("character", reader).to_dict()
             or custody["tick"] > note.absolute_day):
@@ -98,3 +100,76 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
         if note.cause_event_ids != expected:
             raise ValueError("Inscription study disagrees with its evidence")
         last[item.artifact_id] = note
+    _validate_visits(world, records, characters)
+
+
+def _validate_visits(world: Any, records: dict[str, WorldEventRecord], characters: bool) -> None:
+    starts: dict[str, WorldEventRecord] = {}
+    finished: set[str] = set()
+    notes: dict[str, WorldEventRecord] = {}
+    learned: set[tuple[str, str, str]] = set()
+    for event in records.values():
+        params = event.render_params
+        if event.kind == "inscription_studied":
+            notes[event.record_id] = event
+        if event.kind == "adventure_started" and "archive" in params:
+            key = identifier(params.get("adventure_id"), "study adventure")
+            if not isinstance(params["archive"], dict) or key in starts:
+                raise ValueError("Invalid archive departure")
+            _validate_visit_evidence(world, event, params["archive"], notes, characters)
+            starts[key] = event
+        if event.kind != "archive_consulted":
+            continue
+        _validate_visit_evidence(world, event, params, notes, characters)
+        lesson = (event.primary_actor_id or "", params["artifact_id"], params["taught_root"])
+        if lesson in learned:
+            raise ValueError("Repeated archive lesson")
+        learned.add(lesson)
+        if "adventure_id" not in params:
+            continue
+        _match_departure(event, starts, finished)
+    if characters:
+        _validate_visit_state(world, starts, finished)
+
+
+def _match_departure(
+    event: WorldEventRecord, starts: dict[str, WorldEventRecord], finished: set[str],
+) -> None:
+    params = event.render_params
+    key = identifier(params["adventure_id"], "study adventure")
+    start = starts.get(key)
+    if (not start or key in finished or start.primary_actor_id != event.primary_actor_id
+            or start.absolute_day >= event.absolute_day
+            or any(params.get(k) != v for k, v in start.render_params["archive"].items())):
+        raise ValueError("Reading has no matching study departure")
+    finished.add(key)
+
+
+def _validate_visit_state(world: Any, starts: dict[str, WorldEventRecord], finished: set[str]) -> None:
+    for run in [*world.active_adventures, *world.completed_adventures]:
+        start = starts.get(run.adventure_id)
+        evidence = visit_source(world, run)
+        if not evidence and not start:
+            continue
+        if (not evidence or not start or start.render_params["archive"] != evidence
+                or start.primary_actor_id != run.character_id or start.location_id != run.origin
+                or (run.objective.status == "completed") != (run.adventure_id in finished)):
+            raise ValueError("Inconsistent archive visit and reading")
+
+
+def _validate_visit_evidence(
+    world: Any, event: WorldEventRecord, params: dict[str, Any], notes: dict[str, WorldEventRecord], characters: bool,
+) -> None:
+    key = identifier(params.get("note_id"), "archive note")
+    student = identifier(event.primary_actor_id, "student")
+    note = notes.get(key)
+    if (not note or key not in event.cause_event_ids or note.absolute_day >= event.absolute_day
+            or event.secondary_actor_ids
+            or ("adventure_id" not in event.render_params and event.cause_event_ids != [key])):
+        raise ValueError("Missing earlier archive note")
+    root = identifier(params.get("taught_root"), "study root")
+    reference = archive_reference(note, root, student)
+    if (any(params.get(k) != v for k, v in reference.items())
+            or (characters and world.get_character_by_id(student) is None)
+            or (event.kind == "archive_consulted" and note.location_id != event.location_id)):
+        raise ValueError("Wrong witness, student or archive")

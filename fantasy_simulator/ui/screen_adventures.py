@@ -9,7 +9,7 @@ from ..simulation.adventure_objectives import rescue_dispatch
 from ..world import World
 from ..world_history.repairs import repair_history
 from .combat_log_presenter import combat_log_lines_for_adventure
-from .inscription_presenter import repair_history_lines
+from .inscription_presenter import repair_history_lines, study_plan
 from .presenters import AdventurePresenter
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext, _default_ctx
@@ -49,15 +49,11 @@ def _show_adventure_summaries(sim: Any, ctx: UIContext | None = None) -> None:
         status = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
         origin_name = sim.world.location_name(run.origin)
         dest_name = sim.world.location_name(run.destination)
-        if run.is_party:
-            leader_display = _party_display_names(sim.world, run)
-            policy_label = (tr("adventure.plan_label",
-                               purpose=tr(f"adventure.purpose_{run.objective.purpose}"),
-                               pace=tr(f"adventure.pace_{run.objective.pace}"))
-                            if run.objective is not None else tr(f"policy_{run.policy}"))
-        else:
-            leader_display = run.character_name
-            policy_label = ""
+        leader_display = _party_display_names(sim.world, run) if run.is_party else run.character_name
+        policy_label = tr(f"policy_{run.policy}") if run.is_party else ""
+        if run.objective is not None:
+            policy_label = tr("adventure.plan_label", purpose=tr(f"adventure.purpose_{run.objective.purpose}"),
+                              pace=tr(f"adventure.pace_{run.objective.pace}"))
         view = AdventureSummaryView(
             title=leader_display,
             status=status,
@@ -97,8 +93,14 @@ def _rescue_detail(world: World, run: Any) -> str:
     return tr("adventure.rescue_unconfirmed", target=name)
 
 
-def _print_cargo_details(world: World, run: Any, ctx: UIContext) -> None:
-    if run.objective is None or run.objective.cargo is None:
+def _print_objective_details(world: World, run: Any, ctx: UIContext) -> None:
+    if run.objective is None:
+        return
+    if clue := _rescue_detail(world, run):
+        ctx.out.print_line(clue)
+    if run.objective.purpose == "study":
+        ctx.out.print_line(study_plan(world, run.objective.evidence_event_id, run.objective.study_root))
+    if run.objective.cargo is None:
         return
     ctx.out.print_line(_cargo_manifest(world, run))
     if run.objective.cargo.repair:
@@ -151,9 +153,7 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
             out.print_line(f"  {tr('party_policy_label'):<11}: {tr(f'policy_{run.policy}')}")
         out.print_line(f"  {tr('party_supply_label'):<11}: {tr(f'supply_{run.supply_state}')}")
     out.print_line(f"  {tr('state'):<11}: {tr(f'state_{run.state}')}")
-    if clue := _rescue_detail(sim.world, run):
-        out.print_line(clue)
-    _print_cargo_details(sim.world, run, ctx)
+    _print_objective_details(sim.world, run, ctx)
     out.print_line(
         f"  {tr('outcome'):<11}: {tr(f'outcome_{run.outcome}') if run.outcome else tr('unresolved')}"
     )

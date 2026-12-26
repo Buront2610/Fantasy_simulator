@@ -26,7 +26,7 @@ def _courier(world: World, key: str, home: str, skill: str, language: str) -> No
         tr(f"crossroads.{key}"), 27, "Male" if key == "ivo" else "Female", "Human", "Warrior",
         char_id=key, location_id=home, residence_location_id=home,
         strength=55, constitution=58, intelligence=47, dexterity=50, wisdom=52, charisma=46,
-        skills={"Swordsmanship": 2, skill: 3}, known_languages={language: 62},
+        skills={"Swordsmanship": 2, skill: 3}, known_languages={language: 45 if key == "mira" else 62},
     )
     world.add_character(actor)
     resource, quantity = ("moon_silver", ROAD_SILVER) if key == "mira" else ("monster_trophy", 1)

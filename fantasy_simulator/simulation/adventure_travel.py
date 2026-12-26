@@ -90,9 +90,12 @@ class TransportEstimate(NamedTuple):
 
 
 def estimate_transport(world: Any, carrier: Any, destination: str, interval: int, *,
-                       after_repair: dict[str, tuple[TravelLeg, ...]] | None = None) -> TransportEstimate:
+                       after_repair: dict[str, tuple[TravelLeg, ...]] | None = None,
+                       network: dict[str, tuple[TravelLeg, ...]] | None = None,
+                       purpose: str = "transport") -> TransportEstimate:
     """Single-carrier, standard pace. No encounter rolls, bookings, or inventory changes."""
-    network = capture_travel_network(world)
+    if network is None:
+        network = capture_travel_network(world)
     outward = shortest_itinerary(network, carrier.location_id, destination)
     homeward = shortest_itinerary(network, destination, carrier.location_id)
     if not outward or not homeward:
@@ -102,7 +105,7 @@ def estimate_transport(world: Any, carrier: Any, destination: str, interval: int
     if not actual_return:
         raise ValueError("Repair forecast requires a return route")
     scout = capability([carrier], "scout").score
-    travel, work = mission_intervals("transport", interval, world._setting_bundle.world_definition.route_days_per_cost)
+    travel, work = mission_intervals(purpose, interval, world._setting_bundle.world_definition.route_days_per_cost)
 
     def days(legs: list[TravelLeg]) -> int:
         return sum(_leg_days(leg, travel, PACE_DURATION["standard"], scout) for leg in legs)

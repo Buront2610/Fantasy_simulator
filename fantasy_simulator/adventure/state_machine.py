@@ -18,6 +18,7 @@ from .hazards import (
 )
 from .policy import AdventurePolicyEngine, hazard_threshold
 from .rescue import perform_rescue
+from .archive import consult_archive
 from .protocols import AdventureRunLike
 from .roles import capability
 from .rewards import find_discovery
@@ -36,12 +37,20 @@ def _finish_at_destination(world: "World", run: AdventureRunLike,
     """An unharmed party can hand over the cargo or treat the patient before leaving."""
     if hazard is not None and hazard.facts[0].kind != "adventure_encounter":
         return hazard
-    work = deliver_cargo(world, run) or perform_rescue(world, run)
+    work = deliver_cargo(world, run) or perform_rescue(world, run) or consult_archive(world, run)
     if work is None or hazard is None:
         return work or hazard
     return AdventureStepResult(
         work.adventure_id, work.new_state, hazard.facts + work.facts, hazard.summaries + work.summaries,
     )
+
+
+def _most_urgent_member(world: "World", run: AdventureRunLike, leader: "Character") -> "Character":
+    """Treatment or deterioration on the road can supersede the run's injury report."""
+    members = [world.get_character_by_id(member_id) for member_id in run.member_ids]
+    current = [member for member in members if member is not None] or [leader]
+    health_order = {"none": 0, "injured": 1, "serious": 2, "dying": 3}
+    return min(current, key=lambda m: (m.alive, -health_order[m.injury_status], m.char_id))
 
 
 class AdventureStateMachine:
@@ -203,14 +212,7 @@ class AdventureStateMachine:
         history_target = character
         kind: AdventureFactKind
         kind, summary_key, severity = "adventure_death", "summary_adventure_died", 5
-        # Character owns current health; the run may still describe an injury since treated or worsened.
-        members = [world.get_character_by_id(member_id) for member_id in self.run.member_ids]
-        current_members = [member for member in members if member is not None] or [character]
-        health_order = {"none": 0, "injured": 1, "serious": 2, "dying": 3}
-        injured_member = min(
-            current_members,
-            key=lambda member: (member.alive, -health_order[member.injury_status], member.char_id),
-        )
+        injured_member = _most_urgent_member(world, self.run, character)
         self.run.injury_status = injured_member.injury_status
         self.run.injury_member_id = injured_member.char_id if injured_member.injury_status != "none" else None
         if self.run.outcome != "death":
@@ -228,6 +230,11 @@ class AdventureStateMachine:
                 summary = tr("summary_returned_injured", name=injured_member.name, destination=destination_name)
                 detail = tr("detail_returned_injured", name=injured_member.name, origin=origin_name)
                 history_target = injured_member
+            elif (self.run.objective is not None and self.run.objective.purpose == "study"
+                  and self.run.objective.status == "completed"):
+                self.run.outcome = "safe_return"
+                kind, summary_key, severity = "adventure_study_returned", "summary_adventure_study_returned", 2
+                summary = detail = tr(summary_key, name=self.run.character_name, destination=destination_name)
             elif self.run.loot_summary:
                 self.run.outcome = "safe_return"
                 kind, summary_key, severity = "adventure_returned", "summary_returned_safely", 2

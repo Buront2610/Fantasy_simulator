@@ -16,7 +16,7 @@ MAX_RESCUE_DAYS = 7
 def mission_intervals(purpose: str, step_days: int, route_days: int | None) -> tuple[int, int]:
     """Days per route cost unit and per task. Preserve accelerated simulation settings."""
     travel = min(step_days, DEFAULT_ROUTE_DAYS) if route_days is None else route_days
-    if purpose == "transport":
+    if purpose in ("transport", "study"):
         return travel, 1
     return travel, min(step_days, MAX_RESCUE_DAYS if purpose == "rescue" else MAX_SURVEY_DAYS)
 

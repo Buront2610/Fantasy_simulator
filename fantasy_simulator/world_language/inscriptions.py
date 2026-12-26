@@ -143,15 +143,25 @@ def read_inscription(world: World, item: Artifact, known: Mapping[str, int]) -> 
     return _reading(grammar, original, known)
 
 
+def learned_words(world: World, item: Artifact, reader: Character) -> frozenset[str]:
+    """Words witnessed directly or in an archived reading of this particular source."""
+    taught = frozenset(
+        note.render_params["taught_root"] for note in world.get_events_by_kind("inscription_studied")
+        if reader.char_id in note.secondary_actor_ids and note.render_params["artifact_id"] == item.artifact_id
+    )
+    taught |= frozenset(
+        entry.render_params["taught_root"] for entry in world.get_events_by_kind("archive_consulted")
+        if entry.primary_actor_id == reader.char_id and entry.render_params["artifact_id"] == item.artifact_id
+    )
+    return taught
+
+
 def reading_for(world: World, item: Artifact, reader: Character) -> InscriptionReading | None:
     """A lesson follows the person, but is evidence only for the particular source."""
     current = read_inscription(world, item, reader.known_languages)
     if current is None or current.recognized_roots is None:
         return current
-    taught = frozenset(
-        note.render_params["taught_root"] for note in world.get_events_by_kind("inscription_studied")
-        if reader.char_id in note.secondary_actor_ids and note.render_params["artifact_id"] == item.artifact_id
-    )
+    taught = learned_words(world, item, reader)
     if not taught:
         return current
     return replace(current, proficiency=max(35, current.proficiency), recognized_roots=current.words | taught)

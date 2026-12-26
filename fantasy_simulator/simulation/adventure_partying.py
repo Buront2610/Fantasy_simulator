@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, List
 from math import ceil
 
 from ..character_model.life_stages import can_depart, require_departure
+from ..adventure.archive import visit_source
 from ..adventure.schedule import AdventureSchedule, mission_intervals
 from ..adventure.cargo import load_cargo
 from ..adventure.roadwork import assigned_repair
@@ -191,6 +192,9 @@ class AdventureStartMixin:
             params: dict[str, Any] = {"asset_operations": asset_operations} if asset_operations else {}
             if objective.purpose == "rescue":
                 params.update(rescue_dispatch_params(self.world, run))
+            if objective.purpose == "study":
+                params.update(archive=visit_source(self.world, run), adventure_id=run.adventure_id,
+                              cause_event_id=objective.evidence_event_id)
             repair = assigned_repair(run)
             if repair is not None:
                 params["repair"] = repair.to_dict()
