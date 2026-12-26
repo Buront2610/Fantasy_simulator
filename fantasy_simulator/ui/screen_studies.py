@@ -8,7 +8,6 @@ from ..app.archive_visits import ArchiveVisit, archive_visits, consult_copy
 from ..app.estate_visits import EstateVisit, copy_estate, estate_visits
 from ..app.inscription_studies import StudyOption, study_inscription, study_options
 from ..app.writers import MAX_FOLLOW_YEARS, WriterHistory, follow_writer, writer_history, writers
-from ..simulation.adventure_travel import TransportEstimate
 from ..world import World
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
@@ -127,10 +126,11 @@ def _visit_summary(world: World, visit: ArchiveVisit, ctx: UIContext, index: int
     reading = saved_reading(note)
     meanings = " / ".join(lesson_word(reading, word) for word in visit.words)
     ctx.out.print_dim(f"   {reading.text.surface}   {meanings or tr('study.no_lesson')}")
-    _print_journey(world, visit.travel, ctx)
+    _print_journey(world, visit, ctx)
 
 
-def _print_journey(world: World, travel: TransportEstimate | None, ctx: UIContext) -> None:
+def _print_journey(world: World, visit: ArchiveVisit | EstateVisit, ctx: UIContext) -> None:
+    travel = visit.travel
     cost = tr("study.local")
     if travel:
         route = " → ".join(world.location_name(site) for site in travel.route)
@@ -249,7 +249,7 @@ def _choose_estate(sim: Simulator, ctx: UIContext, visits: list[EstateVisit]) ->
             raise ValueError("Missing reader")
         details = tr("estate.plan", name=reader.name, count=visit.words_recognized)
         ctx.out.print_line(f"{index}. {details}")
-        _print_journey(world, visit.travel, ctx)
+        _print_journey(world, visit, ctx)
     ctx.out.print_warning(tr("estate.risk"))
     choice = _get_numeric_choice(tr("estate.confirm"), len(plans), ctx=ctx, retry=True)
     if choice is None:

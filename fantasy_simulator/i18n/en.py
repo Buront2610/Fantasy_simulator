@@ -542,7 +542,7 @@ TEXT_EN: Dict[str, str] = {
     'family_tree_past_marriage': 'marriage ended by death, year unknown',
     'family_tree_unverified_marriage': 'marriage unconfirmed',
     'roster_profile_past_spouse': 'Past spouse · {name}',
-    'roster_profile_unverified_spouse': 'Reported spouse (unconfirmed) · {name}',
+    'roster_profile_unverified_spouse': 'Spouse: {name} (unconfirmed)',
     'family_tree_family_pair': 'family pair',
     'family_tree_couple_line': '{partner1} + {partner2} [{status}] children={count} bond={relationship}',
     'family_tree_relationship_unknown': 'unknown',

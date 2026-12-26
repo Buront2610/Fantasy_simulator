@@ -99,9 +99,12 @@ def _hydrate_world_bundle_and_grid(world: Any, data: Dict[str, Any], serialized_
 
 def _hydrate_event_records(world: Any, data: Dict[str, Any], world_event_record_cls: Type[Any]) -> None:
     """Restore canonical event records and normalize location references."""
-    world.event_records = [
-        world_event_record_cls.from_dict(r) for r in data.get("event_records", [])
-    ]
+    records = []
+    for payload in data.get("event_records", []):
+        if not isinstance(payload, dict) or "record_id" not in payload:
+            raise ValueError("Saved event must include a record_id")
+        records.append(world_event_record_cls.from_dict(payload))
+    world.event_records = records
     world.event_records = normalize_event_record_locations(
         world.event_records,
         world.normalize_location_id,

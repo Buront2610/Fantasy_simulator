@@ -273,8 +273,11 @@ class WorldEventRecord:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "WorldEventRecord":
+        # Standalone pre-ID records are still valid inputs. World history requires
+        # migrated IDs at hydration so that saved references can never be reassigned.
+        record_id = data["record_id"] if "record_id" in data else generate_record_id()
         return cls(
-            record_id=cls._validate_string_payload(data.get("record_id"), "record_id"),
+            record_id=cls._validate_string_payload(record_id, "record_id"),
             kind=cls._validate_string_payload(data.get("kind", "generic"), "kind"),
             year=cls._validate_int_payload(data.get("year", 0), "year"),
             month=cls._validate_int_payload(data.get("month", 1), "month"),

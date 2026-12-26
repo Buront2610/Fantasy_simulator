@@ -63,6 +63,9 @@ def test_unverified_link_is_retained_but_not_counted_as_a_current_marriage(famil
     view = build_family_tree(family)
     assert view.married_couple_count == 1
     assert tr("family_tree_unverified_marriage") in " ".join(render_family_tree_lines(family))
+    name = b.name if spouse == b.char_id else tr("kinship.missing_person", id=spouse)
+    assert tr("roster_profile_unverified_spouse", name=name) in profile_family_lines(family, a)
+    assert tr("roster_profile_spouse", name=name) not in profile_family_lines(family, a)
 
 
 def test_self_spouse_rejected_before_save_and_after_merging_legacy_fields(family):
