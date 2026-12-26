@@ -229,4 +229,19 @@ def learned_words(world: World, item: Artifact, reader: Character) -> frozenset[
 
 def reading_for(world: World, item: Artifact, reader: Character) -> InscriptionReading | None:
     """A lesson follows the person, but is evidence only for the particular source."""
-    return read_inscription(world, item, reader.known_languages, remembered=learned_words(world, item, reader))
+    reading = read_inscription(world, item, reader.known_languages, remembered=learned_words(world, item, reader))
+    if reading is None or reading.proficiency >= 75:
+        return reading
+
+    # The author can recognize a construction they translated on this very copy.
+    # Even knowing every root from another person's lessons is not such a record.
+    direct = reader.known_languages.get(reading.text.language_key, 0)
+    if direct >= 75 and any(
+        note.primary_actor_id == reader.char_id
+        and note.render_params["artifact_id"] == item.artifact_id
+        and note.render_params["proficiency"] >= 75
+        and note.render_params["original"] == reading.text.to_dict()
+        for note in world.get_events_by_kind("inscription_studied")
+    ):
+        return InscriptionReading(reading.text, direct)
+    return reading

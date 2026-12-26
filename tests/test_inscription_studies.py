@@ -420,3 +420,28 @@ def test_comparison_ignores_unrelated_words_and_later_scheduled_sounds(game):
         LanguageEvolutionRecord(world.year + 1, original.language_key, source_token="a", target_token="e"),
     ])
     assert api.handle_command(request).data["notes"][0] == before
+
+
+def test_author_can_recall_a_whole_translation_after_grammar_drift_but_another_reader_cannot(game):
+    world = game.world
+    ivo = world.get_character_by_id("ivo")
+    ivo.known_languages = {"aethic_common": 90}
+    option = next(o for o in study_options(game) if o.reader_id == "ivo" and o.survey is None)
+    note = study_inscription(game, option)
+    assert saved_reading(note).proficiency == 90
+    world.language_evolution_history.append(LanguageEvolutionRecord(
+        world.year, "aethic_common", kind="morphology", payload={"morpheme_key": "PST", "form": "zzz"},
+    ))
+    world = Simulator.from_dict(game.to_dict()).world
+    item = world.assets.artifacts[option.artifact_id]
+    author = world.get_character_by_id("ivo")
+    stranger = world.get_character_by_id("tess")
+    stranger.known_languages = dict(author.known_languages)
+    reading = reading_for(world, item, stranger)
+    assert reading.words == option.reading.words and reading.proficiency < 75
+    assert reading_for(world, item, author).proficiency == 90
+    another = replace(item, artifact_id="other-copy")
+    assert reading_for(world, another, author).proficiency < 75
+    author.known_languages.clear()
+    assert reading_for(world, item, author).proficiency < 75
+    assert reading_for(world, item, author).words == option.reading.words
