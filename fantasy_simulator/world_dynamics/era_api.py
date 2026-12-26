@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, MutableMapping, Optional
 
-from ..world_event.api import WorldChangeRecording
+from ..world_event.api import WorldChangeRecording, WorldEventRecorderPort
 from ..world_event.models import WorldEventRecord
 from ..world_event.scores import world_score_changes
 from ..world_core.ids import EraKey, EventRecordId
@@ -74,7 +74,9 @@ class WorldEraMixin:
             fallback_description: str,
         ) -> str: ...
 
-        def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
+        def world_change_event_recorder(
+            self, recording: WorldChangeRecording | None = None,
+        ) -> WorldEventRecorderPort: ...
 
     def _current_era_key_from_setting_bundle(self) -> str:
         bundle = getattr(self, "_setting_bundle", None)

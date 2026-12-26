@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Container, Dict, Iterable, List, Optional, Tuple
 
-from ..world_event.api import WorldChangeRecording
+from ..world_event.api import WorldChangeRecording, WorldEventRecorderPort
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
 from ..world_core.ids import EventRecordId, FactionId, LocationId, RouteId
@@ -95,7 +95,9 @@ class WorldConflictMixin:
         @property
         def location_ids(self) -> List[str]: ...
 
-        def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
+        def world_change_event_recorder(
+            self, recording: WorldChangeRecording | None = None,
+        ) -> WorldEventRecorderPort: ...
 
     def _faction_aliases(self) -> dict[str, str]:
         entries = self._setting_bundle.world_definition.faction_entries()
@@ -268,7 +270,10 @@ class WorldMemoryMixin:
         def _faction_aliases(self) -> dict[str, str]: ...
         def get_travel_neighboring_locations(self, location_id: str) -> List[LocationState]: ...
         def record_event(self, record: WorldEventRecord) -> WorldEventRecord: ...
-        def world_change_event_recorder(self, recording: WorldChangeRecording | None = None) -> Any: ...
+
+        def world_change_event_recorder(
+            self, recording: WorldChangeRecording | None = None,
+        ) -> WorldEventRecorderPort: ...
 
     def _route_location_name(self, location_id: str) -> str:
         location = self._location_id_index.get(location_id)

@@ -84,3 +84,42 @@ def test_lowering_limit_evicts_oldest_optional_rows_and_archives_only_pruned_cau
     assert "cause_event_id" not in after.render_params
     assert before.cause_event_ids == ["first", "middle", "third"]
     assert before.render_params["cause_event_id"] == "first"
+
+
+def test_world_change_rollback_restores_trimmed_rows_and_rebuilds_stale_indexes():
+    from random import Random
+
+    from fantasy_simulator.world_event.api import WorldChangeRecording
+
+    world = World()
+    world.MAX_EVENT_RECORDS = 2
+    site = world.get_location_by_id("loc_thornwood")
+    first = event("first")
+    effect = event("effect", causes=["first"])
+    world.event_records = [first, effect]
+    site.recent_event_ids = ["first", "effect"]
+    assert world.get_event_by_id("first") is first
+    # Compatibility edits may replace a row after a read. Its indexes are now stale.
+    original = event("origin")
+    world.event_records[0] = original
+    effect.cause_event_ids = ["origin"]
+    site.recent_event_ids[0] = "origin"
+    recording = WorldChangeRecording(id_rng=Random(132), absolute_day=7, calendar_key="")
+    recorder = world.world_change_event_recorder(recording)
+    snapshot = recorder.snapshot()
+    new = event("provisional")
+    new.location_id = site.id
+    ids = []
+    for _ in range(2):
+        added = recorder.record(new)
+        ids.append(added.record_id)
+        assert world.get_event_by_id("origin") is None
+        assert world.get_event_by_id("effect") is not effect
+        assert site.recent_event_ids == ["effect", added.record_id]
+        recorder.restore(snapshot)
+        assert world._event_index.record_ids == {"origin", "effect"}
+        assert world.get_event_by_id("effect") is effect
+        assert world.get_event_causes("effect") == [original]
+        assert world.get_event_by_id(added.record_id) is None
+        assert site.recent_event_ids == ["origin", "effect"]
+    assert ids[0] == ids[1]
