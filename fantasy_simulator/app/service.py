@@ -7,8 +7,10 @@ from collections import Counter
 from collections.abc import Mapping
 from typing import Any, Dict, List
 
-from ..world_event.models import WorldEventRecord
+from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
+from ..simulation.transport_plans import cargo_destinations, cargo_options
+from ..world_event.models import WorldEventRecord
 from .contracts import AppCommandResult, EventSummaryView, WorldDashboardSnapshot
 
 
@@ -67,6 +69,8 @@ class FantasyAppService:
                                                "choices": self._simulator.get_pending_adventure_choices()})
         if command_name == "get_pending_choices":
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
+        if command_name in ("get_cargo_options", "estimate_cargo_transport", "start_cargo_transport"):
+            return self._result(command_name, self._transport(command_name, command))
         if command_name in ("resolve_choice", "delegate_choice"):
             adventure_id = _required_string(command, "adventure_id")
             option = _required_string(command, "option") if command_name == "resolve_choice" else None
@@ -82,6 +86,39 @@ class FantasyAppService:
             ]
             return self._result(command_name, {"record_id": record_id, "causes": causes, "effects": effects})
         raise ValueError(f"Unknown app command: {command_name!r}")
+
+    def _transport(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
+        sim = self._simulator
+        if name == "get_cargo_options":
+            loads = []
+            for actor, resource, source, quantity in cargo_options(sim.world):
+                sites, repairs = cargo_destinations(sim.world, actor, resource, quantity)
+                loads.append({
+                    "carrier_id": actor.char_id, "resource": resource, "source_kind": source, "maximum": quantity,
+                    "destinations": sites, "repairs": [sim.preview_road_repair(actor, r).to_dict() for r in repairs],
+                })
+            return {"loads": loads}
+        carrier_id = _required_string(command, "carrier_id")
+        destination = _required_string(command, "destination")
+        order = RepairOrder.from_dict(command["repair"]) if command.get("repair") is not None else None
+        if order and order.destination != destination:
+            raise ValueError("Order and delivery destinations differ")
+        if name == "estimate_cargo_transport":
+            if order is None:
+                return {"transport": sim.estimate_cargo_transport(carrier_id, destination).to_dict()}
+            actor = sim.world.get_character_by_id(carrier_id)
+            if actor is None:
+                raise ValueError("Unknown carrier")
+            return sim.preview_road_repair(actor, order).to_dict()
+        allowed = {"command", "carrier_id", "destination", "resource", "quantity", "source_kind", "repair"}
+        if command.keys() - allowed:
+            raise ValueError("Unknown cargo field")
+        run = sim.start_cargo_transport(
+            carrier_id, destination, _required_string(command, "resource"),
+            _required_non_negative_int(command, "quantity"),
+            source_kind=_required_string(command, "source_kind"), repair=order,
+        )
+        return {"adventure_id": run.adventure_id}
 
     def _result(self, command_name: str, data: Dict[str, Any]) -> AppCommandResult:
         result = AppCommandResult(ok=True, command=command_name, data=data)

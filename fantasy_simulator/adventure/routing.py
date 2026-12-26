@@ -47,6 +47,16 @@ def shortest_itinerary(network: dict[str, tuple[TravelLeg, ...]], origin: str,
     return None
 
 
+def with_reopened_road(network: dict[str, tuple[TravelLeg, ...]], road: TravelLeg) -> dict[str, tuple[TravelLeg, ...]]:
+    """Forecast a single bidirectional reopening without editing the live route graph."""
+    result = network.copy()
+    reverse = TravelLeg(road.destination, road.origin, road.cost, road.route_id)
+    for leg in (road, reverse):
+        result[leg.origin] = tuple(sorted((*network[leg.origin], leg),
+                                          key=lambda edge: (edge.destination, edge.route_id or "")))
+    return result
+
+
 def leg_is_passable(network: dict[str, tuple[TravelLeg, ...]], leg: TravelLeg) -> bool:
     return any(edge.destination == leg.destination and edge.route_id == leg.route_id
                for edge in network.get(leg.origin, ()))

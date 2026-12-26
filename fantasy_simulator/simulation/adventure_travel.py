@@ -85,14 +85,22 @@ class TransportEstimate(NamedTuple):
     returning: int
     budget: int
 
+    def to_dict(self) -> dict[str, Any]:
+        return {**self._asdict(), "route": list(self.route)}
 
-def estimate_transport(world: Any, carrier: Any, destination: str, interval: int) -> TransportEstimate:
+
+def estimate_transport(world: Any, carrier: Any, destination: str, interval: int, *,
+                       after_repair: dict[str, tuple[TravelLeg, ...]] | None = None) -> TransportEstimate:
     """Single-carrier, standard pace. No encounter rolls, bookings, or inventory changes."""
     network = capture_travel_network(world)
     outward = shortest_itinerary(network, carrier.location_id, destination)
     homeward = shortest_itinerary(network, destination, carrier.location_id)
     if not outward or not homeward:
         raise ValueError("No round trip is available")
+    # Stock the trip for a failed repair as well. Only a successful job earns the shortcut.
+    actual_return = shortest_itinerary(after_repair, destination, carrier.location_id) if after_repair else homeward
+    if not actual_return:
+        raise ValueError("Repair forecast requires a return route")
     scout = capability([carrier], "scout").score
     travel, work = mission_intervals("transport", interval, world._setting_bundle.world_definition.route_days_per_cost)
 
@@ -101,7 +109,7 @@ def estimate_transport(world: Any, carrier: Any, destination: str, interval: int
 
     return TransportEstimate(
         (carrier.location_id, *(leg.destination for leg in outward)),
-        days(outward), work, days(homeward), _mission_budget(outward, homeward, travel, work),
+        days(outward), work, days(actual_return), _mission_budget(outward, homeward, travel, work),
     )
 
 

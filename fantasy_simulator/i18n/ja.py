@@ -20,6 +20,11 @@ TEXT_JA: Dict[str, str] = {
     'repair.option': '【修復】{destination} 側から {other} への道に月銀{quantity}個を使う。{effect}',
     'repair.compare': '両地点の移動は今の迂回路で{detour}日、直通で{direct}日。',
     'repair.reconnect': '現在は行き来できません。開通すれば片道{direct}日。',
+    'repair.waiting': ('{name}は{site}で{home}への帰路を待っています。待機打ち切りまで{remaining}日、'
+                       '開通まで約{duration}日。{outlook}'),
+    'repair.in_time': '遅れがなければ間に合う見込みです。',
+    'repair.late': 'この便では間に合わない見込みです。',
+    'repair.return_plan': '復路は開通後の見積もりです。補給は工事が失敗しても戻れる分を積みます。',
     'repair.confirm': (
         '{name}の月銀{quantity}個を、{destination}と{other}を結ぶ道の修復時に消費します。'
         '先に開通したら修復を中止。下の見積もりは現在の道で往復する場合です。'

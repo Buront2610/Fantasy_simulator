@@ -20,6 +20,11 @@ TEXT_EN: Dict[str, str] = {
     'repair.option': '[Repair] Spend {quantity} moon silver at {destination} on the road to {other}. {effect}',
     'repair.compare': 'Travel between these sites takes {detour} days by detour, {direct} days directly.',
     'repair.reconnect': 'No connection now. The repaired link would take {direct} days one way.',
+    'repair.waiting': ('{name} is waiting at {site} for a way back to {home}. The party will take shelter '
+                       'in {remaining} days. Repairs would take about {duration} days. {outlook}'),
+    'repair.in_time': 'The shipment should arrive in time if there are no delays.',
+    'repair.late': 'This shipment is unlikely to make it in time.',
+    'repair.return_plan': 'The return estimate uses the repaired road network. Supplies cover a failed repair too.',
     'repair.confirm': (
         'Spend {quantity} of {name}’s moon silver to repair the road between {destination} and {other} on arrival. '
         'If it reopens first, the order lapses. Estimates use current roads both ways.'

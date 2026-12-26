@@ -9,8 +9,7 @@ from ..adventure.roadwork import latest_route_change
 from ..adventure.roles import capability
 from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..adventure.schedule import PACE_DURATION
-from ..assets.roadwork import RepairOrder, validate_repair_events
-from ..i18n import tr
+from ..assets.roadwork import validate_repair_events
 from .adventure_travel import _leg_days, plan_departure
 
 
@@ -62,17 +61,6 @@ def _alternative_days(network: Any, leg: TravelLeg, interval: int, pace: float, 
     if not detour:
         return None
     return sum(_leg_days(edge, interval, pace, scout) for edge in detour)
-
-
-def preview_repair(world: Any, order: RepairOrder, carrier: Any, interval: int) -> str:
-    route = next(edge for edge in world.get_routes_for_site(order.destination) if edge.route_id == order.route_id)
-    leg = TravelLeg(order.destination, order.other_end, route.distance * route.base_cost, route.route_id)
-    scout = capability([carrier], "scout").score
-    direct = _leg_days(leg, interval, 1.0, scout)
-    detour = _alternative_days(capture_travel_network(world), leg, interval, 1.0, scout)
-    if detour is None:
-        return tr("repair.reconnect", direct=direct)
-    return tr("repair.compare", direct=direct, detour=detour)
 
 
 def _recent_repair(world: Any, run: Any, route_id: str) -> tuple[Any, Any] | None:

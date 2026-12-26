@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from ..assets.roadwork import RepairOrder
     from ..world import World
     from ..world_event.models import WorldEventRecord
+    from .transport_plans import RepairForecast
 
 
 # Maximum party size for auto-formed parties
@@ -62,11 +63,9 @@ class AdventureStartMixin:
             raise ValueError("Unknown carrier")
         return estimate_transport(self.world, carrier, destination, self._adventure_interval())
 
-    def preview_road_repair(self, carrier: Character, repair: RepairOrder) -> str:
-        from .roadwork import preview_repair
-        days, _ = mission_intervals("transport", self._adventure_interval(),
-                                    self.world._setting_bundle.world_definition.route_days_per_cost)
-        return preview_repair(self.world, repair, carrier, days)
+    def preview_road_repair(self, carrier: Character, repair: RepairOrder) -> RepairForecast:
+        from .transport_plans import forecast_repair
+        return forecast_repair(self.world, carrier, repair, self._adventure_interval(), self.elapsed_days + 1)
 
     def start_cargo_transport(self, carrier_id: str, destination: str, resource: str, quantity: int,
                               *, source_kind: str = "character", repair: RepairOrder | None = None) -> AdventureRun:
