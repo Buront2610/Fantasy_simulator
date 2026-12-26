@@ -36,6 +36,7 @@ from ..world_event.watch import WatchTarget
 from .timeline_world_changes import TimelineWorldChangeMixin
 
 if TYPE_CHECKING:
+    from ..character_model.life_stages import LifeStages
     from ..world import World
 
 
@@ -98,7 +99,7 @@ class Simulator(
         # Favorites whose condition worsened this year, used for
         # event-based condition_worsened_favorite pause checks.
         self._favorites_worsened_this_year: set[str] = set()
-        self._natural_death_chance_cache: dict[tuple[str, int, int, int, float], float] = {}
+        self._natural_death_chance_cache: dict[str, tuple[tuple[int, int, float, LifeStages], float]] = {}
         # Accumulated seasonal delta tuples for _revert_seasonal_modifiers()
         self._active_seasonal_deltas: List[tuple] = []
         # PR-I: deterministic cooldown history for world-memory text selection.

@@ -52,12 +52,15 @@ def cached_natural_death_chance(simulator, char, year_fraction: float) -> float:
     if cache is None:
         cache = {}
         simulator._natural_death_chance_cache = cache
-    cache_key = (char.char_id, simulator.world.year, char.age, char.constitution, year_fraction)
-    death_chance = cache.get(cache_key)
-    if death_chance is None:
-        death_chance = natural_death_chance(char, simulator.world, year_fraction=year_fraction)
-        cache[cache_key] = death_chance
-    return death_chance
+    # Age and roster length alone cannot identify a profile after a race or
+    # setting change. Keep only the latest probability for each character.
+    inputs = (char.age, char.constitution, year_fraction, life_stages(char, simulator.world))
+    entry = cache.get(char.char_id)
+    if entry is not None and entry[0] == inputs:
+        return entry[1]
+    chance = natural_death_chance(char, simulator.world, year_fraction=year_fraction)
+    cache[char.char_id] = inputs, chance
+    return chance
 
 
 def natural_decline_can_trigger(simulator, char) -> bool:
@@ -69,19 +72,15 @@ def natural_decline_can_trigger(simulator, char) -> bool:
 
 
 def natural_health_candidates(simulator) -> list:
-    """Return cached characters whose natural decline can currently trigger."""
-    cache_key = (simulator.world.year, len(simulator.world.characters), simulator.world._life_stages)
-    cached_key = getattr(simulator, "_natural_health_candidates_key", None)
-    cached = getattr(simulator, "_natural_health_candidates", None)
-    if cached_key == cache_key and cached is not None:
-        return cached
-    simulator._natural_death_chance_cache.clear()
+    """Check the current roster so a midyear replacement behaves as it would after load."""
     candidates = [
         char for char in simulator.world.characters
         if natural_decline_can_trigger(simulator, char)
     ]
-    simulator._natural_health_candidates_key = cache_key
-    simulator._natural_health_candidates = candidates
+    cache = getattr(simulator, "_natural_death_chance_cache", None)
+    if cache:
+        for key in cache.keys() - {char.char_id for char in candidates}:
+            del cache[key]
     return candidates
 
 

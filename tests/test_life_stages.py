@@ -25,7 +25,7 @@ from fantasy_simulator.events.selection import (
 )
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_objectives import try_start_rescue
-from fantasy_simulator.simulation.timeline import natural_health_candidates
+from fantasy_simulator.simulation.timeline import cached_natural_death_chance, natural_health_candidates
 from fantasy_simulator.ui.screen_cargo import _cargo_options
 from fantasy_simulator.world import World
 
@@ -361,3 +361,46 @@ def test_language_ceiling_uses_the_same_maturity_boundary_as_activity(world):
         resolve_aging_event(child, world, rng)
     assert can_depart(child, world)
     assert child.known_languages["a"] == 90
+
+
+def test_health_candidates_follow_mutable_roster_across_a_midyear_save(world):
+    char = actor(world, "elder", 31)
+    sim = Simulator(world, seed=7)
+    assert natural_health_candidates(sim) == [char]
+    char.race = "Vale"
+    saved = Simulator.from_dict(sim.to_dict())
+    assert natural_health_candidates(sim) == natural_health_candidates(saved) == []
+    char.race = "Dawn"
+    assert natural_health_candidates(sim) == [char]
+    char.age = 9
+    assert natural_health_candidates(sim) == []
+    char.age = 31
+    replacement = Character.from_dict(char.to_dict())
+    world.characters[:] = [replacement]
+    assert natural_health_candidates(sim)[0] is replacement
+    replacement.alive = False
+    assert natural_health_candidates(sim) == []
+
+
+def test_health_roll_uses_current_race_and_thresholds_without_growing_per_year(world):
+    char = actor(world, "elder", 33)
+    sim = Simulator(world, seed=7)
+    assert cached_natural_death_chance(sim, char, 1 / 360) > 0.0
+    char.race = "Vale"
+    assert cached_natural_death_chance(sim, char, 1 / 360) == 0.0
+    char.race = "Dawn"
+    bundle = world.setting_bundle
+    bundle.world_definition.races[0].lifespan_years = 60
+    world.apply_setting_bundle(bundle)
+    assert cached_natural_death_chance(sim, char, 1 / 360) == 0.0
+    for age in range(39, 60):
+        char.age = age
+        char.constitution = 100 - age
+        world.year += 1
+        for fraction in (1 / 360, 1 / 365, 0.5):
+            expected = natural_death_chance(char, world, year_fraction=fraction)
+            assert cached_natural_death_chance(sim, char, fraction) == expected
+    assert len(sim._natural_death_chance_cache) == 1
+    char.alive = False
+    assert natural_health_candidates(sim) == []
+    assert not sim._natural_death_chance_cache
