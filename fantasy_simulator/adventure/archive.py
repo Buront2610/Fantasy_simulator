@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+from .archive_recovery import recover_original
 from .results import AdventureStepResult, step_fact_result
 
 
@@ -26,6 +27,8 @@ def visit_source(world: Any, run: Any) -> dict[str, str] | None:
     evidence = archive_reference(note, goal.study_root, run.character_id)
     if run.destination != note.location_id or not run.itinerary or run.member_ids != [run.character_id]:
         raise ValueError("Visit must take the named student to the archive")
+    if goal.study_recovery:
+        evidence["recovery_operation"] = goal.study_recovery
     return evidence
 
 
@@ -36,7 +39,9 @@ def consult_archive(world: Any, run: Any) -> AdventureStepResult | None:
     if (goal.status != "active" or run.itinerary.presence_location_id != run.destination
             or not world.archive_source):
         raise ValueError("The student must reach this archive to consult the note")
-    params = {**world.archive_source, "name": run.character_name, "destination": world.location_name(run.destination)}
+    params: dict[str, Any] = dict(world.archive_source, name=run.character_name,
+                                  destination=world.location_name(run.destination))
+    recover_original(world.assets, params, run.character_id, run.destination, world.tick)
     goal.status, run.state = "completed", "returning"
     result = step_fact_result(run, "archive_consulted", "summary_archive_consulted", params, severity=2)
     fact, = result.facts

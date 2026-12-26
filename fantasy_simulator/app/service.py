@@ -153,7 +153,8 @@ class FantasyAppService:
                 })
             learned = [
                 {"record_id": r.record_id, "note_id": r.render_params["note_id"],
-                 "student_id": r.primary_actor_id, "taught_root": r.render_params["taught_root"]}
+                 "student_id": r.primary_actor_id, "taught_root": r.render_params["taught_root"],
+                 "recovered_original": r.render_params.get("recovered_original")}
                 for r in sim.world.get_events_by_kind("archive_consulted")
             ]
             return {"notes": notes, "options": [o.to_dict() for o in options], "cost_days": 1,

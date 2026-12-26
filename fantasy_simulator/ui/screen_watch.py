@@ -81,6 +81,9 @@ def _dated(world: World, event: WorldEventRecord) -> str:
         if source is not None:
             word = lesson_word(saved_reading(source), event.render_params["taught_root"])
             text = tr("watch.study", name=event.render_params["name"], reader=source.render_params["reader"], word=word)
+        if "recovered_original" in event.render_params:
+            key = "study.recovered" if event.render_params["recovered_original"] else "study.already_taken"
+            text += " " + tr(key)
     return tr("watch.date", year=event.year, month=event.month, day=event.day, text=text)
 
 

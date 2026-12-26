@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..adventure.archive import archive_reference, visit_source
+from ..adventure.archive_recovery import validate_recovery
 from ..assets.models import Artifact, AssetRef, identifier
 from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
@@ -140,6 +141,7 @@ def _match_departure(
     start = starts.get(key)
     if (not start or key in finished or start.primary_actor_id != event.primary_actor_id
             or start.absolute_day >= event.absolute_day
+            or params.get("recovery_operation") != start.render_params["archive"].get("recovery_operation")
             or any(params.get(k) != v for k, v in start.render_params["archive"].items())):
         raise ValueError("Reading has no matching study departure")
     finished.add(key)
@@ -173,3 +175,4 @@ def _validate_visit_evidence(
             or (characters and world.get_character_by_id(student) is None)
             or (event.kind == "archive_consulted" and note.location_id != event.location_id)):
         raise ValueError("Wrong witness, student or archive")
+    validate_recovery(world, event, params, note, characters)

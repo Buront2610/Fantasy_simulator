@@ -59,6 +59,9 @@ def _print_lesson(world: World, ctx: UIContext, note: WorldEventRecord, lesson: 
     meaning = lesson_word(saved_reading(note), lesson.render_params["taught_root"])
     ctx.out.print_line(tr("study.learned", year=lesson.year, month=lesson.month, day=lesson.day,
                           name=student.name, word=meaning))
+    if "recovered_original" in lesson.render_params:
+        key = "study.recovered" if lesson.render_params["recovered_original"] else "study.already_taken"
+        ctx.out.print_dim(tr(key))
     if student.alive:
         item = world.assets.artifacts[note.render_params["artifact_id"]]
         reading = reading_for(world, item, student)
@@ -90,6 +93,8 @@ def _visit_summary(world: World, visit: ArchiveVisit, ctx: UIContext, index: int
     title = tr("study.visitor", name=student.name, site=world.location_name(visit.destination),
                year=note.year, reader=note.render_params["reader"])
     ctx.out.print_line(f"{index}. {title}")
+    if visit.recovery_operation:
+        ctx.out.print_line("   " + tr("study.seek_original"))
     reading = saved_reading(note)
     meanings = " / ".join(lesson_word(reading, word) for word in visit.words)
     ctx.out.print_dim(f"   {reading.text.surface}   {meanings}")

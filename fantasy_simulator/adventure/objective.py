@@ -18,13 +18,15 @@ class AdventureObjective:
     reason: str | None = None
     cargo: CargoLoad | None = None
     study_root: str | None = None
+    study_recovery: str | None = None
 
     def validate(self) -> None:
         if self.purpose not in ("explore", "rescue", "transport", "study") or self.pace not in PACE_DURATION:
             raise ValueError("Unknown adventure purpose or pace")
         if self.status not in ("active", "rescued", "completed", "failed", "invalidated"):
             raise ValueError("Unknown objective status")
-        for value in (self.target_id, self.source_adventure_id, self.evidence_event_id, self.reason, self.study_root):
+        for value in (self.target_id, self.source_adventure_id, self.evidence_event_id, self.reason,
+                      self.study_root, self.study_recovery):
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError("Objective references must be nonempty strings")
         if (self.purpose == "rescue") != (self.target_id is not None):
@@ -35,6 +37,8 @@ class AdventureObjective:
             raise ValueError("A study trip must specify one word")
         if self.study_root and (not self.evidence_event_id or self.source_adventure_id or self.status == "rescued"):
             raise ValueError("A study trip needs a dated source")
+        if self.study_recovery and not self.study_root:
+            raise ValueError("Recovering a family inscription requires a study visit")
         self._validate_manifest()
 
     def _validate_manifest(self) -> None:
@@ -51,6 +55,8 @@ class AdventureObjective:
         result = asdict(self)
         if self.study_root is None:
             result.pop("study_root")
+        if self.study_recovery is None:
+            result.pop("study_recovery")
         if self.cargo is None:
             result.pop("cargo")
         elif self.cargo.repair is None:
