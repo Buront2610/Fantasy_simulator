@@ -127,8 +127,8 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str | None) -> Adven
     if student is None:
         raise ValueError("Missing student")
     source = world.get_event_by_id(visit.note_id)
-    reference = archive_reference(source, word, visit.student_id, visit.recovery_operation)
-    params = dict(reference, name=student.name, player_action=True, destination=world.location_name(visit.destination))
+    params = archive_reference(source, word, visit.student_id, visit.recovery_operation)
+    params.update(name=student.name, player_action=True, destination=world.location_name(visit.destination))
     ledger = None
     if visit.recovery_operation:
         ledger = deepcopy(world.assets)
@@ -144,7 +144,7 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str | None) -> Adven
             primary_actor_id=visit.student_id, cause_event_ids=[visit.note_id], summary_key=key, render_params=params,
         )
         if ledger is not None:
-            ledger.bind_event(params["asset_operations"], record.record_id)
+            ledger.bind_event(params.get("asset_operations", []), record.record_id)
             world.assets = ledger
     except Exception:
         recorder.restore(snapshot)
