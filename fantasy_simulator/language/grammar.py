@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Mapping, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
-from ..content.setting_bundle_schema import WorldDefinition
 from . import features, morphology, syntax
 from .chronology import Chronology, SoundEngine, Stage
 from .forks import compile_forks
@@ -13,6 +12,9 @@ from .grammar_schema import MorphologyProfile, SyntaxProfile, UtteranceFrame
 from .lexeme import Lexeme, Lexicon
 from .state import LanguageEvolutionRecord
 from .utterance import GlossedToken, GlossedUtterance, GlossedWord
+
+if TYPE_CHECKING:
+    from ..content.setting_bundle import WorldDefinition
 
 
 class LanguageGrammar:

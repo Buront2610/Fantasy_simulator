@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from typing import Dict, List, Sequence
 
-from ..content.setting_bundle import LanguageDefinition
+from .definitions import LanguageDefinition
 from .forks import RuntimeFork
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_VOWELS
 from .phonology import FeatureSets, RuleTrace, build_segment_inventory, default_feature_sets, tokenize_sequence

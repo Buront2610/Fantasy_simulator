@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Mapping, Protocol, Sequence
 
-from ..content.setting_bundle_schema import LanguageDefinition
+from .definitions import LanguageDefinition
 from .phonology import RuleTrace
 from .schema import SoundChangeRuleDefinition
 from .state import LanguageEvolutionRecord

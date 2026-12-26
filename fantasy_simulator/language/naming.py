@@ -7,7 +7,7 @@ import random
 from dataclasses import dataclass
 from typing import Callable, Iterable, List, Mapping, Sequence
 
-from ..content.setting_bundle import LanguageDefinition, NamingRulesDefinition
+from .definitions import LanguageDefinition, NamingRulesDefinition
 from .state import LanguageRuntimeState
 
 

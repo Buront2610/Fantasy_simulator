@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 
-from ..content.setting_bundle import LanguageCommunityDefinition, LanguageDefinition, WorldDefinition
+from .definitions import LanguageCommunityDefinition, LanguageDefinition
+
+if TYPE_CHECKING:
+    from ..content.setting_bundle import WorldDefinition
 
 
 class LanguageResolver:

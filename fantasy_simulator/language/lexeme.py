@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 
-from ..content.setting_bundle_schema import LanguageDefinition, SemanticRootDefinition, WorldDefinition
+from .definitions import LanguageDefinition, SemanticRootDefinition
 from .chronology import SoundEngine, Stage, Step
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_TEMPLATES, DEFAULT_VOWELS
 from .naming import stable_seed
+
+if TYPE_CHECKING:
+    from ..content.setting_bundle import WorldDefinition
 
 
 @dataclass(frozen=True)

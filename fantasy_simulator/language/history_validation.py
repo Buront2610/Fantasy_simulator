@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import TYPE_CHECKING, Sequence
 
-from ..content.setting_bundle_schema import WorldDefinition
 from .forks import validate_branch_dates
 from .grammar import LanguageGrammar
 from .grammar_schema import require_key
 from .state import LanguageEvolutionRecord
+
+if TYPE_CHECKING:
+    from ..content.setting_bundle import WorldDefinition
 
 
 def _validate_lexeme(grammar: LanguageGrammar, record: LanguageEvolutionRecord, index: int) -> None:

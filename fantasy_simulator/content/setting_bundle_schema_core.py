@@ -6,10 +6,27 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping
 
 from ..character_model.life_stages import RATIO_FIELDS
+from ..language.definitions import NamingRulesDefinition
+from ..world_core.schema import string_list_payload
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
     resolve_propagation_rule_overrides,
 )
+
+__all__ = [
+    "GlossaryEntryDefinition",
+    "JobDefinition",
+    "NamingRulesDefinition",
+    "RaceDefinition",
+    "RouteSeedDefinition",
+    "SiteSeedDefinition",
+    "bool_payload",
+    "copy_rule_overrides",
+    "legacy_location_id_alias",
+    "merge_event_impact_rule_overrides",
+    "merge_propagation_rule_overrides",
+    "string_list_payload",
+]
 
 
 def legacy_location_id_alias(name: str) -> str:
@@ -32,14 +49,6 @@ def copy_rule_overrides(raw_rules: Any, *, field_name: str) -> Dict[str, Dict[st
             raise ValueError(f"{field_name}[{section!r}] must be an object")
         normalized[section] = {str(key): value for key, value in raw_values.items()}
     return normalized
-
-
-def string_list_payload(payload: Any, *, field_name: str) -> List[str]:
-    if payload is None:
-        return []
-    if not isinstance(payload, list) or any(not isinstance(item, str) for item in payload):
-        raise ValueError(f"{field_name} must be a list of strings")
-    return list(payload)
 
 
 def bool_payload(payload: Any, *, field_name: str) -> bool:
@@ -231,39 +240,6 @@ class RouteSeedDefinition:
             route_type=str(data.get("route_type", "road")),
             distance=int(data.get("distance", 1)),
             blocked=bool_payload(data.get("blocked", False), field_name="blocked"),
-        )
-
-
-@dataclass
-class NamingRulesDefinition:
-    """Simple name pools for default character generation."""
-
-    first_names_male: List[str] = field(default_factory=list)
-    first_names_female: List[str] = field(default_factory=list)
-    first_names_non_binary: List[str] = field(default_factory=list)
-    last_names: List[str] = field(default_factory=list)
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "first_names_male": list(self.first_names_male),
-            "first_names_female": list(self.first_names_female),
-            "first_names_non_binary": list(self.first_names_non_binary),
-            "last_names": list(self.last_names),
-        }
-
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "NamingRulesDefinition":
-        male = string_list_payload(data.get("first_names_male", []), field_name="first_names_male")
-        female = string_list_payload(data.get("first_names_female", []), field_name="first_names_female")
-        non_binary = string_list_payload(data.get("first_names_non_binary", []), field_name="first_names_non_binary")
-        last_names = string_list_payload(data.get("last_names", []), field_name="last_names")
-        if not non_binary:
-            non_binary = male + female
-        return cls(
-            first_names_male=male,
-            first_names_female=female,
-            first_names_non_binary=non_binary,
-            last_names=last_names,
         )
 
 

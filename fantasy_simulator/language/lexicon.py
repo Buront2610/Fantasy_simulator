@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 from typing import Callable, List, Sequence
 
-from ..content.setting_bundle import LanguageDefinition
+from .definitions import LanguageDefinition
 from .naming import dedupe_preserve_order, stable_seed
 
 

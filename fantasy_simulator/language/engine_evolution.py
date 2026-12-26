@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Dict, List, Sequence
 
-from ..content.setting_bundle import LanguageDefinition
+from .definitions import LanguageDefinition
 from .engine_profiles import GeneratedLanguageProfile
 from .engine_sound import StagePipelines
 from .evolution import LanguageEvolutionPlanner, MAX_EVOLUTION_SAMPLES

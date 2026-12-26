@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 from ..language.grammar_schema import UtteranceFrame, collection
 from ..language.innovation_rules import LanguageInnovation
 from .cultures import CultureRule, decode_culture_rules
+from ..world_core.schema import string_list_payload
 from .setting_bundle_inspection import (
     SettingEntryInspection,
     community_keys_by_region as inspect_community_keys_by_region,
@@ -27,7 +28,6 @@ from .setting_bundle_schema_core import (
     RouteSeedDefinition,
     SiteSeedDefinition,
     copy_rule_overrides,
-    string_list_payload,
 )
 from .setting_bundle_schema_language import (
     LanguageCommunityDefinition,

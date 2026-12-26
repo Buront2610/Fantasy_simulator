@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 from typing import Callable, Dict, List, Mapping, Sequence
 
-from ..content.setting_bundle import LanguageDefinition
+from .definitions import LanguageDefinition
 from .laws import law_candidates_for_cause, lexical_bias_for_cause
 from .naming import shorten_stem, stable_seed
 from .presets import PRESET_EVOLUTION_RULES

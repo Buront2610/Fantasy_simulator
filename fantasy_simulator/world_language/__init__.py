@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Sequence
 
-from ..content.setting_bundle import WorldDefinition
 from ..language.engine import LanguageEngine
 from ..language.forks import registration_keys
 from ..language.utterance import GlossedToken
@@ -16,6 +15,7 @@ from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, Loca
 from .innovations import apply_innovations
 
 if TYPE_CHECKING:
+    from ..content.setting_bundle import WorldDefinition
     from ..world import World
 
 

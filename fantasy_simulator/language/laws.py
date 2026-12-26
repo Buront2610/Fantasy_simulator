@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Iterable, List
 
-from ..content.setting_bundle import LanguageDefinition
+from .definitions import LanguageDefinition
 from .schema import SoundChangeRuleDefinition
 
 

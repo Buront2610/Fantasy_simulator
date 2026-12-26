@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Dict, List, Sequence
 
-from ..content.setting_bundle import LanguageDefinition, NamingRulesDefinition
+from .definitions import LanguageDefinition, NamingRulesDefinition
 from .forks import RuntimeFork
 from .lexicon import LanguageLexiconGenerator
 from .naming import LanguageNameGenerator, ToponymGenerationTrace, dedupe_preserve_order

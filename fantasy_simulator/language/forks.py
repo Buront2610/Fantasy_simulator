@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Mapping, Sequence
 
-from ..content.setting_bundle_schema import LanguageDefinition
+from .definitions import LanguageDefinition
 from .naming import dedupe_preserve_order
 from .schema import SoundChangeRuleDefinition
 from .state import LanguageEvolutionRecord, LanguageRuntimeState

@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Dict, Mapping, Sequence
+from typing import TYPE_CHECKING, Dict, Mapping, Sequence
 
-from ..content.setting_bundle import (
-    LanguageDefinition,
-    NamingRulesDefinition,
-    WorldDefinition,
-)
+from .definitions import LanguageDefinition, NamingRulesDefinition
 from .engine_evolution import LanguageEngineEvolutionMixin
 from .engine_profiles import GeneratedLanguageProfile, LanguageEngineProfileMixin
 from .engine_sound import (
@@ -24,6 +20,9 @@ from .naming import LanguageNameGenerator
 from .resolver import LanguageResolver
 from .state import LanguageEvolutionRecord, LanguageRuntimeState
 from .grammar import LanguageGrammar
+
+if TYPE_CHECKING:
+    from ..content.setting_bundle import WorldDefinition
 
 
 def fallback_evolution_targets() -> Dict[str, list[str]]:

@@ -103,7 +103,12 @@ def test_setting_bundle_facade_supports_public_from_import_contract():
     assert set(facade.__all__).issuperset(expected_names)
     assert schema.CalendarDefinition is calendar_schema.CalendarDefinition
     assert schema.RaceDefinition is core_schema.RaceDefinition
-    assert schema.LanguageDefinition is language_schema.LanguageDefinition
+    definitions = importlib.import_module("fantasy_simulator.language.definitions")
+    assert schema.NamingRulesDefinition is core_schema.NamingRulesDefinition is definitions.NamingRulesDefinition
+    assert schema.LanguageDefinition is language_schema.LanguageDefinition is definitions.LanguageDefinition
+    assert schema.LanguageCommunityDefinition is definitions.LanguageCommunityDefinition
+    assert schema.LanguageRootRealization is definitions.LanguageRootRealization
+    assert schema.SemanticRootDefinition is definitions.SemanticRootDefinition
     assert schema.LanguageFamilyDefinition is language_schema.LanguageFamilyDefinition
     assert schema.WorldDefinition is world_schema.WorldDefinition
 
