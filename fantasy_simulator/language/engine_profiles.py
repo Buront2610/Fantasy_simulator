@@ -26,6 +26,7 @@ class LanguageEngineProfileMixin:
 
     _language_index: Dict[str, LanguageDefinition]
     _forks: Dict[str, RuntimeFork]
+    _split_rules: dict[str, tuple[SoundChangeRuleDefinition, ...]]
     _static_lexicons: Dict[str, List[str]]
     _profile_cache: Dict[str, GeneratedLanguageProfile]
     _toponym_cache: Dict[tuple[str, str, str], str]
@@ -107,11 +108,12 @@ class LanguageEngineProfileMixin:
         if cached is None:
             language = self._language_index[language_key]
             parent_lexicon = self._static_lexicon(language.parent_key) if language.parent_key else ()
-            fork = self._forks.get(language_key)
-            if fork is not None:
-                cached = dedupe_preserve_order(
-                    self._evolve_innovations(language.parent_key, form, fork.parent_rules) for form in parent_lexicon
+            if rules := self._split_rules.get(language_key):
+                parent_lexicon = dedupe_preserve_order(
+                    self._evolve_innovations(language.parent_key, form, rules) for form in parent_lexicon
                 )
+            if language_key in self._forks:
+                cached = list(parent_lexicon)
             else:
                 cached = self._lexicon_generator.build_lexicon(language, parent_lexicon=parent_lexicon)
             self._static_lexicons[language_key] = cached

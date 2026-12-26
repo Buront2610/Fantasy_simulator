@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Dict, Mapping, Sequence
 
+from .chronology import inherited_sound_rules
 from .definitions import LanguageDefinition, NamingRulesDefinition
 from .engine_evolution import LanguageEngineEvolutionMixin
 from .engine_profiles import GeneratedLanguageProfile, LanguageEngineProfileMixin
@@ -51,6 +52,7 @@ class LanguageEngine(
         }
         self._forks = compile_forks(world_definition.languages, evolution_history)
         self._language_index.update((key, fork.definition) for key, fork in self._forks.items())
+        self._split_rules = inherited_sound_rules(self._language_index, evolution_history)
         self._runtime_states = dict(runtime_states or {})
         self._resolver = LanguageResolver(world_definition, self._language_index)
         self._name_generator = LanguageNameGenerator(

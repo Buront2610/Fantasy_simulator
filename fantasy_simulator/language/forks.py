@@ -9,7 +9,6 @@ from typing import Mapping, Sequence
 
 from .definitions import LanguageDefinition
 from .naming import dedupe_preserve_order
-from .schema import SoundChangeRuleDefinition
 from .state import LanguageEvolutionRecord, LanguageRuntimeState, validate_sound_keys
 
 _REGISTRATION_FIELDS = {"parent_key", "display_name", "evolution_interval_years"}
@@ -22,7 +21,6 @@ class RuntimeFork:
 
     definition: LanguageDefinition
     year: int
-    parent_rules: tuple[SoundChangeRuleDefinition, ...]
     surname_suffixes: tuple[str, ...]
 
 
@@ -80,7 +78,7 @@ def _register(
             name_stems=dedupe_preserve_order([*parent.name_stems, *state.derived_name_stems]),
             toponym_stems=list(parent.toponym_stems),
         ),
-        record.year, tuple(state.applied_rules),
+        record.year,
         tuple(dedupe_preserve_order([*earlier, *state.derived_toponym_suffixes])),
     )
 
@@ -103,15 +101,11 @@ def compile_forks(
         return {}
     validate_branch_dates(history)
     languages = {language.language_key: language for language in definitions}
-    authored_splits = {event.language_key: i for i, event in enumerate(history)
-                       if event.kind == "split" and not is_registration(event)}
     states: dict[str, LanguageRuntimeState] = {}
     forks: dict[str, RuntimeFork] = {}
-    for index, event in enumerate(history):
+    for event in history:
         key = event.language_key
         if is_registration(event):
-            if authored_splits.get(event.payload.get("parent_key", ""), -1) >= index:
-                raise ValueError(f"Parent language does not yet exist at split: {key}")
             fork = _register(event, languages, states, forks)
             languages[key], forks[key] = fork.definition, fork
         elif key in keys and key not in forks:

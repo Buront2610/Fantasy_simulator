@@ -6,7 +6,6 @@ from collections import OrderedDict
 from typing import Dict, Iterator, List, Sequence
 
 from .definitions import LanguageDefinition
-from .forks import RuntimeFork
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_VOWELS
 from .phonology import FeatureSets, RuleTrace, build_segment_inventory, default_feature_sets, tokenize_sequence
 from .schema import SoundChangeRuleDefinition
@@ -66,7 +65,7 @@ class LanguageEngineSoundMixin:
     """Resolve inherited phonology and apply sound-change rules."""
 
     _language_index: Dict[str, LanguageDefinition]
-    _forks: Dict[str, RuntimeFork]
+    _split_rules: dict[str, tuple[SoundChangeRuleDefinition, ...]]
     _runtime_states: Dict[str, LanguageRuntimeState]
     _stage_cache: Dict[str, StagePipelines]
 
@@ -166,8 +165,7 @@ class LanguageEngineSoundMixin:
     ) -> Iterator[tuple[LanguageDefinition, Sequence[SoundChangeRuleDefinition]]]:
         lineage = self._lineage(key)
         for stage, child in zip(lineage, lineage[1:]):
-            fork = self._forks.get(child.language_key)
-            yield stage, fork.parent_rules if fork else ()
+            yield stage, self._split_rules.get(child.language_key, ())
         yield lineage[-1], self._runtime_rules(key)
 
     def _lineage(self, language_key: str) -> List[LanguageDefinition]:

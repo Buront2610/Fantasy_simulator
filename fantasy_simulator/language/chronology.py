@@ -76,6 +76,53 @@ def _identity(steps: tuple[Step, ...], *, include_labels: bool = False) -> str:
     return f"g{GENERATOR_VERSION}:{max(step.cursor for step in steps)}:{digest}"
 
 
+def split_cursors(
+    languages: Mapping[str, LanguageDefinition], history: Sequence[LanguageEvolutionRecord],
+) -> dict[str, int]:
+    """Validate each explicit parting and index the last prefix both branches share."""
+    if not any(event.kind == "split" for event in history):
+        return {}
+    splits: dict[str, int] = {}
+    seen: set[str] = set()
+    for index, event in enumerate(history):
+        if event.kind == "split":
+            key = event.language_key
+            if key in splits or key not in languages or languages[key].parent_key not in languages:
+                raise ValueError(f"Invalid or duplicate split: {key}")
+            expected = {"parent_key": languages[key].parent_key}
+            if "display_name" in event.payload:
+                expected.update(display_name=languages[key].display_name,
+                                evolution_interval_years=str(languages[key].evolution_interval_years))
+            if event.payload != expected:
+                raise ValueError(f"Split does not match ancestry: {key}")
+            if key in seen:
+                raise ValueError(f"Change predates split: {key}")
+            splits[key] = index
+        seen.add(event.language_key)
+    for key, cursor in splits.items():
+        if splits.get(languages[key].parent_key, -1) >= cursor:
+            raise ValueError(f"Parent language does not yet exist at split: {key}")
+    return splits
+
+
+def inherited_sound_rules(
+    languages: Mapping[str, LanguageDefinition], history: Sequence[LanguageEvolutionRecord],
+) -> dict[str, tuple[SoundChangeRuleDefinition, ...]]:
+    """Freeze a parent's local changes when an authored or newly registered child splits."""
+    splits = split_cursors(languages, history)
+    if not splits:
+        return {}
+    pending: dict[str, list[SoundChangeRuleDefinition]] = {languages[key].parent_key: [] for key in splits}
+    result: dict[str, tuple[SoundChangeRuleDefinition, ...]] = {}
+    for event in history:
+        key = event.language_key
+        if event.kind == "split":
+            result[key] = tuple(pending[languages[key].parent_key])
+        elif key in pending and (rule := event.to_rule_definition()):
+            pending[key].append(rule)
+    return result
+
+
 class Chronology:
     """Build local steps only. A later parent recording cannot enter a closed branch."""
 
@@ -83,24 +130,8 @@ class Chronology:
                  history: Sequence[LanguageEvolutionRecord]) -> None:
         self.languages = languages
         self.history = tuple(LanguageEvolutionRecord.from_dict(r.to_dict()) for r in history)
-        self.splits: dict[str, int] = {}
+        self.splits = split_cursors(languages, self.history)
         self._cache: dict[tuple[str, int], Stage] = {}
-        seen: set[str] = set()
-        for index, event in enumerate(self.history):
-            if event.kind == "split":
-                key = event.language_key
-                if key in self.splits or key not in languages or not languages[key].parent_key:
-                    raise ValueError(f"Invalid or duplicate split: {key}")
-                expected = {"parent_key": languages[key].parent_key}
-                if "display_name" in event.payload:
-                    expected.update(display_name=languages[key].display_name,
-                                    evolution_interval_years=str(languages[key].evolution_interval_years))
-                if event.payload != expected:
-                    raise ValueError(f"Split does not match ancestry: {key}")
-                if key in seen:
-                    raise ValueError(f"Change predates split: {key}")
-                self.splits[key] = index
-            seen.add(event.language_key)
 
     def stage(self, language_key: str, *, year: int | None = None, cursor: int | None = None) -> Stage:
         index = len(self.history) if cursor is None else cursor

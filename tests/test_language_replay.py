@@ -123,8 +123,8 @@ def _language(*rules):
     )
 
 
-def _engine(parent, history):
-    setting = WorldDefinition("sound_history", "Sound History", "A sound history fixture.", languages=[parent])
+def _engine(parent, history, *others):
+    setting = WorldDefinition("sound_history", "Sound History", "A sound history fixture.", languages=[parent, *others])
     engine = LanguageEngine(setting, evolution_history=history)
     for event in history:
         engine.apply_evolution_record(event)
@@ -175,3 +175,63 @@ def test_branch_inherits_each_sound_until_the_split_even_in_the_same_year():
         assert _trace_word(grammar, key, 1000, text="read")["surface"] == expected
         assert engine.evolve_surface_form(key, "read") == expected
         assert engine.profile(key).lexicon == [expected]
+
+
+def test_loaded_authored_split_inherits_the_parent_prefix_and_does_not_repeat_the_parent():
+    history = [
+        LanguageEvolutionRecord(998, "proto_aethic", "b", "p", rule_key="voiceless"),
+        LanguageEvolutionRecord(999, "aethic_common", kind="split", payload={"parent_key": "proto_aethic"}),
+        LanguageEvolutionRecord(1000, "proto_aethic", "p", "v", rule_key="voice"),
+    ]
+    data = World().to_dict()
+    data["language_evolution_history"] = [r.to_dict() for r in history]
+    for _ in range(2):
+        restored = World.from_dict(data)
+        engine = restored.language_engine
+        grammar = engine.grammar_at(history)
+        for key, expected in (("proto_aethic", "var"), ("aethic_common", "par")):
+            assert _trace_word(grammar, key, 1000, text="bar")["surface"] == expected
+            assert engine.evolve_surface_form(key, "bar") == expected
+            assert engine.profile(key).lexicon[0] == expected
+        data = restored.to_dict()
+
+
+def test_authored_split_preserves_own_seeds_and_laws_then_can_have_its_own_daughter():
+    parent = _language()
+    child = LanguageDefinition(
+        "child", "Child", parent_key="parent", lexicon_size=2, seed_syllables=["red"],
+        sound_change_rules=[SoundChangeRuleDefinition("devoice", "d", "t")],
+    )
+    sister = LanguageDefinition("sister", "Sister", parent_key="parent", lexicon_size=1)
+    history = [
+        *_vowel_changes(),
+        LanguageEvolutionRecord(1000, "child", kind="split", payload={"parent_key": "parent"}),
+        LanguageEvolutionRecord(1000, "parent", "r", "d", rule_key="after"),
+        LanguageEvolutionRecord(1000, "child", "r", "l", rule_key="lateral"),
+        create_registration(child, "daughter", "Daughter", 1000, None),
+        LanguageEvolutionRecord(1000, "child", "l", "r", rule_key="back"),
+    ]
+    engine = _engine(parent, history, child, sister)
+    grammar = engine.grammar_at(history)
+    forms = {"parent": ["diad"], "child": ["riat", "ret"], "sister": ["read"], "daughter": ["liat", "let"]}
+    for key, expected in forms.items():
+        assert _trace_word(grammar, key, 1000, text="read")["surface"] == expected[0]
+        assert engine.evolve_surface_form(key, "read") == expected[0]
+        assert engine.profile(key).lexicon == expected
+    rules = engine.effective_sound_change_rules("daughter", include_lineage=True)
+    assert [r.rule_key for r in rules] == ["raise", "lower", "devoice", "lateral"]
+
+
+@pytest.mark.parametrize("register", [False, True])
+def test_parent_must_exist_at_an_authored_or_registered_daughter_split(register):
+    parent = _language()
+    child = LanguageDefinition("child", "Child", parent_key="parent")
+    descendant = LanguageDefinition("later", "Later", parent_key="child")
+    history = [
+        create_registration(child, "later", "Later", 999, None) if register else
+        LanguageEvolutionRecord(999, "later", kind="split", payload={"parent_key": "child"}),
+        LanguageEvolutionRecord(1000, "child", kind="split", payload={"parent_key": "parent"}),
+    ]
+    languages = [child] if register else [child, descendant]
+    with pytest.raises(ValueError, match="Parent language.*later"):
+        _engine(parent, history, *languages)
