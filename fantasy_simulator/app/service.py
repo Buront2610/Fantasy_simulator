@@ -247,6 +247,7 @@ def _study_records(sim: Simulator) -> list[dict[str, Any]]:
             "proficiency": params["proficiency"], "pupil_ids": list(note.secondary_actor_ids),
             "taught_root": params["taught_root"],
             "survey": dict(params["survey"]) if params["survey"] else None,
+            "clue_root": params.get("clue_root"), "arrival_id": params.get("arrival_id"),
             "causes": list(note.cause_event_ids),
         })
     return notes

@@ -152,6 +152,8 @@ TEXT_EN: Dict[str, str] = {
     "study.entry": "Year {year}, month {month}, day {day} · {site} · {report}",
     "study.memory": "  {name} remembers “{word}” from this text.",
     "study.source": "Fragment from {site} · Original from year {year} · {text}",
+    "study.road_clue": "The reader recognized “{word}” in the inscription.",
+    "study.local_clue": "The reader recognized “{word}” and remembers the approach from {year}/{month}/{day}.",
     "study.survey": "{name} checks the start of the road from {site} to {destination}",
     "study.teach": "{name} teaches {pupil} “{word}” at {site}",
     "study.record": "{name} writes down the current reading at {site}",

@@ -12,7 +12,7 @@ from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
 from ..world_language.inscriptions import InscriptionReading, modern_surface, reading_for
 from ..world_language.studies import saved_reading
-from .inscription_presenter import lesson_word
+from .inscription_presenter import lesson_word, survey_hint
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext
 
@@ -36,6 +36,8 @@ def _print_note(world: World, ctx: UIContext, note: WorldEventRecord) -> None:
     ctx.out.print_line(tr("study.entry", year=note.year, month=note.month, day=note.day, site=site,
                           report=render_event_record(note, world=world)))
     ctx.out.print_dim(f"  {_gloss(reading)}")
+    if root := note.render_params.get("clue_root"):
+        ctx.out.print_dim("  " + survey_hint(world, reading, root, note.render_params.get("arrival_id")))
     if note.secondary_actor_ids:
         meaning = lesson_word(reading, note.render_params["taught_root"])
         ctx.out.print_line(tr("study.memory", word=meaning, name=note.render_params["pupil"]))
@@ -84,9 +86,10 @@ def _describe_option(world: World, option: StudyOption) -> str:
     if reader is None:
         raise ValueError("Missing inscription reader")
     site = world.location_name(option.site_id)
-    if option.survey:
-        return tr("study.survey", name=reader.name, site=site,
+    if option.survey and option.clue_root:
+        plan = tr("study.survey", name=reader.name, site=site,
                   destination=world.location_name(option.survey.destination))
+        return plan + "  " + survey_hint(world, option.reading, option.clue_root, option.arrival_id)
     if option.pupil_id and option.taught_root:
         pupil = world.get_character_by_id(option.pupil_id)
         if pupil:

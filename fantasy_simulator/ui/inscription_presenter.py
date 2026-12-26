@@ -24,6 +24,16 @@ def lesson_word(reading: InscriptionReading, root: str) -> str:
     raise ValueError("Missing lesson word")
 
 
+def survey_hint(world: World, reading: InscriptionReading, root: str, arrival_id: str | None) -> str:
+    word = lesson_word(reading, root)
+    if arrival_id is None:
+        return tr("study.road_clue", word=word)
+    arrival = world.get_event_by_id(arrival_id)
+    if arrival is None:
+        raise ValueError("Missing witness for survey")
+    return tr("study.local_clue", word=word, year=arrival.year, month=arrival.month, day=arrival.day)
+
+
 def study_plan(world: World, note_id: str, root: str | None) -> str:
     note = world.get_event_by_id(note_id)
     if not note:

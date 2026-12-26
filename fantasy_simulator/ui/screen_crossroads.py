@@ -17,7 +17,7 @@ from ..app.inscription_studies import study_inscription
 from ..app.transport_plans import RepairForecast
 from ..app.writers import writer_history
 from ..world_event.rendering import render_event_record
-from .inscription_presenter import inscription_lines, repair_loan_lines
+from .inscription_presenter import inscription_lines, repair_loan_lines, survey_hint
 from .screen_adventures import prompt_adventure_option
 from .screen_cargo import repair_lines
 from .screen_input import _get_numeric_choice
@@ -95,9 +95,10 @@ def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) ->
     out.print_line(f"{len(plans) + 1}. {tr('crossroads.wait')}")
     for number, option in enumerate(surveys, len(plans) + 2):
         actor = sim.world.get_character_by_id(option.reader_id)
-        if actor:
+        if actor and option.clue_root:
             out.print_line(f"{number}. " + tr("crossroads.inspect", name=actor.name,
                                               site=sim.world.location_name(option.site_id)))
+            out.print_dim("   " + survey_hint(sim.world, option.reading, option.clue_root, option.arrival_id))
     index = _get_numeric_choice(tr("crossroads.prompt"), len(plans) + 1 + len(surveys), ctx, retry=True)
     if index is not None and index > len(plans):
         study = study_inscription(sim, surveys[index - len(plans) - 1])

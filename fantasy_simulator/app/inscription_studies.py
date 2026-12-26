@@ -12,6 +12,7 @@ from ..character import Character
 from ..character_model.life_stages import can_participate
 from ..i18n import tr
 from ..world_language.inscriptions import InscriptionReading, reading_for
+from ..world_language.studies import survey_root
 
 if TYPE_CHECKING:
     from ..world import World
@@ -29,6 +30,8 @@ class StudyOption:
     survey: RepairOrder | None = None
     pupil_id: str | None = None
     taught_root: str | None = None
+    clue_root: str | None = None
+    arrival_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -36,6 +39,7 @@ class StudyOption:
             "custody_operation": self.custody_operation, "surface": self.reading.text.surface,
             "proficiency": self.reading.proficiency, "words": sorted(self.reading.words),
             "survey": self.survey.to_dict() if self.survey else None,
+            **({"clue_root": self.clue_root, "arrival_id": self.arrival_id} if self.survey else {}),
             "pupil_id": self.pupil_id, "taught_root": self.taught_root,
         }
 
@@ -85,17 +89,25 @@ def _lessons(world: World, item: Artifact, base: StudyOption) -> list[StudyOptio
 
 def _surveys(world: World, item: Artifact, base: StudyOption, notes: list[WorldEventRecord]) -> list[StudyOption]:
     reader = world.get_character_by_id(base.reader_id)
-    if (reader is None or not can_participate(reader, world, "discovery")
-            or base.reading.text.frame_key != "road_closed" or not base.reading.words
+    clue = survey_root(base.reading)
+    if (not clue or reader is None or not can_participate(reader, world, "discovery")
             or base.site_id != item.origin_site_id):
         return []
+    arrival = None
+    if clue != "road":
+        # A fragment such as "old" needs first-hand knowledge of the approach.
+        arrival = next((e.record_id for e in reversed(world.get_events_by_actor(reader.char_id))
+                        if e.kind == "adventure_arrived" and e.primary_actor_id == reader.char_id
+                        and e.location_id == base.site_id), None)
+        if arrival is None:
+            return []
     checked = [note.render_params.get("survey") for note in notes]
     options = []
     for route in sorted(world.get_routes_for_site(base.site_id), key=lambda edge: edge.route_id):
         destination = route.other_end(base.site_id)
         order = current_order(world, route, destination) if destination else None
         if order and order.closure_event_id and order.to_dict() not in checked:
-            options.append(replace(base, survey=order))
+            options.append(replace(base, survey=order, clue_root=clue, arrival_id=arrival))
     return options
 
 
@@ -131,7 +143,8 @@ def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False)
                      if n.render_params["artifact_id"] == option.artifact_id), None)
     acquisition = world.assets.operations[option.custody_operation].get("event_id")
     closure = option.survey.closure_event_id if option.survey else None
-    causes = [key for key in (acquisition, previous.record_id if previous else None, closure) if key]
+    proof = (acquisition, previous.record_id if previous else None, closure, option.arrival_id)
+    causes = [key for key in proof if key]
     key = "study.surveyed" if option.survey else "study.taught" if pupil else "study.recorded"
     params = {
         "reader": reader.name, "pupil": pupil.name if pupil else "", "artifact_id": option.artifact_id,
@@ -141,6 +154,8 @@ def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False)
         "survey": option.survey.to_dict() if option.survey else None, "taught_root": option.taught_root,
         "destination": world.location_name(option.survey.destination) if option.survey else "",
     }
+    if option.survey:
+        params.update(clue_root=option.clue_root, arrival_id=option.arrival_id)
     if requested:
         params["player_action"] = True
     return sim._record_world_event(

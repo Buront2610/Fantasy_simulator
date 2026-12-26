@@ -66,7 +66,8 @@ def test_inspection_requires_a_local_readable_source_and_a_new_closure(game):
     assert game.to_dict() == before
     note = study_inscription(game, first)
     assert game.elapsed_days == 31 and silver(game) == 3
-    assert note.cause_event_ids == [notes(game)[0].record_id, first.survey.closure_event_id]
+    assert note.cause_event_ids == [notes(game)[0].record_id, first.survey.closure_event_id, first.arrival_id]
+    assert world.get_event_by_id(first.arrival_id).primary_actor_id == first.reader_id
     assert not world.get_events_by_kind("route_reopened")
     assert opening_surveys(game) == [second]
     assert opening_repairs(game)[-1].order == first.survey
@@ -136,11 +137,86 @@ def test_service_round_trip_does_not_leak_mutable_history_or_accept_forged_order
     assert response["days_advanced"] == 1 and game.elapsed_days == 31
     latest = api.handle_command(command).data["notes"][-1]
     assert latest["record_id"] == response["record_id"]
+    assert (option["clue_root"], latest["clue_root"]) == ("old", "old")
+    assert option["arrival_id"] == latest["arrival_id"] == latest["causes"][-1]
     latest["survey"].clear()
     after = deepcopy(game.to_dict())
     with pytest.raises(ValueError):
         api.handle_command(action)
     assert game.to_dict() == after
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_the_clue_and_the_personal_arrival_are_visible_even_after_compaction(game, locale):
+    from fantasy_simulator.ui.inscription_presenter import lesson_word
+    with use_locale(locale):
+        before = game.to_dict()
+        tess, ivo = opening_surveys(game)
+        assert (tess.clue_root, ivo.clue_root) == ("old", "close")
+        arrival = game.world.get_event_by_id(ivo.arrival_id)
+        expected = tr("study.local_clue", word=lesson_word(ivo.reading, "close"),
+                      year=arrival.year, month=arrival.month, day=arrival.day)
+        ctx = _ctx("")
+        play_opening(game, ctx)
+        assert expected in ctx.out.text and game.to_dict() == before
+        study_inscription(game, ivo)
+        play_opening(game, _ctx("1", "4"))
+        game.world.year += 30
+        compact_world_history(game.world, max_event_records=1, recent_years=0, max_completed_adventures=0,
+                              completed_adventure_recent_years=0)
+        restored = Simulator.from_dict(game.to_dict())
+        assert restored.world.get_event_by_id(ivo.arrival_id)
+        ctx = _ctx("")
+        assert not show_studies(restored, ctx)
+        assert expected in ctx.out.text
+
+
+def test_incomplete_clues_need_a_personal_arrival_but_road_itself_is_sufficient(game):
+    tess, _ = opening_surveys(game)
+    world = game.world
+    mira = world.get_character_by_id("mira")
+    mira.location_id = tess.site_id
+    mira.known_languages = {"sindral": 62}
+    recipient = AssetRef("character", mira.char_id)
+    world.assets.move_artifact(tess.artifact_id, recipient, recipient, operation_id="tess-to-mira",
+                               tick=game.elapsed_days, reason="transferred")
+    partial, = [o for o in study_options(game) if o.reader_id == "mira"]
+    assert partial.reading.words == {"old"} and partial.survey is None
+    mira.known_languages[tess.reading.text.language_key] = 95
+    direct = [o for o in study_options(game) if o.reader_id == "mira" and o.survey]
+    assert direct and all(o.clue_root == "road" and o.arrival_id is None for o in direct)
+    record = study_inscription(game, direct[0])
+    assert record.render_params["clue_root"] == "road"
+    assert Simulator.from_dict(game.to_dict()).to_dict() == game.to_dict()
+
+
+def test_guard_alone_is_not_a_road_clue(game, monkeypatch):
+    tess, _ = opening_surveys(game)
+    partial = replace(tess.reading, recognized_roots=frozenset({"guard"}))
+    monkeypatch.setattr("fantasy_simulator.app.inscription_studies.reading_for", lambda *_: partial)
+    assert study_options(game) and not opening_surveys(game)
+
+
+@pytest.mark.parametrize("field", ["arrival_id", "clue_root", "no_survey", "legacy"])
+def test_new_survey_matches_its_evidence_and_older_reports_still_load(game, field):
+    tess, ivo = opening_surveys(game)
+    note = study_inscription(game, tess)
+    data = game.to_dict()
+    stored = next(e for e in data["world"]["event_records"] if e["record_id"] == note.record_id)
+    params = stored["render_params"]
+    if field == "legacy":
+        del params["arrival_id"], params["clue_root"]
+        stored["cause_event_ids"].pop()
+        assert Simulator.from_dict(data).to_dict() == data
+        return
+    if field == "arrival_id":
+        params["arrival_id"] = stored["cause_event_ids"][-1] = ivo.arrival_id
+    elif field == "clue_root":
+        params[field] = "close"
+    else:
+        params["survey"] = None
+    with pytest.raises(ValueError, match="arrival|clue"):
+        Simulator.from_dict(data)
 
 
 def _lesson(game, relation):

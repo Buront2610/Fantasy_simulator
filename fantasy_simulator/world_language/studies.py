@@ -57,6 +57,34 @@ def _source(world: Any, note: WorldEventRecord, reading: InscriptionReading) -> 
     return item, custody.get("event_id")
 
 
+def survey_root(reading: InscriptionReading) -> str | None:
+    """Recognizing the guard alone gives no lead about a road."""
+    if reading.text.frame_key != "road_closed":
+        return None
+    return next((word for word in ("road", "close", "old") if word in reading.words), None)
+
+
+def _survey_evidence(
+    note: WorldEventRecord, reading: InscriptionReading, arrivals: dict[str, WorldEventRecord],
+) -> str | None:
+    params = note.render_params
+    if "clue_root" not in params and "arrival_id" not in params:
+        return None  # historic surveys only recorded the words and the closure
+    root = survey_root(reading)
+    if not params.get("survey") or not root or params.get("clue_root") != root:
+        raise ValueError("Inscription survey requires an attested clue")
+    if root == "road":
+        if params.get("arrival_id") is not None:
+            raise ValueError("Unexpected arrival for a direct road reading")
+        return None
+    key = identifier(params.get("arrival_id"), "survey arrival")
+    arrival = arrivals.get(key)
+    if (not arrival or arrival.location_id != note.location_id or arrival.primary_actor_id != note.primary_actor_id
+            or arrival.absolute_day > note.absolute_day):
+        raise ValueError("Inscription clue requires a previous arrival by the reader")
+    return key
+
+
 def _survey(note: WorldEventRecord, reading: InscriptionReading, item: Artifact,
             changes: dict[str, WorldEventRecord]) -> str | None:
     raw = note.render_params.get("survey")
@@ -91,7 +119,10 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
     """Follow the report order. Neither today's holder nor today's road status proves a past claim."""
     changes: dict[str, WorldEventRecord] = {}
     last: dict[str, WorldEventRecord] = {}
+    arrivals: dict[str, WorldEventRecord] = {}
     for note in records.values():
+        if note.kind == "adventure_arrived":
+            arrivals[note.record_id] = note
         if note.kind in ("route_blocked", "route_reopened"):
             route_id = note.render_params.get("route_id")
             if isinstance(route_id, str):
@@ -105,7 +136,8 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
         previous = last.get(item.artifact_id)
         if previous and previous.absolute_day >= note.absolute_day:
             raise ValueError("Out of order inscription study")
-        expected = [key for key in (acquisition, previous.record_id if previous else None, closure) if key]
+        arrival = _survey_evidence(note, reading, arrivals)
+        expected = [key for key in (acquisition, previous.record_id if previous else None, closure, arrival) if key]
         if note.cause_event_ids != expected:
             raise ValueError("Inscription study disagrees with its evidence")
         last[item.artifact_id] = note
