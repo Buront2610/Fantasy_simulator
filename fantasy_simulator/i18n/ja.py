@@ -757,6 +757,8 @@ TEXT_JA: Dict[str, str] = {
     'history_migrated_to_world': '{year}年: 流れの冒険者として {location} にたどり着いた。',
     'battle_fatal': '{winner} は {loser} に勝利したが、{loser} はその戦いを生き延びられなかった。',
     'battle_normal': '{winner} は {loser} に勝利した。',
+    'history_sparring': '{year}年　{winner} と {loser} の手合わせ。{winner} が一本取った。',
+    'events.sparring.summary': '{winner} と {loser} が手合わせし、{winner} が一本取った。',
     'history_battle_win': '{year}年: {name} に {location} で勝利した。',
     'history_battle_loss': '{year}年: {name} に {location} で敗北した。',
     'history_battle_fatal': '{year}年: {name} に {location} で勝利し、相手は死亡した。',

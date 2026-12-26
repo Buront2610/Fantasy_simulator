@@ -1,12 +1,16 @@
 """A second generation follows real records from the Crossroads opening."""
 
+from dataclasses import replace
+
 import pytest
 
+from fantasy_simulator.app import campaign
 from fantasy_simulator.app.archive_visits import archive_visits
 from fantasy_simulator.app.inscription_studies import study_inscription, study_options
 from fantasy_simulator.app.watch import advance_until_watch
+from fantasy_simulator.app.writers import writer_history
 from fantasy_simulator.assets.models import AssetRef
-from fantasy_simulator.i18n import get_locale, set_locale, tr
+from fantasy_simulator.i18n import get_locale, set_locale, tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.ui.screen_crossroads import start_crossroads
 from fantasy_simulator.ui.screen_studies import show_studies
@@ -16,7 +20,10 @@ from tests.test_adventure_decisions import _ctx
 
 
 @pytest.mark.parametrize(("lang", "claim"), [("ja", True), ("en", False)])
-def test_replay_to_a_real_child_then_decide_what_to_bring_back(tmp_path, lang, claim):
+def test_replay_to_a_real_child_then_decide_what_to_bring_back(tmp_path, lang, claim, monkeypatch):
+    """An older campaign predating friendly sparring retains its four distant heirs."""
+    old = [replace(rule, friendly_sparring=False) for rule in campaign.campaign_customs()]
+    monkeypatch.setattr(campaign, "campaign_customs", lambda: old)
     previous = get_locale()
     try:
         ctx = _ctx()
@@ -80,3 +87,36 @@ def test_replay_to_a_real_child_then_decide_what_to_bring_back(tmp_path, lang, c
                        for v in archive_visits(resumed))
     finally:
         set_locale(previous)
+
+
+def test_a_child_already_at_the_archive_can_recover_the_original_in_one_day():
+    with use_locale("ja"):
+        ctx = _ctx()
+        sim = start_crossroads(["--legacy", "--lang", "ja"], ctx)
+        world = sim.world
+        assert world.year == 1065
+        visits = archive_visits(sim)
+        returns = [v for v in visits if v.recovery_operation]
+        assert len({v.student_id for v in returns}) == 5
+        assert [v.travel.outbound if v.travel else 0 for v in returns] == [0, 24, 24, 28, 28]
+        local = returns[0]
+        events = writer_history(sim, "ivo").events
+        assert [e.year for e in events if e.kind == "birth"] == [1018, 1020, 1021, 1025, 1027]
+        assert any(e.year == 1048 and e.kind == "adventure_rescued" and e.primary_actor_id == returns[2].student_id
+                   for e in events)
+        assert any(e.year == 1049 and e.kind == "adventure_rescued" and e.primary_actor_id == returns[1].student_id
+                   for e in events)
+        assert events[-1].kind == "death" and events[-1].year == 1050
+        assert render_event_record(events[-1], world=world) in ctx.out.text
+        note = world.get_event_by_id(local.note_id)
+        assert note.primary_actor_id == "ivo"
+        key = note.render_params["artifact_id"]
+        before = world.assets.artifacts[key]
+        day = sim.elapsed_days
+        assert show_studies(sim, _ctx("2", str(visits.index(local) + 1), "1"))
+        assert sim.elapsed_days == day + 1
+        after = world.assets.artifacts[key]
+        assert after.inscription == before.inscription
+        assert after.owner == before.owner == AssetRef("character", "ivo")
+        assert after.custodian == AssetRef("character", local.student_id)
+        assert "close" in learned_words(world, after, world.get_character_by_id(local.student_id))

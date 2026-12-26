@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 
-COMBAT_EVENT_KINDS = frozenset({"battle", "battle_fatal", "war_battle"})
+COMBAT_EVENT_KINDS = frozenset({"battle", "battle_fatal", "war_battle", "sparring"})
 
 
 @dataclass(frozen=True)

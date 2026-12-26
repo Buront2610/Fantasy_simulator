@@ -11,7 +11,7 @@ from ..i18n import tr
 from .combat_log_presenter import combat_round_count_for_event
 
 
-_COMBAT_KINDS = frozenset({"battle", "battle_fatal", "war_battle"})
+_COMBAT_KINDS = frozenset({"battle", "battle_fatal", "war_battle", "sparring"})
 _ADVENTURE_PREFIXES = ("adventure_",)
 _WORLD_PREFIXES = ("route_", "location_", "war_", "era_", "civilization_")
 _WORLD_KINDS = frozenset({"war_declared", "war_ended", "natural_disaster"})

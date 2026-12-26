@@ -65,6 +65,33 @@ def _battle_metadata(
     }
 
 
+def resolve_sparring_event(
+    first: Character, second: Character, world: World, *, rng: Any = random,
+) -> EventResult:
+    """Run the normal exchange, applying friendship in place of the hostile consequences."""
+    require_participants(world, "battle", first, second)
+    match = resolve_combat(first, second, rng)
+    winner, loser = match.winner, match.loser
+    causes = pair_cause_event_ids(
+        world, winner, loser, relation_tags=("spouse", "parent", "child", "friend"),
+        event_kinds=("marriage", "birth", "adventure_rescued", "sparring", "meeting"),
+    )
+    winner.update_mutual_relationship(loser, 2)
+    params = {"winner": winner.name, "loser": loser.name}
+    history = tr("history_sparring", year=world.year, **params)
+    winner.add_history(history)
+    loser.add_history(history)
+    return EventResult(
+        description=tr("events.sparring.summary", **params), year=world.year,
+        affected_characters=[winner.char_id, loser.char_id], event_type="sparring",
+        metadata={
+            "record_id": generate_record_id(rng), "cause_event_ids": causes,
+            "summary_key": "events.sparring.summary",
+            "render_params": {**params, "combat_log": match.combat_log_payload()},
+        },
+    )
+
+
 def resolve_battle_event(
     char1: "Character",
     char2: "Character",

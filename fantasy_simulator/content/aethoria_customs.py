@@ -23,4 +23,5 @@ _HOMES = {
 def campaign_customs() -> list[CultureRule]:
     """New residents use a local custom. A move alone never changes membership."""
     excluded = ("lineal", "siblings", "avuncular", "first_cousins")
-    return [CultureRule(key, homes, excluded_relations=excluded) for key, homes in _HOMES.items()]
+    return [CultureRule(key, homes, excluded_relations=excluded, friendly_sparring=True)
+            for key, homes in _HOMES.items()]

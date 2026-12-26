@@ -792,6 +792,8 @@ TEXT_EN: Dict[str, str] = {
     'history_migrated_to_world': 'Year {year}: Arrived in {location} as a migrant adventurer.',
     'battle_fatal': '{winner} defeated {loser}, who did not survive the encounter.',
     'battle_normal': '{winner} defeated {loser}.',
+    'history_sparring': 'Year {year} · {winner} won a friendly bout against {loser}.',
+    'events.sparring.summary': '{winner} won a friendly bout against {loser}.',
     'history_battle_win': 'Year {year}: Won a battle against {name} at {location}.',
     'history_battle_loss': 'Year {year}: Lost a battle against {name} at {location}.',
     'history_battle_fatal': 'Year {year}: Defeated {name} in battle at {location} (fatal).',

@@ -6,11 +6,12 @@ import random
 from itertools import combinations
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from ..character_model.culture import MarriageCustoms
+from ..character_model.culture import MarriageCustoms, prefer_sparring
 from ..character_model.kinship import spouse_status
 from ..character_model.life_stages import can_participate, life_stages
 from .lifecycle import is_character_mature
 from ..world_event.models import EventResult
+from .combat import resolve_sparring_event
 from .family import resolve_birth_event
 from .relationships import resolve_relationship_turning_point_event
 from ..simulation.population import has_population_capacity
@@ -153,6 +154,8 @@ def _pair_event(
             else find_collocated_pair(candidates, rng=rng))
     if pair is None:
         return None
+    if kind == "battle" and prefer_sparring(world, *pair):
+        return resolve_sparring_event(*pair, world, rng=rng)
     handlers = {
         "marriage": event_system.event_marriage,
         "battle": event_system.event_battle,

@@ -1,4 +1,4 @@
-"""Membership at registration and the two partners' marriage customs."""
+"""Membership at registration and customs shared by a pair of characters."""
 
 from __future__ import annotations
 
@@ -35,6 +35,23 @@ def child_culture(world: World, first: Character, second: Character, rng: Any) -
         return parents[0] if parents else None  # registration supplies a local default
     local = local_culture(world._setting_bundle.world_definition, first.location_id or second.location_id)
     return local or rng.choice(parents)
+
+
+def prefer_sparring(world: World, first: Character, second: Character) -> bool:
+    """A chance encounter must be friendly by both participants' customs and history."""
+    allowed = {rule.culture_key for rule in world._setting_bundle.world_definition.culture_rules
+               if rule.friendly_sparring}
+    if first.culture_key not in allowed or second.culture_key not in allowed:
+        return False
+    a, b = first.char_id, second.char_id
+    trust = min(first.get_relationship(b), second.get_relationship(a))
+    if trust < 0 or first.has_relation_tag(b, "rival") or second.has_relation_tag(a, "rival"):
+        return False
+    if trust >= 50 or (first.spouse_id == b and second.spouse_id == a):
+        return True
+    family = build_kinship_index(world)
+    left, right = family.parents.get(a, ()), family.parents.get(b, ())
+    return b in left or a in right or any(parent in family.members and parent in right for parent in left)
 
 
 def _relation(index: KinshipIndex, first: str, second: str) -> str | None:

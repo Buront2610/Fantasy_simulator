@@ -24,6 +24,7 @@ class CultureRule:
     home_site_ids: tuple[str, ...] = ()
     allow_cross_race: bool = True
     excluded_relations: tuple[str, ...] = ()
+    friendly_sparring: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -31,18 +32,20 @@ class CultureRule:
             "home_site_ids": list(self.home_site_ids),
             "allow_cross_race": self.allow_cross_race,
             "excluded_relations": list(self.excluded_relations),
+            **({"friendly_sparring": True} if self.friendly_sparring else {}),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CultureRule:
         if not isinstance(data, dict) or set(data) - {
-            "culture_key", "home_site_ids", "allow_cross_race", "excluded_relations",
+            "culture_key", "home_site_ids", "allow_cross_race", "excluded_relations", "friendly_sparring",
         }:
             raise ValueError("Invalid culture_rules entry")
         return cls(
             culture_key=data.get("culture_key", ""),
             home_site_ids=_identifiers(data.get("home_site_ids", []), "home_site_ids"),
             allow_cross_race=data.get("allow_cross_race", True),
+            friendly_sparring=data.get("friendly_sparring", False),
             excluded_relations=_identifiers(data.get("excluded_relations", []), "excluded_relations"),
         )
 
@@ -72,6 +75,8 @@ def validate_culture_rules(definition: WorldDefinition, site_ids: set[str]) -> N
         available.remove(rule.culture_key)
         if type(rule.allow_cross_race) is not bool:
             raise ValueError("culture_rules.allow_cross_race must be a boolean")
+        if type(rule.friendly_sparring) is not bool:
+            raise ValueError("culture_rules.friendly_sparring must be a boolean")
         _validate_subset(rule.excluded_relations, RELATIONS, "excluded_relations")
         _validate_subset(rule.home_site_ids, unassigned, "home_site_ids")
         unassigned.difference_update(rule.home_site_ids)
