@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Dict, List, Set
 
 from ..world_event.rendering import render_event_record
-from ..narrative.constants import EVENT_KINDS_FATAL
+from ..world_event.injury import DEATH_KINDS
 from .formatting import format_monthly_report, format_yearly_report
 from .models import (
     CharacterReportEntry,
@@ -283,7 +283,7 @@ def generate_yearly_report(
     """
     records = world.get_events_by_year(year)
 
-    deaths_this_year = sum(1 for r in records if r.kind in EVENT_KINDS_FATAL)
+    deaths_this_year = sum(1 for r in records if r.kind in DEATH_KINDS)
 
     watched = _watched_char_ids(world, records)
     names = _char_name_map(world)

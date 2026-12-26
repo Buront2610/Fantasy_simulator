@@ -6,6 +6,14 @@ from typing import Any, TYPE_CHECKING
 
 from ..character_creator import CharacterCreator
 from ..i18n import tr, tr_term
+from ..world_actor.population import (
+    BASELINE_POPULATION,
+    LOCATION_POPULATION_CAPACITY,
+    habitable_locations,
+    has_population_capacity,
+    living_characters,
+    population_capacity,
+)
 from .calendar import annual_probability_to_fraction
 
 if TYPE_CHECKING:
@@ -13,37 +21,23 @@ if TYPE_CHECKING:
     from ..world import LocationState, World
 
 
-BASELINE_POPULATION = 20
+# Preserve the population module's existing public queries for callers.
+__all__ = [
+    "BASELINE_POPULATION", "LOCATION_POPULATION_CAPACITY", "MAX_POPULATION_PRESSURE_FACTOR",
+    "MAX_MIGRANTS_PER_YEAR", "BACKGROUND_MIGRATION_INTERVAL_YEARS",
+    "habitable_locations", "has_population_capacity", "living_characters", "population_capacity",
+    "population_pressure_factor", "choose_migration_destination", "minimum_living_population",
+    "yearly_migrant_budget", "add_migrant_adventurers", "migration_summary", "run_population_maintenance",
+]
+
 MAX_POPULATION_PRESSURE_FACTOR = 4.0
-LOCATION_POPULATION_CAPACITY = 6
 MAX_MIGRANTS_PER_YEAR = 3
 BACKGROUND_MIGRATION_INTERVAL_YEARS = 25
-
-
-def living_characters(world: "World") -> list["Character"]:
-    return [char for char in world.characters if char.alive]
 
 
 def population_pressure_factor(world: "World") -> float:
     """Scale yearly activity by living population without starving small worlds."""
     return min(MAX_POPULATION_PRESSURE_FACTOR, max(1.0, len(living_characters(world)) / BASELINE_POPULATION))
-
-
-def habitable_locations(world: "World") -> list["LocationState"]:
-    """Return locations that can receive long-run resident population."""
-    return [
-        location for location in world.grid.values()
-        if getattr(location, "region_type", "") != "dungeon"
-    ]
-
-
-def population_capacity(world: "World") -> int:
-    """Return a soft population capacity for long-run simulation throughput."""
-    return max(BASELINE_POPULATION, len(habitable_locations(world)) * LOCATION_POPULATION_CAPACITY)
-
-
-def has_population_capacity(world: "World") -> bool:
-    return len(living_characters(world)) < population_capacity(world)
 
 
 def _location_pull_score(location: "LocationState") -> float:

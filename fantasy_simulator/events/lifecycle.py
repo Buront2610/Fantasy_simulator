@@ -11,7 +11,7 @@ from ..world_event.injury import critical_cause_ids
 from ..world_event.models import EventResult
 from ..i18n import tr, tr_term
 from .childhood import advance_childhood
-from ..simulation.calendar import annual_probability_to_fraction
+from ..world_calendar.rates import annual_probability_to_fraction
 
 if TYPE_CHECKING:
     from ..character import Character

@@ -2,18 +2,11 @@
 
 from __future__ import annotations
 
+from ..world_calendar.rates import annual_probability_to_fraction
+
+__all__ = ["annual_probability_to_fraction", "distributed_budget"]
+
 _FLOAT_EPS = 1e-9
-
-
-def annual_probability_to_fraction(annual_probability: float, year_fraction: float) -> float:
-    """Convert an annual probability into the equivalent probability for a sub-period."""
-    annual_probability = max(0.0, min(1.0, annual_probability))
-    year_fraction = max(0.0, year_fraction)
-    if annual_probability <= 0.0 or year_fraction <= 0.0:
-        return 0.0
-    if annual_probability >= 1.0:
-        return 1.0
-    return 1.0 - ((1.0 - annual_probability) ** year_fraction)
 
 
 def distributed_budget(total_per_year: float, periods_per_year: int, rng) -> int:

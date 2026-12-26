@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Set, Tuple, TYPE_CHECKING
 
 from ..content.setting_bundle_inspection import setting_entry_key
 from .place_profile import PlaceVisualProfile, build_place_visual_profile
-from ..narrative.constants import EVENT_KINDS_FATAL
+from ..world_event.injury import DEATH_KINDS
 from ..observation import build_world_change_report_projection
 
 if TYPE_CHECKING:
@@ -135,7 +135,7 @@ def _band(value: int) -> str:
 def _recent_death_site_ids(world: "World") -> set[str]:
     return {
         rec.location_id for rec in world.event_records[-120:]
-        if rec.kind in EVENT_KINDS_FATAL and rec.location_id
+        if rec.kind in DEATH_KINDS and rec.location_id
     }
 
 

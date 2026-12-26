@@ -14,7 +14,7 @@ from ..world_event.models import EventResult
 from .combat import resolve_sparring_event
 from .family import resolve_birth_event
 from .relationships import resolve_relationship_turning_point_event
-from ..simulation.population import has_population_capacity
+from ..world_actor.population import has_population_capacity
 
 if TYPE_CHECKING:
     from ..character import Character

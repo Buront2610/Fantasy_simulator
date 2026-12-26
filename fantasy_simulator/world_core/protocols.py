@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from typing import List, Protocol
+from typing import TYPE_CHECKING, List, Protocol
 
-from ..world_event.models import WorldEventRecord
-from ..terrain import AtlasLayout, RouteEdge, Site, TerrainMap
+if TYPE_CHECKING:
+    from ..terrain import AtlasLayout, RouteEdge, Site, TerrainMap
+    from ..world_event.models import WorldEventRecord
 
 
 class MutableEventLogWorld(Protocol):

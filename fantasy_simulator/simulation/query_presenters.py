@@ -8,7 +8,7 @@ from typing import Dict, Iterable, List
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import EventRenderContext, render_event_record
 from ..i18n import tr, tr_term
-from ..narrative.constants import EVENT_KINDS_FATAL
+from ..world_event.injury import DEATH_KINDS
 
 
 def render_simulation_summary(
@@ -45,7 +45,7 @@ def render_simulation_summary(
     lines.append(f"  {tr('notable_moments')}:")
     dramatic = [
         record for record in records
-        if record.kind in EVENT_KINDS_FATAL or record.kind in {"marriage", "discovery"}
+        if record.kind in DEATH_KINDS or record.kind in {"marriage", "discovery"}
     ]
     shown = dramatic[:5] if len(dramatic) >= 5 else dramatic
     for record in shown:

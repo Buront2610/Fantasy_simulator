@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, List, Optional
 
 from ..world_event.rendering import render_event_record
 from ..i18n import tr
-from ..narrative.constants import EVENT_KINDS_FATAL
+from ..world_event.injury import DEATH_KINDS
 from .constants import DISCLOSURE, MIN_SEVERITY_FOR_RUMOR, RUMOR_BASE_CHANCE
 from .models import Rumor
 from ..world_event.index import location_ids_for_record
@@ -68,7 +68,7 @@ def _content_tags_from_event(record: "WorldEventRecord") -> List[str]:
     tags: List[str] = [record.kind]
     if record.severity >= 4:
         tags.append("major")
-    if record.kind in EVENT_KINDS_FATAL:
+    if record.kind in DEATH_KINDS:
         tags.append("tragic")
     if record.kind in ("marriage", "anniversary"):
         tags.append("social")
