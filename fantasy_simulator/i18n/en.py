@@ -60,7 +60,7 @@ TEXT_EN: Dict[str, str] = {
     ),
     'events.adventure_repaired_crossing.summary': (
         '{name} took the road {builder} repaired from {origin} to {destination}, '
-        'arriving in {days} days and saving {days_saved} days over the detour.'
+        'crossing in {days} days and saving {days_saved} days on this stretch.'
     ),
     'events.adventure_reconnected.summary': (
         '{name} went from {origin} to {destination} in {days} days on the only road, repaired by {builder}.'

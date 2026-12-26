@@ -22,6 +22,8 @@ class RepairOuting:
     reopening_id: str
     builder_id: str
     route_id: str
+    leg_origin: str
+    leg_destination: str
     plan: ExplorationPlan
     outbound_days_saved: int | None
     leg_days_saved: int | None
@@ -62,7 +64,11 @@ def _options_for_leader(
             outward, segment = exploration_shortcut(sim, network, leader, plan.destination, plan.travel.outbound, leg)
             if (outward is not None and outward <= 0) or (segment is not None and segment <= 0):
                 continue
-            results.append(RepairOuting(row.reopening.record_id, builder, leg.route_id, plan, outward, segment))
+            results.append(RepairOuting(
+                reopening_id=row.reopening.record_id, builder_id=builder, route_id=leg.route_id,
+                leg_origin=leg.origin, leg_destination=leg.destination, plan=plan,
+                outbound_days_saved=outward, leg_days_saved=segment,
+            ))
     return results
 
 

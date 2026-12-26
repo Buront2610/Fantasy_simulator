@@ -13,6 +13,7 @@ from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_travel import estimate_transport
 from fantasy_simulator.simulation.roadwork import exploration_shortcut
+from fantasy_simulator.ui.screen_exploration import request_repair_outing
 from fantasy_simulator.ui.screen_watch import show_watch
 from fantasy_simulator.world_history.repairs import repair_history
 from tests.test_adventure_cargo import cargo_world, finish  # noqa: F401
@@ -45,7 +46,9 @@ def test_preview_does_not_send_a_party_or_claim_a_crossing(opened, locale):
             assert not show_watch(sim, ctx)
             assert tr("search.crossing") in ctx.out.text
             if len(answers) > 1:
-                assert "Rin" in ctx.out.text and "Carrier" in ctx.out.text
+                assert "Rin" in ctx.out.text
+                assert tr("search.road_segment", builder="Carrier", first=sim.world.location_name("home"),
+                          second=sim.world.location_name("destination")) in ctx.out.text
                 assert tr("search.shortcut", days=offer.outbound_days_saved) in ctx.out.text
             assert sim.to_dict() == before and repair_history(sim.world)[0].first_crossing is None
         assert show_watch(sim, _ctx("8", "1", "1"))
@@ -76,6 +79,17 @@ def test_service_and_cli_use_the_same_checked_expedition(opened):
     service.handle_command(order)
     assert show_watch(same, _ctx("8", "1", "1"))
     assert sim.to_dict() == same.to_dict()
+
+
+def test_offer_observed_on_a_different_day_is_rechecked_before_dispatch(opened):
+    old = repair_outings(opened)
+    opened.advance_days(1)
+    assert repair_outings(opened) and old != repair_outings(opened)
+    before = deepcopy(opened.to_dict())
+    ctx = _ctx("1", "1")
+    assert not request_repair_outing(opened, ctx, old)
+    assert tr("search.crossing_changed") in ctx.out.text
+    assert opened.to_dict() == before
 
 
 def test_no_credit_after_reclosure_or_an_unrelated_reopening(opened):

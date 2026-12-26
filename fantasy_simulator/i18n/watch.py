@@ -9,8 +9,9 @@ WATCH_JA = {
         "開通後、まだ他の隊の通行記録がない道です。"
         "今の道で早く着く案と、あれば現地の危険が低い案を示します。道中の無事は保証されません。"
     ),
+    "search.road_segment": "{builder}が直した区間　{first} ～ {second}",
     "search.crossing_offer": (
-        "{index}. {builder}が直した道を使う　{name}　{start} → {destination}　"
+        "{index}. {name}　{start} → {destination}　"
         "{day}日目着　{effect}　現地で「{mode}」なら危険に遭う確率 {risk}%"
     ),
     "search.only_route": "この道がないと到達できません",
@@ -93,8 +94,9 @@ WATCH_EN = {
         "No other party has a recorded crossing since the repair. Compare an early arrival and, "
         "if available, a lower hazard risk at the site. The journey itself also carries risks."
     ),
+    "search.road_segment": "{builder} repaired the road between {first} and {second}.",
     "search.crossing_offer": (
-        "{index}. On the road {builder} repaired, send {name} from {start} to {destination}. "
+        "{index}. Send {name} from {start} to {destination}. "
         "Arrive day {day}. {effect} Hazard risk at the site with “{mode}” is {risk}%."
     ),
     "search.only_route": "There is no other way there.",

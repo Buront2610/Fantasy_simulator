@@ -55,7 +55,7 @@ TEXT_JA: Dict[str, str] = {
         '{destination}と{other}の間ではすでに通行止めが解かれたため、{name}は月銀を使わず引き返す。'
     ),
     'events.adventure_repaired_crossing.summary': (
-        '{name}は{builder}が直した道で{origin}から{destination}へ。{days}日で着き、迂回より{days_saved}日早かった。'
+        '{name}は{builder}が直した道で{origin}から{destination}へ。{days}日で通過し、この区間で迂回より{days_saved}日短縮した。'
     ),
     'events.adventure_reconnected.summary': (
         '{name}は{builder}が直した一本道を通り、{origin}から{destination}へ{days}日で着いた。'

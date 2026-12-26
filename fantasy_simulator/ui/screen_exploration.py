@@ -65,16 +65,22 @@ def request_exploration(sim: Simulator, ctx: UIContext) -> bool:
 def request_repair_outing(sim: Simulator, ctx: UIContext, outings: list[RepairOuting]) -> bool:
     ctx.out.print_dim(tr("search.crossing_terms"))
     world = sim.world
+    last_opening = None
     for i, offer in enumerate(outings, 1):
         plan = offer.plan
         builder = world.get_character_by_id(offer.builder_id)
         leader = world.get_character_by_id(plan.leader_id)
         if not builder or not leader:
             raise ValueError("Missing explorer or road builder")
+        if offer.reopening_id != last_opening:
+            ctx.out.print_wrapped(tr("search.road_segment", builder=builder.name,
+                                     first=world.location_name(offer.leg_origin),
+                                     second=world.location_name(offer.leg_destination)))
+            last_opening = offer.reopening_id
         effect = (tr("search.only_route") if offer.outbound_days_saved is None
                   else tr("search.shortcut", days=offer.outbound_days_saved))
         mode, risk = offer.lowest_hazard()
-        ctx.out.print_wrapped(tr("search.crossing_offer", index=i, builder=builder.name, name=leader.name,
+        ctx.out.print_wrapped(tr("search.crossing_offer", index=i, name=leader.name,
                                  start=world.location_name(plan.travel.route[0]),
                                  destination=world.location_name(plan.destination), effect=effect,
                                  day=plan.travel.outbound + 1, mode=tr(f"choice_{mode}"), risk=risk), indent=2)

@@ -75,6 +75,8 @@ def test_actual_reopening_is_atomic_and_shortens_return_after_load(closure):
         finish(game, trip)
         crossing, = game.world.get_events_by_kind("adventure_repaired_crossing")
         assert crossing.render_params["days_saved"] == 14 and opened.record_id in crossing.cause_event_ids
+        assert "この区間" in render_event_record(crossing, "ja", game.world, strict=True)
+        assert "on this stretch" in render_event_record(crossing, "en", game.world, strict=True)
         assert silver(game) == 17
         assert Simulator.from_dict(game.to_dict()).to_dict() == game.to_dict()
     assert restored.to_dict() == sim.to_dict()
