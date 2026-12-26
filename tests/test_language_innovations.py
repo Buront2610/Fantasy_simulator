@@ -327,3 +327,18 @@ def test_campaign_contacts_affect_the_market_without_erasing_differences_in_word
     restored = World.from_dict(world.to_dict())
     assert innovations(restored) == edits
     assert all(restored.get_event_by_id(e.cause_event_id) for e in edits)
+
+
+@pytest.mark.parametrize("rule", [LOAN, CLAUSE, BRIDGE, BIND])
+def test_changing_the_language_inventory_cannot_erase_an_attested_change(rule):
+    world = configured(rule)
+    reopen(world)
+    assert len(innovations(world)) == 1
+    before = world.to_dict()
+    proposal = world.setting_bundle
+    other = next(lang for lang in proposal.world_definition.languages if lang.language_key == "sindral")
+    other.seed_syllables.append("mor")
+    with pytest.raises(ValueError, match="grammar history"):
+        world.apply_setting_bundle(proposal)
+    assert world.to_dict() == before
+    assert innovations(World.from_dict(before)) == innovations(world)

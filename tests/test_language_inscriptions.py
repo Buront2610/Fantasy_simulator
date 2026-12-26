@@ -240,3 +240,51 @@ def test_semantic_place_name_preserves_committed_morphemes_across_load_and_later
     assert etymology.surface_name == "Hazkar"
     assert [c.surface for c in etymology.components] == ["kaz", "kar"]
     assert etymology.source == "semantic_endonym"
+
+
+@pytest.mark.parametrize("edit", ["remove_frame", "change_word", "lose_history"])
+def test_cannot_erase_the_only_way_to_read_a_recovered_inscription(before_discovery, edit):
+    sim = before_discovery
+    world = sim.world
+    if edit == "lose_history":
+        sound = LanguageEvolutionRecord(world.year, "khazic", "b", "p")
+        world._apply_language_evolution_record(sound)
+        world.language_evolution_history.append(sound)
+    sim._advance_scheduled_adventures()
+    item = world.assets.artifacts[LORE]
+    reading = read_inscription(world, item, {"khazic": 100})
+    assert reading and reading.text.surface == item.inscription
+    before = sim.to_dict()
+    bundle = world.setting_bundle
+    frames = bundle.world_definition.utterance_frames
+    gate = next(frame for frame in frames if frame.frame_key == "gate_closed")
+    if edit == "remove_frame":
+        frames.remove(gate)
+    elif edit == "change_word":
+        gate.roles["patient"] = "road"
+    else:
+        # The edited language is unrelated. A global rebase would still discard the dated change.
+        other = next(lang for lang in bundle.world_definition.languages if lang.language_key == "sindral")
+        other.seed_syllables.append("mor")
+    with pytest.raises(ValueError, match="inscription"):
+        world.apply_setting_bundle(bundle)
+    assert sim.to_dict() == before
+    restored = Simulator.from_dict(before).world
+    assert read_inscription(restored, item, {"khazic": 100}) == reading
+
+
+def test_unrelated_frames_and_unverifiable_older_inscriptions_do_not_lock_a_setting(before_discovery):
+    sim = before_discovery
+    sim._advance_scheduled_adventures()
+    world = sim.world
+    item = world.assets.artifacts[LORE]
+    bundle = world.setting_bundle
+    frames = bundle.world_definition.utterance_frames
+    frames.remove(next(frame for frame in frames if frame.frame_key == "market_record"))
+    world.apply_setting_bundle(bundle)
+    assert read_inscription(world, item, {"khazic": 100}) is not None
+    older = replace(item, inscription_stage="old-stage")
+    world.assets.artifacts[LORE] = older
+    bundle.world_definition.utterance_frames.clear()
+    world.apply_setting_bundle(bundle)
+    assert read_inscription(World.from_dict(world.to_dict()), older, {"khazic": 100}) is None

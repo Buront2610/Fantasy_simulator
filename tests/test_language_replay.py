@@ -289,3 +289,20 @@ def test_reconstruction_requires_complete_ordered_prefixes(api, problem):
         else:
             engine = LanguageEngine(definition) if api == "with_engine" else None
             LanguageGrammar(definition, history, engine=engine)
+
+
+def test_legacy_shifts_with_different_execution_order_are_a_different_definition():
+    world = World()
+    bundle = world.setting_bundle
+    khazic = next(lang for lang in bundle.world_definition.languages if lang.language_key == "khazic")
+    khazic.sound_shifts = {"p": "b", "b": "v"}
+    world.setting_bundle = bundle
+    change = LanguageEvolutionRecord(world.year, "khazic", "v", "f")
+    world._apply_language_evolution_record(change)
+    world.language_evolution_history.append(change)
+    assert world.language_engine.evolve_surface_form("khazic", "papa") == "fafa"
+    khazic.sound_shifts = {"b": "v", "p": "b"}
+    world.setting_bundle = bundle
+    assert world.language_engine.evolve_surface_form("khazic", "papa") == "baba"
+    assert not world.language_evolution_history
+    assert not world._language_runtime_states.get("khazic", LanguageRuntimeState("khazic")).applied_rules

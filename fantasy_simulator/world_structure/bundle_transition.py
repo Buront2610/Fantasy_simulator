@@ -8,12 +8,13 @@ from ..character_model.culture import validate_memberships
 from ..character_model.life_stages import compile_life_stages
 from ..content.setting_bundle import SettingBundle, validate_setting_bundle
 from ..language.forks import registration_keys
-from ..world_language.innovations import validate_world_language_history
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
     resolve_propagation_rule_overrides,
 )
 from ..world_language import language_signature, prune_runtime_states
+from ..world_language.innovations import validate_world_language_history
+from ..world_language.inscriptions import validate_inscription_transfer
 from ..world_location.references import LocationReferenceResolver
 from ..world_calendar.facade import invalidate_calendar_metrics_cache
 
@@ -84,6 +85,25 @@ def topology_signature(bundle: SettingBundle) -> Tuple[Tuple[Any, ...], Tuple[An
     return site_signature, route_signature
 
 
+def _validate_language_transition(world: Any, bundle: SettingBundle) -> bool:
+    """Check durable language evidence and report whether to restart sound evolution."""
+    previous_definition = world._setting_bundle.world_definition
+    next_definition = bundle.world_definition
+    reset_languages = language_signature(previous_definition) != language_signature(next_definition)
+    if registration_keys(world.language_evolution_history) and (
+        reset_languages
+        or previous_definition.semantic_roots != next_definition.semantic_roots
+        or previous_definition.language_root_realizations != next_definition.language_root_realizations
+    ):
+        raise ValueError("Cannot replace the founding language definitions of registered daughter languages")
+    if reset_languages and any(change.kind != "sound" for change in world.language_evolution_history):
+        raise ValueError("Cannot reset recorded grammar history by replacing language definitions")
+    if not reset_languages:
+        validate_world_language_history(world, next_definition)
+    validate_inscription_transfer(world, next_definition, reset=reset_languages)
+    return reset_languages
+
+
 def apply_setting_bundle(
     world: Any,
     bundle: SettingBundle,
@@ -94,19 +114,8 @@ def apply_setting_bundle(
     """Apply a bundle while keeping derived world structures consistent."""
     validate_setting_bundle(bundle, source="World.setting_bundle")
     previous_bundle = getattr(world, "_setting_bundle", None)
-    previous_definition = world._setting_bundle.world_definition
-    previous_language_signature = language_signature(previous_definition)
-    next_definition = bundle.world_definition
-    validate_memberships(next_definition, world.characters)
-    next_language_signature = language_signature(next_definition)
-    if registration_keys(world.language_evolution_history) and (
-        previous_language_signature != next_language_signature
-        or previous_definition.semantic_roots != next_definition.semantic_roots
-        or previous_definition.language_root_realizations != next_definition.language_root_realizations
-    ):
-        raise ValueError("Cannot replace the founding language definitions of registered daughter languages")
-    if previous_language_signature == next_language_signature:
-        validate_world_language_history(world, next_definition)
+    validate_memberships(bundle.world_definition, world.characters)
+    reset_languages = _validate_language_transition(world, bundle)
     previous_locations = list(getattr(world, "grid", {}).values())
     previous_site_names = {
         seed.location_id: (seed.language_key, seed.native_name, tuple(seed.toponym_roots))
@@ -122,7 +131,7 @@ def apply_setting_bundle(
         clone_bundle=clone_bundle,
         clone_calendar=clone_calendar,
     )
-    if previous_language_signature != next_language_signature:
+    if reset_languages:
         world.language_origin_year = world.year
         world.language_evolution_history = []
         world._language_runtime_states = {}
@@ -137,7 +146,7 @@ def apply_setting_bundle(
             world._normalize_references_after_bundle_change()
         else:
             world._refresh_locations_from_site_seeds()
-        if previous_language_signature == next_language_signature:
+        if not reset_languages:
             # A site can switch language without changing the language tree.
             previous_generated_endonyms = {
                 seed.location_id: previous_generated_endonyms[seed.location_id]

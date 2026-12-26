@@ -29,6 +29,8 @@ def language_signature(world_definition: WorldDefinition) -> List[Dict[str, Any]
     for language in world_definition.languages:
         payload = language.to_dict()
         payload.pop("display_name", None)
+        # Mapping equality loses the order in which legacy substitutions run.
+        payload["sound_shifts"] = tuple(language.sound_shifts.items())
         signatures.append(payload)
     return signatures
 

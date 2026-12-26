@@ -15,6 +15,7 @@ from ..language.utterance import GlossedUtterance
 
 if TYPE_CHECKING:
     from ..character import Character
+    from ..content.setting_bundle_schema import WorldDefinition
     from ..world import World
 
 WORD_SCORE = 35
@@ -115,6 +116,20 @@ def _recover(grammar: LanguageGrammar, item: Artifact) -> GlossedUtterance | Non
     if original.surface != item.inscription or _reference(original) != item.inscription_stage:
         return None
     return original
+
+
+def validate_inscription_transfer(world: World, definition: WorldDefinition, *, reset: bool) -> None:
+    """Keep the text and meaning of verifiable finds through a setting edit."""
+    items = [item for item in world.assets.artifacts.values() if item.inscription_stage]
+    if not items:
+        return
+    current = grammar_for(world)
+    proposed = LanguageGrammar(definition, () if reset else world.language_evolution_history)
+    for item in items:
+        # Imported and older texts can already be unverified. Their original
+        # spelling remains available without requiring a generated translation.
+        if _recover(current, item) is not None and _recover(proposed, item) is None:
+            raise ValueError(f"Setting would invalidate inscription {item.artifact_id}")
 
 
 def _construction(text: GlossedUtterance) -> tuple[tuple[tuple[str, str], ...], ...]:
