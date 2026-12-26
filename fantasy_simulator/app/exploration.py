@@ -9,6 +9,7 @@ from ..adventure import (
     CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY, AdventureRun, exploration_run, generate_adventure_id,
 )
 from ..adventure.rewards import search_targets
+from ..adventure.roadwork import recorded_closures
 from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..character_model.life_stages import can_depart, life_stages
 from ..simulation.adventure_transaction import restore_start_rng_on_failure
@@ -69,6 +70,22 @@ def exploration_options(sim: Simulator, leader_id: str) -> list[ExplorationPlan]
                                     purpose="explore")
         plans.append(_plan(sim, leader, site, targets, travel))
     return sorted(plans, key=lambda plan: (plan.travel.outbound, plan.destination))
+
+
+def closure_reports(sim: Simulator, plans: list[ExplorationPlan]) -> dict[str, list[dict[str, Any]]]:
+    """Public history only. Do not open a cache or predict a reading to recommend a site."""
+    reports: dict[str, list[dict[str, Any]]] = {}
+    for plan in plans:
+        if not plan.language_key or "lore_fragment" not in plan.targets:
+            continue
+        for order in recorded_closures(sim.world, plan.destination):
+            event = sim.world.get_event_by_id(order.closure_event_id) if order.closure_event_id else None
+            if event and event.visibility == "public" and event.year > 0:
+                reports.setdefault(plan.destination, []).append({
+                    "route_id": order.route_id, "closure_event_id": event.record_id, "destination": order.destination,
+                    "year": event.year, "month": event.month, "day": event.day,
+                })
+    return reports
 
 
 def _plan(

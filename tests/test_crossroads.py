@@ -49,6 +49,9 @@ def test_repair_forecast_includes_dispatch_decision_and_waiting_party_return(ind
 def test_both_roads_are_real_options_in_the_same_opening_without_a_default_purchase():
     sim = new_crossroads()
     assert sim.starting_population == 3
+    closures = sim.world.get_events_by_kind("route_blocked")
+    assert len(closures) == 4
+    assert {(e.year, e.month, e.day, e.absolute_day) for e in closures} == {(1000, 1, 17, 17)}
     before = deepcopy(sim.to_dict())
     plans = opening_repairs(sim)
     assert [(p.order.route_id, p.waiting[0].character_id, p.waiting[0].days_left,

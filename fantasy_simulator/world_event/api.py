@@ -39,6 +39,8 @@ class WorldChangeRecording:
     id_rng: Random
     absolute_day: int
     calendar_key: str
+    month: int = 1
+    day: int = 1
 
     def prepare(self, record: WorldEventRecord) -> WorldEventRecord:
         # Stamp before writing the index, arcs, language, memories or rumors.

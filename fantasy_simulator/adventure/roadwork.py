@@ -36,6 +36,17 @@ def current_order(world: Any, route: Any, destination: str) -> RepairOrder | Non
     return RepairOrder(route.route_id, destination, route.other_end(destination), change.record_id if change else None)
 
 
+def recorded_closures(world: Any, site_id: str) -> list[RepairOrder]:
+    """Work from the far end of each still-closed link with matching evidence at this site."""
+    orders = []
+    for route in sorted(world.get_routes_for_site(site_id), key=lambda edge: edge.route_id):
+        destination = route.other_end(site_id)
+        order = current_order(world, route, destination) if destination else None
+        if order and order.closure_event_id:
+            orders.append(order)
+    return orders
+
+
 def available_repairs(world: Any, destinations: Iterable[str]) -> list[RepairOrder]:
     reserved = {order.route_id for run in world.active_adventures if (order := assigned_repair(run))}
     return [request for site in sorted(destinations)

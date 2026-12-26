@@ -26,6 +26,11 @@ WATCH_JA = {
     "search.leader": "{index}. {name}（{job}）　{site}　偵察 {scout:g}／知識 {lore:g}　{languages}",
     "search.pick_actor": "単独で向かう人の番号（空欄で戻る） > ",
     "search.terms": "現地到着時に方針を決めます。候補は現在の状況です。先を越されると手ぶらで戻ります。",
+    "search.survey_hint": (
+        "山で史料を見つけ、道の手掛かりを読めたら、帰路を1日遅らせて現地調査ができます。"
+        "封鎖が続いているうちに、発見したその日に決めてください。"
+    ),
+    "search.closure": "{site}へ続く道は{year}年{month}月{day}日から通行止め",
     "search.site": "{index}. {site}　到着は{day}日目　帰路{back}日　{language}　{targets}",
     "search.language": "{language}の熟練度 {skill}",
     "search.no_language": "現地語不明",
@@ -113,6 +118,11 @@ WATCH_EN = {
     "search.leader": "{index}. {name} ({job}) at {site}   Scout {scout:g} / Lore {lore:g}   {languages}",
     "search.pick_actor": "Who should travel alone? Enter a number or leave blank to return > ",
     "search.terms": "Decide how to search on arrival. Another party can take the find first.",
+    "search.survey_hint": (
+        "If you can read a road clue in a mountain find, delay the return by one day to survey a closed road. "
+        "Decide on the day of discovery while the road is still closed."
+    ),
+    "search.closure": "Road to {site} closed since {year}-{month:02d}-{day:02d}",
     "search.site": "{index}. {site}   Arrive day {day}   {back} days home   {language}   {targets}",
     "search.language": "{language} proficiency {skill}",
     "search.no_language": "Local language unknown",

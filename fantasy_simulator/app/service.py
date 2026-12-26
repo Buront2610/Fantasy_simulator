@@ -15,7 +15,7 @@ from .archive_visits import archive_visits, consult_copy
 from ..world_language.inscriptions import InscriptionChange, compare_inscription
 from .estate_visits import copy_estate, estate_visits
 from .inscription_studies import study_inscription, study_options
-from .exploration import exploration_leaders, exploration_options, start_exploration
+from .exploration import closure_reports, exploration_leaders, exploration_options, start_exploration
 from .relief import rescue_calls, start_rescue
 from .repair_outings import repair_outings
 from .transport_plans import cargo_destinations, cargo_options, start_survey_repair, surveyed_repairs
@@ -120,7 +120,9 @@ class FantasyAppService:
                                     for actor in exploration_leaders(sim)],
                         "repair_outings": [offer.to_dict() for offer in repair_outings(sim)]}
             leader_id = _required_string(command, "leader_id")
-            return {"plans": [plan.to_dict() for plan in exploration_options(sim, leader_id)]}
+            plans = exploration_options(sim, leader_id)
+            reports = closure_reports(sim, plans)
+            return {"plans": [plan.to_dict() for plan in plans], **({"closure_reports": reports} if reports else {})}
         required = {"command", "target", "plan"}
         if set(command) not in (required, required | {"reopening_id"}) or not isinstance(command["plan"], dict):
             raise ValueError("Expected an exploration plan and target")

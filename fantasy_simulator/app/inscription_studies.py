@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from ..adventure.roadwork import current_order
+from ..adventure.roadwork import recorded_closures
 from ..assets.models import Artifact
 from ..assets.roadwork import RepairOrder
 from ..character import Character
@@ -111,13 +111,8 @@ def _surveys(world: World, item: Artifact, base: StudyOption, notes: list[WorldE
         if arrival is None:
             return []
     checked = [note.render_params.get("survey") for note in notes]
-    options = []
-    for route in sorted(world.get_routes_for_site(base.site_id), key=lambda edge: edge.route_id):
-        destination = route.other_end(base.site_id)
-        order = current_order(world, route, destination) if destination else None
-        if order and order.closure_event_id and order.to_dict() not in checked:
-            options.append(replace(base, survey=order, clue_root=clue, arrival_id=arrival))
-    return options
+    return [replace(base, survey=order, clue_root=clue, arrival_id=arrival)
+            for order in recorded_closures(world, base.site_id) if order.to_dict() not in checked]
 
 
 def _can_delay(run: AdventureRun, today: int) -> bool:

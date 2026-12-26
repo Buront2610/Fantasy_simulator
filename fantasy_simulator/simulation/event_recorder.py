@@ -63,6 +63,7 @@ class EventRecorderMixin:
         return WorldChangeRecording(
             id_rng=self.id_rng, absolute_day=self.elapsed_days + 1,
             calendar_key=self.world.calendar_definition.calendar_key,
+            month=self.current_month, day=self.current_day,
         )
 
     def _ensure_event_record_id_available(self, record_id: str) -> None:

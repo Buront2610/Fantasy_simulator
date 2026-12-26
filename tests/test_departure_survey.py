@@ -14,16 +14,54 @@ from fantasy_simulator.persistence.save_load import load_simulation, save_simula
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.ui.screen_simulation import _build_default_world
 from fantasy_simulator.ui.screen_studies import show_studies
-from fantasy_simulator.ui.screen_watch import watch_lines
+from fantasy_simulator.ui.screen_watch import show_watch, watch_lines
 from tests.test_adventure_decisions import _ctx
 
 
-@pytest.fixture(scope="module")
-def found():
+def _closed_road():
     sim = Simulator(_build_default_world(12, 1), seed=1001, world_changes_per_year=1)
     sim.world.apply_route_blocked_change("route_009", True, recording=sim._world_change_recording())
     plan = next(p for a in exploration_leaders(sim) for p in exploration_options(sim, a.char_id)
                 if p.destination == "loc_stormwatch_keep" and p.proficiency >= 35)
+    return sim, plan
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_choose_a_reader_from_the_current_public_closure_without_revealing_the_find(locale):
+    with use_locale(locale):
+        sim, plan = _closed_road()
+        world = sim.world
+        request = {"command": "get_exploration_options", "leader_id": plan.leader_id}
+        app = FantasyAppService(sim)
+        before = deepcopy(sim.to_dict())
+        response = app.handle_command(request).data
+        assert plan.to_dict() in response["plans"]
+        report, = response["closure_reports"][plan.destination]
+        first = world.get_events_by_kind("route_blocked")[-1]
+        assert report == {
+            "route_id": "route_009", "closure_event_id": first.record_id, "destination": "loc_eastwatch_tower",
+            "year": 1000, "month": 1, "day": 1,
+        }
+        actor_number = next(i for i, a in enumerate(exploration_leaders(sim), 1) if a.char_id == plan.leader_id)
+        ctx = _ctx("7", str(actor_number), "")
+        assert not show_watch(sim, ctx)
+        assert tr("search.closure", site=world.location_name(report["destination"]),
+                  year=1000, month=1, day=1) in ctx.out.text
+        assert tr("search.survey_hint") in ctx.out.text
+        assert before == sim.to_dict()
+        world.apply_route_blocked_change("route_009", False, recording=sim._world_change_recording())
+        assert plan.destination not in app.handle_command(request).data.get("closure_reports", {})
+        sim.advance_days(1)
+        world.apply_route_blocked_change("route_009", True, recording=sim._world_change_recording())
+        current, = app.handle_command(request).data["closure_reports"][plan.destination]
+        assert current["closure_event_id"] != first.record_id and current["day"] == 2
+        world.get_event_by_id(current["closure_event_id"]).visibility = "private"
+        assert plan.destination not in app.handle_command(request).data.get("closure_reports", {})
+
+
+@pytest.fixture(scope="module")
+def found():
+    sim, plan = _closed_road()
     run = start_exploration(sim, plan, "lore_fragment")
     assert "decision" in advance_until_watch(sim, 100)["reasons"]
     assert not departure_surveys(sim)

@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 
 from ..adventure.roles import aptitude
 from ..i18n import tr, tr_term
-from ..app.exploration import ExplorationPlan, exploration_leaders, exploration_options, start_exploration
+from ..app.exploration import (
+    ExplorationPlan, closure_reports, exploration_leaders, exploration_options, start_exploration,
+)
 from ..app.repair_outings import RepairOuting, repair_outings
 from .screen_input import _get_numeric_choice
 
@@ -38,6 +40,9 @@ def _select_destination(
         ctx.out.print_warning(tr("search.empty"))
         return None
     ctx.out.print_dim(tr("search.terms"))
+    reports = closure_reports(sim, plans)
+    if reports:
+        ctx.out.print_wrapped(tr("search.survey_hint"), indent=2)
     for index, plan in enumerate(plans, 1):
         language = tr("search.no_language")
         if plan.language_key:
@@ -47,6 +52,9 @@ def _select_destination(
         ctx.out.print_wrapped(tr("search.site", index=index, site=sim.world.location_name(plan.destination),
                                  day=1 + plan.travel.outbound, back=plan.travel.returning,
                                  language=language, targets=targets), indent=2)
+        for report in reports.get(plan.destination, []):
+            ctx.out.print_wrapped(tr("search.closure", year=report["year"], month=report["month"], day=report["day"],
+                                     site=sim.world.location_name(report["destination"])), indent=4)
     selected = _get_numeric_choice(tr("search.pick_site"), len(plans), ctx=ctx, retry=True)
     return plans[selected] if selected is not None else None
 
