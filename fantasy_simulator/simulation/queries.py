@@ -172,6 +172,7 @@ class QueryMixin:
             stat_block=char.stat_block(
                 char_name_lookup=char_name_lookup,
                 location_resolver=self.world.location_name,
+                character_lookup=self.world.get_character_by_id,
             ),
         )
 

@@ -12,6 +12,7 @@ from ..character_model.personality import (
     render_personality_feats,
     render_personality_summary,
 )
+from ..character_model.presentation import relation_target_label
 from ..combat_system.log_index import CombatLogEntryView, build_combat_log_index
 from ..world_event.rendering import render_event_record
 from ..i18n import tr, tr_term
@@ -174,7 +175,7 @@ def _relationship_lines(world: World, character: Any) -> list[str]:
         if target is None:
             continue
         tags = [
-            _relation_tag_label(tag)
+            relation_target_label(tag, character.char_id, target)
             for tag in getattr(relation, "tags", ())
         ]
         tag_text = f" [{', '.join(tags)}]" if tags else ""
@@ -227,7 +228,7 @@ def _relationship_memory_lines(world: World, character: Any) -> list[str]:
                 tr(
                     "roster_profile_relationship_memory_line",
                     name=target.name,
-                    tag=_relation_tag_label(tag),
+                    tag=relation_target_label(tag, character.char_id, target),
                     description=description,
                 ),
             ))
@@ -372,12 +373,6 @@ def _event_kind_label(kind: str) -> str:
     key = f"event_type_{kind}"
     label = tr(key)
     return label if label != key else kind
-
-
-def _relation_tag_label(tag: str) -> str:
-    key = f"relation_tag_{tag}"
-    label = tr(key)
-    return label if label != key else tag
 
 
 def _print_profile_section(ctx: UIContext, title: str, lines: list[str]) -> None:

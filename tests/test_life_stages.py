@@ -23,10 +23,12 @@ from fantasy_simulator.events.relationships import resolve_relationship_turning_
 from fantasy_simulator.events.selection import (
     EVENT_WEIGHTS, _birth_rates, birth_pairs, eligible_random_event_characters, find_romance_pair,
 )
+from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_objectives import try_start_rescue
 from fantasy_simulator.simulation.timeline import cached_natural_death_chance, natural_health_candidates
 from fantasy_simulator.ui.screen_cargo import _cargo_options
+from fantasy_simulator.ui.screen_roster import _relationship_lines, _relationship_memory_lines
 from fantasy_simulator.world import World
 
 
@@ -404,3 +406,36 @@ def test_health_roll_uses_current_race_and_thresholds_without_growing_per_year(w
     char.alive = False
     assert natural_health_candidates(sim) == []
     assert not sim._natural_death_chance_cache
+
+
+@pytest.mark.parametrize("lang", ["ja", "en"])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_mentorship_labels_name_the_other_person_even_when_the_teacher_is_younger(world, lang, reverse):
+    teacher = actor(world, "Orla", 25)
+    pupil = actor(world, "Sen", 65, "Vale")
+    teacher.update_mutual_relationship(pupil, 90)
+    sim = Simulator(world, seed=7)
+    first, second = (pupil, teacher) if reverse else (teacher, pupil)
+    event = resolve_relationship_turning_point_event(first, second, world, rng=random.Random(1))
+    assert event.event_type == "relationship_mentorship"
+    sim._record_event(event)
+    restored = Simulator.from_dict(json.loads(json.dumps(sim.to_dict())))
+    with use_locale(lang):
+        for game in (sim, restored):
+            before = game.to_dict()
+            for viewer, peer, role in [(teacher, pupil, "disciple"), (pupil, teacher, "mentor")]:
+                person = game.world.get_character_by_id(viewer.char_id)
+                label = tr(f"relation_tag_{role}")
+                assert f"{peer.name}: {label}" in game.get_character_story(viewer.char_id)
+                assert f"[{label}]" in _relationship_lines(game.world, person)[0]
+                assert f"{peer.name} [{label}]" in _relationship_memory_lines(game.world, person)[0]
+            assert game.to_dict() == before
+
+
+def test_one_sided_mentorship_does_not_assume_which_way_the_role_points(world):
+    student, scholar = actor(world, "Apprentice", 16), actor(world, "Scholar", 38)
+    student.add_relation_tag(scholar.char_id, "mentor")
+    label = tr("event_type_relationship_mentorship")
+    assert f"Scholar: {label}" in student.stat_block()
+    assert f"[{label}]" in _relationship_lines(world, student)[0]
+    assert f"Scholar: {label}" in Simulator(world, seed=1).get_character_story(student.char_id)

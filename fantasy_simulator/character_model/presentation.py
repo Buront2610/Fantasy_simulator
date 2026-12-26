@@ -3,13 +3,34 @@
 from __future__ import annotations
 
 import random
-from typing import Any, Callable, Dict, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
 
 from .personality import render_personality_feats, render_personality_summary
 from ..i18n import tr, tr_term
 
 
-def _relation_lines(relation_tags: Dict[str, list[str]], names: Dict[str, str]) -> list[str]:
+if TYPE_CHECKING:
+    from ..character import Character
+
+
+def relation_target_label(tag: str, owner_id: str, target: Character | None) -> str:
+    """Label the named person, including paired mentorship roles stored on their owners."""
+    if tag in {"mentor", "disciple"}:
+        # The standalone Grey Pass also has one-sided, target-facing mentor tags.
+        # Only the paired convention establishes which person teaches the other.
+        opposite = "disciple" if tag == "mentor" else "mentor"
+        if target is None or not target.has_relation_tag(owner_id, opposite):
+            return tr("event_type_relationship_mentorship")
+        tag = opposite
+    key = f"relation_tag_{tag}"
+    label = tr(key)
+    return label if label != key else tag
+
+
+def _relation_lines(
+    character: Character, names: Dict[str, str], lookup: Callable[[str], Character | None] | None,
+) -> list[str]:
+    relation_tags = character.relation_tags
     # Restoring scores and tag-only ties may change dict order. Rank for display only.
     family = {"spouse", "parent", "child", "co_parent", "family"}
 
@@ -22,7 +43,8 @@ def _relation_lines(relation_tags: Dict[str, list[str]], names: Dict[str, str]) 
         heading += " " + tr("relations_preview", shown=len(shown), total=len(relation_tags))
     lines = [f"  {heading}"]
     for target in shown:
-        tags = ", ".join(tr(f"relation_tag_{tag}") for tag in relation_tags[target])
+        peer = lookup(target) if lookup else None
+        tags = ", ".join(relation_target_label(tag, character.char_id, peer) for tag in relation_tags[target])
         lines.append(f"    {names.get(target, target[:8])}: {tags}")
     return lines
 
@@ -32,6 +54,7 @@ def character_stat_block(
     *,
     char_name_lookup: Optional[Dict[str, str]] = None,
     location_resolver: Callable[[str], str] | None = None,
+    character_lookup: Callable[[str], Character | None] | None = None,
 ) -> str:
     location_name = character.location_display_name
     if location_resolver is not None and character.location_id:
@@ -74,7 +97,7 @@ def character_stat_block(
         if getattr(character, "care_adventure_id", None):
             lines.append("  " + tr("rescue_aftercare", location=location_name))
     if character.relation_tags:
-        lines.extend(_relation_lines(character.relation_tags, char_name_lookup or {}))
+        lines.extend(_relation_lines(character, char_name_lookup or {}, character_lookup))
     return "\n".join(lines)
 
 

@@ -333,8 +333,13 @@ class Character(CharacterHealth):
         self,
         char_name_lookup: Optional[Dict[str, str]] = None,
         location_resolver: Callable[[str], str] | None = None,
+        *,
+        character_lookup: Callable[[str], Character | None] | None = None,
     ) -> str:
-        return character_stat_block(self, char_name_lookup=char_name_lookup, location_resolver=location_resolver)
+        return character_stat_block(
+            self, char_name_lookup=char_name_lookup, location_resolver=location_resolver,
+            character_lookup=character_lookup,
+        )
 
 
 def random_stats(
