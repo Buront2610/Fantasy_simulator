@@ -203,7 +203,13 @@ def _compact_completed_adventures(world: Any, *, max_records: int, recent_years:
             reverse=True,
         )[:max_records]
     }
+    # The hand-off is a live reference until recovery, relocation or death.
+    retained_ids.update(actor.care_adventure_id for actor in getattr(world, "characters", [])
+                        if getattr(actor, "care_adventure_id", None))
+    retained_ids.update(run.objective.source_adventure_id for run in getattr(world, "active_adventures", [])
+                        if run.objective and run.objective.source_adventure_id)
     world.completed_adventures = [run for run in completed if run.adventure_id in retained_ids]
+    world.rebuild_adventure_index()
 
 
 def _trim_completed_adventure_payload(run: Any, *, current_year: int, recent_years: int) -> None:

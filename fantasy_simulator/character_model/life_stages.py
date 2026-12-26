@@ -128,6 +128,8 @@ def require_participants(world: World, event: str, *actors: Character) -> None:
 
 def can_depart(char: Character, world: World, *, leader: bool = False, purpose: str = "explore") -> bool:
     """Every expedition requires the base gate plus any leadership or special-duty threshold."""
+    if char.care_adventure_id is not None:
+        return False
     stages = life_stages(char, world)
     return (stages.allows(char.age, "adventure")
             and (not leader or stages.allows(char.age, "adventure_leader"))
@@ -135,6 +137,8 @@ def can_depart(char: Character, world: World, *, leader: bool = False, purpose: 
 
 
 def require_departure(char: Character, world: World, *, leader: bool = False, purpose: str = "explore") -> None:
+    if char.care_adventure_id is not None:
+        raise ValueError(f"Character {char.char_id} is still receiving rescue aftercare")
     if not can_depart(char, world, leader=leader, purpose=purpose):
         raise ValueError(f"Life stage does not allow departure for {char.char_id} ({purpose})")
 

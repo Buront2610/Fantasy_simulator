@@ -451,6 +451,7 @@ TEXT_EN: Dict[str, str] = {
     'features_label': 'Features',
     'known_languages_label': 'Languages',
     'injury_label': 'Injury',
+    'rescue_aftercare': 'Recovering at {location} after rescue',
     'no_notable_events': '(No notable events recorded.)',
     'story_of': 'The Story of {name}',
     'no_character_found': "No character with ID '{char_id}' found.",

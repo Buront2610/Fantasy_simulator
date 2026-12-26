@@ -12,11 +12,11 @@ from .character_model.domain import (
     CharacterAbilities,
     CharacterNarrativeState,
     Relationship,
-    VALID_INJURY_STATUSES,
     build_relationship_details,
     clamp_relationship_score,
     clamp_skill_level,
 )
+from .character_model.health import CharacterHealth
 from .character_model.lifespan import legacy_lifespan_years
 from .character_model.personality import normalize_personality, normalize_personality_feats
 from .character_model.presentation import character_stat_block, random_stats as roll_random_stats
@@ -74,10 +74,8 @@ def _normalize_relationship_scores(payload: Optional[Dict[str, int]]) -> Dict[st
     }
 
 
-class Character:
+class Character(CharacterHealth):
     """Represents a living (or deceased) inhabitant of the world."""
-
-    VALID_INJURY_STATUSES = VALID_INJURY_STATUSES
 
     def __init__(
         self,
@@ -113,6 +111,7 @@ class Character:
         relation_tags: Optional[Dict[str, List[str]]] = None,
         relation_tag_sources: Optional[Dict[str, List[str]]] = None,
         rng: Any = None,
+        care_adventure_id: Optional[str] = None,
     ) -> None:
         if char_id:
             self.char_id: str = char_id
@@ -135,15 +134,14 @@ class Character:
         self.skills: Dict[str, int] = _normalize_skill_levels(skills)
         self.relationships: Dict[str, int] = _normalize_relationship_scores(relationships)
         self.alive = alive
-        self.location_id = location_id
         self.residence_location_id = _validated_residence(residence_location_id)
         self.favorite = favorite
         self.spotlighted = spotlighted
         self.playable = playable
         self.history: List[str] = list(history or [])[-MAX_CHARACTER_HISTORY:]
         self.spouse_id = spouse_id
-        self.injury_status = injury_status if injury_status in self.VALID_INJURY_STATUSES else "none"
         self.active_adventure_id = active_adventure_id
+        self._init_health(location_id, injury_status, care_adventure_id)
         self.founder_background: Optional[Dict[str, str]] = dict(founder_background) if founder_background else None
         self.personality: Dict[str, int] = normalize_personality(personality)
         self.personality_feats: List[str] = normalize_personality_feats(personality_feats)
@@ -262,15 +260,6 @@ class Character:
         if new_level > current:
             return tr("skill_improved", name=self.name, skill=skill_name, level=new_level)
         return tr("skill_already_max", name=self.name, skill=skill_name)
-
-    @property
-    def is_dying(self) -> bool:
-        return self.alive and self.injury_status == "dying"
-
-    def worsen_injury(self) -> str:
-        progression = {"none": "injured", "injured": "serious", "serious": "dying"}
-        self.injury_status = progression.get(self.injury_status, self.injury_status)
-        return self.injury_status
 
     def add_relation_tag(self, other_id: str, tag: str, source_event_id: Optional[str] = None) -> None:
         tags = self.relation_tags.setdefault(other_id, [])

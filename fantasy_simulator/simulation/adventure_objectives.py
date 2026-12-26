@@ -18,25 +18,50 @@ def _report_reaches(world: Any, origin: str, source: str, spread: int) -> bool:
     return False
 
 
-def _received_injury_reports(world: Any, leader: Any) -> dict[str, str]:
-    """Trace reports to canonical events and require a passable dissemination path."""
-    # ID lookups validate mutation-sensitive signatures of the whole history. Capture
-    # fresh references once per decision instead of rescanning it for every rumor.
-    records = {record.record_id: record for record in world.event_records}
-    reports = {}
+def _injury_patient(event: Any) -> str | None:
+    """The primary actor is the injured adventurer, but the winner of a battle."""
+    if event.kind == "battle":
+        return event.secondary_actor_ids[0] if event.secondary_actor_ids else None
+    if event.kind in ("adventure_injured", "condition_worsened"):
+        return event.primary_actor_id
+    return None
+
+
+def _current_reports(world: Any, casualties: list[Any]) -> list[tuple[str, str, str, int]]:
+    """Associate reports with the latest injury, in event order even on the same day."""
+    if not casualties or not world.rumors:
+        return []
+    spread: dict[tuple[str, str], int] = {}
     for rumor in world.rumors:
-        event = records.get(rumor.source_event_id)
-        if (rumor.is_expired or event is None or not rumor.source_location_id
-                or event.kind not in ("adventure_injured", "condition_worsened", "battle")):
-            continue
-        if _report_reaches(world, leader.location_id, rumor.source_location_id, rumor.spread_level):
-            for actor_id in (event.primary_actor_id, *event.secondary_actor_ids):
-                reports[actor_id] = event.record_id
+        if not rumor.is_expired and rumor.source_location_id and rumor.source_event_id:
+            key = rumor.source_event_id, rumor.source_location_id
+            spread[key] = max(rumor.spread_level, spread.get(key, 0))
+    if not spread:
+        return []
+    pending = {actor.char_id: actor.location_id for actor in casualties}
+    reports = []
+    for event in reversed(world.event_records):
+        if not pending:
+            break
+        if event.kind == "adventure_rescued":
+            pending.pop((event.render_params or {}).get("target_id"), None)
+        elif event.kind in ("injury_recovery", "dying_rescued", "journey"):
+            pending.pop(event.primary_actor_id, None)
+        elif (patient := _injury_patient(event)) is not None and patient in pending:
+            location = pending.pop(patient)
+            level = spread.get((event.record_id, location))
+            if level is not None and event.location_id == location:
+                reports.append((patient, event.record_id, location, level))
     return reports
 
 
+def _received_injury_reports(world: Any, leader: Any, reports: list[tuple[str, str, str, int]]) -> dict[str, str]:
+    return {patient: event for patient, event, source, level in reports
+            if _report_reaches(world, leader.location_id, source, level)}
+
+
 def _stranded_casualty(world: Any, actor: Any) -> bool:
-    if not actor.alive or actor.injury_status not in ("serious", "dying"):
+    if not actor.alive or actor.care_adventure_id or actor.injury_status not in ("serious", "dying"):
         return False
     place = world.character_presence_location_id(actor)
     if place is None:
@@ -48,20 +73,28 @@ def _stranded_casualty(world: Any, actor: Any) -> bool:
     return actor.residence_location_id is not None and place != actor.residence_location_id
 
 
-def known_rescue_targets(world: Any, leader: Any) -> list[tuple[Any, str | None]]:
-    """Find witnessed/reported casualties for which this actor is willing to depart."""
+def _unassigned_casualties(world: Any) -> list[Any]:
     assigned = {run.objective.target_id for run in world.active_adventures
                 if run.objective is not None and run.objective.purpose == "rescue"
                 and run.objective.status in ("active", "rescued")}
-    candidates = [actor for actor in world.characters
-                  if actor.char_id != leader.char_id and actor.char_id not in assigned
-                  and _stranded_casualty(world, actor) and leader.get_relationship(actor.char_id) >= -20]
-    if not candidates:
+    return [actor for actor in world.characters if actor.char_id not in assigned and _stranded_casualty(world, actor)]
+
+
+def _targets(world: Any, leader: Any, casualties: list[Any],
+             current: list[tuple[str, str, str, int]]) -> list[tuple[Any, str | None]]:
+    if not casualties:
         return []
-    reports = _received_injury_reports(world, leader)
-    targets = [(actor, reports.get(actor.char_id)) for actor in candidates
-               if world.character_presence_location_id(actor) == leader.location_id or actor.char_id in reports]
+    reports = _received_injury_reports(world, leader, current)
+    targets = [(actor, reports.get(actor.char_id)) for actor in casualties
+               if actor.char_id != leader.char_id and leader.get_relationship(actor.char_id) >= -20
+               and (actor.location_id == leader.location_id or actor.char_id in reports)]
     return sorted(targets, key=lambda item: (-leader.get_relationship(item[0].char_id), item[0].char_id))
+
+
+def known_rescue_targets(world: Any, leader: Any) -> list[tuple[Any, str | None]]:
+    """Find witnessed/reported casualties for which this actor is willing to depart."""
+    casualties = _unassigned_casualties(world)
+    return _targets(world, leader, casualties, _current_reports(world, casualties))
 
 
 def prepare_objective(world: Any, run: Any, members: list[Any]) -> None:
@@ -73,7 +106,7 @@ def prepare_objective(world: Any, run: Any, members: list[Any]) -> None:
     if target is None or not target.alive or target.char_id in run.member_ids:
         raise ValueError("Rescue requires a live target outside the rescuing party")
     location_id = world.character_presence_location_id(target)
-    if location_id is None or target.injury_status not in ("serious", "dying"):
+    if location_id is None or target not in _unassigned_casualties(world):
         raise ValueError("Rescue target is not stationary and in need of rescue")
     run.objective.source_adventure_id = target.active_adventure_id
     run.destination = location_id
@@ -108,13 +141,15 @@ def try_start_rescue(simulator: Any, candidates: list[Any]) -> bool:
     """One concrete emergency response per day, before the normal expedition lottery."""
     from ..adventure import AdventureRun, generate_adventure_id
 
-    if not any(_stranded_casualty(simulator.world, c) for c in simulator.world.characters):
+    casualties = _unassigned_casualties(simulator.world)
+    if not casualties:
         return False
+    reports = _current_reports(simulator.world, casualties)
     candidates = [actor for actor in candidates if can_depart(actor, simulator.world, purpose="rescue")]
     for leader in sorted(candidates, key=lambda actor: (-actor.wisdom, actor.char_id)):
         if not can_depart(leader, simulator.world, leader=True, purpose="rescue"):
             continue
-        targets = known_rescue_targets(simulator.world, leader)
+        targets = _targets(simulator.world, leader, casualties, reports)
         if not targets:
             continue
         reachable = {leader.location_id, *simulator.world.reachable_location_ids(leader.location_id)}

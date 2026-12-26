@@ -116,5 +116,22 @@ def finalize_objective(world: Any, run: Any) -> None:
     if goal.purpose == "rescue" and goal.status == "rescued":
         target = world.get_character_by_id(goal.target_id)
         goal.status = "completed" if target.alive and target.location_id == run.origin else "failed"
+        if goal.status == "completed" and target.injury_status != "none":
+            # A hand-off at the rescuers' base supplies care, not a new permanent home.
+            target.care_adventure_id = run.adventure_id
     elif goal.status == "active":
         goal.status = "completed" if goal.purpose == "explore" and run.loot_summary else "failed"
+
+
+def validate_rescue_care(world: Any) -> None:
+    """A patient can only be in the care of their own completed mission."""
+    for actor in world.characters:
+        if actor.care_adventure_id is None:
+            continue
+        run = world.get_adventure_by_id(actor.care_adventure_id)
+        if (run is None or not run.is_resolved or run.objective is None
+                or run.objective.purpose != "rescue" or run.objective.status != "completed"
+                or run.objective.target_id != actor.char_id or actor.char_id not in run.member_ids
+                or actor.location_id != run.origin or world.get_location_by_id(run.origin) is None
+                or actor.active_adventure_id is not None or not actor.alive or actor.injury_status == "none"):
+            raise ValueError(f"Invalid rescue aftercare for {actor.char_id}")

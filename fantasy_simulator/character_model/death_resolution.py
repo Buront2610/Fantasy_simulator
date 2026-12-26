@@ -51,5 +51,6 @@ def resolve_active_adventure_for_death(char: "Character", world: "World") -> Non
 def mark_character_dead(char: "Character", world: "World") -> None:
     """Apply the common world-state changes for a character death."""
     char.alive = False
+    char.care_adventure_id = None
     resolve_active_adventure_for_death(char, world)
     handle_death_side_effects(char, world)

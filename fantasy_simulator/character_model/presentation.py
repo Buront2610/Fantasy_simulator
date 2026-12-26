@@ -71,6 +71,8 @@ def character_stat_block(
         lines.append(f"  {skill_str}")
     if character.injury_status != "none":
         lines.append(f"  {tr('injury_label'):<10}: {tr(f'injury_status_{character.injury_status}')}")
+        if getattr(character, "care_adventure_id", None):
+            lines.append("  " + tr("rescue_aftercare", location=location_name))
     if character.relation_tags:
         lines.extend(_relation_lines(character.relation_tags, char_name_lookup or {}))
     return "\n".join(lines)

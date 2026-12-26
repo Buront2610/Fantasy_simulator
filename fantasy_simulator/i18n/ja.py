@@ -428,6 +428,7 @@ TEXT_JA: Dict[str, str] = {
     'features_label': '特徴',
     'known_languages_label': '言語',
     'injury_label': '負傷',
+    'rescue_aftercare': '救助後、{location}で療養中',
     'no_notable_events': '（記録された出来事はありません）',
     'story_of': '{name} の物語',
     'no_character_found': "ID '{char_id}' のキャラクターは見つかりません。",

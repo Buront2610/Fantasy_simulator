@@ -13,10 +13,12 @@ from fantasy_simulator.adventure.policy import AdventurePolicyEngine
 from fantasy_simulator.adventure.schedule import AdventureSchedule
 from fantasy_simulator.character import Character
 from fantasy_simulator.character_model.death_resolution import mark_character_dead
+from fantasy_simulator.character_model.life_stages import can_depart, require_departure
 from fantasy_simulator.rumor import Rumor
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_objectives import known_rescue_targets
 from fantasy_simulator.simulation.adventure_travel import initialize_itinerary
+from fantasy_simulator.world_history.retention import compact_world_history
 from tests.test_adventure_routes import expedition, advance_due  # noqa: F401
 
 
@@ -350,4 +352,116 @@ def test_home_care_does_not_scan_remote_reports(rescue_case, monkeypatch):
         pytest.fail("No stranded casualties: remote report scan is unnecessary")
 
     monkeypatch.setattr("fantasy_simulator.simulation.adventure_objectives._received_injury_reports", unnecessary_scan)
+    assert known_rescue_targets(sim.world, hero) == []
+
+
+def test_rescue_handoff_is_retained_through_compaction_and_resume_until_recovery(rescue_case):
+    sim, run, hero, target = rescue_case
+    target.residence_location_id = "detour"
+    target.injury_status = "dying"
+    finish(sim, run)
+    assert target.injury_status == "serious" and target.location_id != target.residence_location_id
+    assert target.care_adventure_id == run.adventure_id
+    assert known_rescue_targets(sim.world, hero) == []
+    assert not can_depart(target, sim.world)
+    with pytest.raises(ValueError, match="aftercare"):
+        require_departure(target, sim.world)
+    compact_world_history(sim.world, max_completed_adventures=0, max_event_records=0)
+    world = Simulator.from_dict(sim.to_dict()).world
+    patient = world.get_character_by_id(target.char_id)
+    witness = world.get_character_by_id(hero.char_id)
+    assert patient.care_adventure_id == run.adventure_id
+    assert world.get_adventure_by_id(patient.care_adventure_id).objective.target_id == target.char_id
+    patient.injury_status = "dying"
+    assert known_rescue_targets(world, witness) == []
+    patient.injury_status = "none"
+    assert patient.care_adventure_id is None and can_depart(patient, world)
+    compact_world_history(world, max_completed_adventures=0)
+    assert world.get_adventure_by_id(run.adventure_id) is None
+    patient.injury_status = "serious"
+    assert known_rescue_targets(world, witness) == [(patient, None)]
+
+
+@pytest.mark.parametrize("reason", ["death", "move"])
+def test_patient_leaving_care_releases_rescue_reference(rescue_case, reason):
+    sim, run, _, target = rescue_case
+    finish(sim, run)
+    assert target.care_adventure_id == run.adventure_id
+    if reason == "death":
+        mark_character_dead(target, sim.world)
+    else:
+        target.location_id = "waypoint"
+    assert target.care_adventure_id is None
+    assert "care_adventure_id" not in target.to_dict()
+
+
+def test_care_must_reference_the_correct_completed_rescue(rescue_case):
+    sim, run, hero, target = rescue_case
+    finish(sim, run)
+    saved = sim.to_dict()
+    patient = next(row for row in saved["characters"] if row["char_id"] == target.char_id)
+    patient["care_adventure_id"] = "unknown"
+    with pytest.raises(ValueError, match="aftercare"):
+        Simulator.from_dict(saved)
+    hero.injury_status = "injured"
+    hero.care_adventure_id = run.adventure_id
+    with pytest.raises(ValueError, match="aftercare"):
+        sim.to_dict()
+
+
+def test_failed_rescue_handoff_keeps_patient_in_party_until_retry(rescue_case, monkeypatch):
+    sim, run, _, target = rescue_case
+    for _ in range(30):
+        leg = run.itinerary.active_leg
+        if run.state == "returning" and leg and leg.destination == run.origin:
+            break
+        advance_due(sim, run)
+    else:
+        pytest.fail("Missing return leg")
+    sim.elapsed_days = run.schedule.next_step_tick - 1
+    before = deepcopy(sim.to_dict())
+    record = sim._record_adventure_step_result
+
+    def fail(*args):
+        record(*args)
+        raise RuntimeError("handoff failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sim, "_record_adventure_step_result", fail)
+        with pytest.raises(RuntimeError, match="handoff failed"):
+            sim._advance_scheduled_adventures()
+    assert sim.to_dict() == before
+    assert target.care_adventure_id is None and target.active_adventure_id == run.adventure_id
+    resumed = Simulator.from_dict(before)
+    for session in (sim, resumed):
+        session._advance_scheduled_adventures()
+    assert target.care_adventure_id == run.adventure_id
+    assert sim.to_dict() == resumed.to_dict()
+
+
+def test_only_latest_injury_of_actual_patient_can_trigger_remote_dispatch(rescue_case):
+    sim, run, hero, target = rescue_case
+    run.objective = AdventureObjective()
+
+    def report(kind, primary, secondary):
+        record = sim._record_world_event(kind, kind=kind, location_id="dungeon",
+                                         primary_actor_id=primary, secondary_actor_ids=[secondary], severity=3)
+        sim.world.rumors.append(Rumor(source_event_id=record.record_id, source_location_id="dungeon", spread_level=2))
+        return record.record_id
+
+    report("battle", target.char_id, hero.char_id)
+    report("adventure_injured", hero.char_id, target.char_id)
+    assert known_rescue_targets(sim.world, hero) == []
+    first = report("battle", hero.char_id, target.char_id)
+    assert known_rescue_targets(sim.world, hero) == [(target, first)]
+    sim._record_world_event("recovery", kind="injury_recovery", location_id="dungeon",
+                            primary_actor_id=target.char_id)
+    assert known_rescue_targets(sim.world, hero) == []
+    next_id = report("adventure_injured", target.char_id, hero.char_id)
+    assert known_rescue_targets(sim.world, hero) == [(target, next_id)]
+    target.location_id = "waypoint"
+    assert known_rescue_targets(sim.world, hero) == []
+    target.location_id = "dungeon"
+    sim._record_world_event("new injury", kind="condition_worsened", location_id="dungeon",
+                            primary_actor_id=target.char_id)
     assert known_rescue_targets(sim.world, hero) == []

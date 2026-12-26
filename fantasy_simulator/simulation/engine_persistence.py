@@ -4,16 +4,40 @@ from __future__ import annotations
 
 import ast
 import random
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
+from ..adventure.rescue import validate_rescue_care
 from ..i18n import get_locale
 from ..narrative.template_history import TemplateHistory
 from ..world_core.schema import CURRENT_SCHEMA_VERSION
 from .timeline_seasons import SEASONAL_ATTRIBUTES
 
+if TYPE_CHECKING:
+    from ..world import World
+
 
 class EnginePersistenceMixin:
     """Persist and restore simulator-owned state."""
+
+    if TYPE_CHECKING:
+        world: World
+        events_per_year: int
+        adventure_steps_per_year: int
+        world_changes_per_year: int
+        population_maintenance_enabled: bool
+        current_month: int
+        current_day: int
+        elapsed_days: int
+        start_year: int
+        starting_population: int
+        rng: random.Random
+        id_rng: random.Random
+        _active_seasonal_deltas: list[tuple[Any, str, int]]
+        memorial_template_history: TemplateHistory
+        alias_template_history: TemplateHistory
+
+        def __init__(self, world: World, *, events_per_year: int, adventure_steps_per_year: int,
+                     world_changes_per_year: int, population_maintenance_enabled: bool) -> None: ...
 
     @staticmethod
     def _id_seed_from_seed(seed: Optional[int]) -> int:
@@ -79,7 +103,7 @@ class EnginePersistenceMixin:
             applied_delta = entry.get("applied_delta")
             if not isinstance(attr, str) or attr not in SEASONAL_ATTRIBUTES:
                 raise ValueError("Unknown seasonal modifier attribute")
-            if not isinstance(location_id, str):
+            if not isinstance(location_id, str) or applied_delta is None:
                 continue
             loc = world.get_location_by_id(location_id)
             if loc is None:
@@ -104,6 +128,7 @@ class EnginePersistenceMixin:
         validate_asset_references(self.world)
         from ..adventure.cargo_validation import validate_cargo_shipments
         validate_cargo_shipments(self.world)
+        validate_rescue_care(self.world)
         return {
             "schema_version": CURRENT_SCHEMA_VERSION,
             "world": self.world.to_dict(),
@@ -147,6 +172,7 @@ class EnginePersistenceMixin:
             )
             characters.append(character)
         world.characters = characters
+        validate_rescue_care(world)
         world.normalize_after_load()
         from ..assets.persistence import validate_asset_references
         validate_asset_references(world)
