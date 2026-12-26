@@ -12,6 +12,7 @@ from typing import Iterable
 
 from ..language.chronology import GENERATOR_VERSION
 from ..language.grammar import LanguageGrammar
+from ..language.history_validation import validate_language_history
 from ..language.khazic import pass_grammar
 from ..language.state import LanguageEvolutionRecord
 from .setting_bundle import DEFAULT_AETHORIA_BUNDLE_PATH, load_setting_bundle
@@ -47,6 +48,8 @@ def _load(args: argparse.Namespace) -> LanguageGrammar:
         if not isinstance(rows, list) or not all(isinstance(item, dict) for item in rows):
             raise ValueError("--history requires an array of change records")
         history = [LanguageEvolutionRecord.from_dict(row) for row in rows]
+        # Validate the entire source. A preview year only changes the displayed prefix.
+        validate_language_history(world, history, max((r.year for r in history), default=args.base_year))
     return LanguageGrammar(world, history)
 
 
@@ -128,12 +131,20 @@ def _plain(row: dict[str, object], args: argparse.Namespace) -> None:
 
 def preview(args: argparse.Namespace) -> int:
     grammar = _load(args)
-    selected = [args.language] if args.language else sorted(grammar.lexicon.languages)
-    if not selected or any(key not in grammar.lexicon.languages for key in selected):
-        raise ValueError(f"Unknown or absent language: {args.language}")
+    chronology = grammar.history
     year = args.year if args.year is not None else max(
-        (r.year for r in grammar.history.history), default=args.base_year,
+        (r.year for r in chronology.history), default=args.base_year,
     )
+    if args.language:
+        chronology.stage(args.language, year=year)
+        selected = [args.language]
+    else:
+        selected = sorted(
+            key for key in chronology.languages
+            if key not in chronology.splits or chronology.history[chronology.splits[key]].year <= year
+        )
+        if not selected:
+            raise ValueError(f"No languages available in {year}")
     if args.command == "export-language" and args.format == "json":
         entries = [_export(grammar, args, key, year) for key in selected]
         print(json.dumps({"generator_version": GENERATOR_VERSION, "languages": entries},
