@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
 from ..simulation.relief import RescueCall, rescue_calls, start_rescue
 from ..simulation.watch import WatchTarget, advance_until_watch, tracked_journeys, watch_summary
@@ -11,6 +12,7 @@ from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
 from ..world_language.studies import saved_reading
 from .inscription_presenter import lesson_word
+from .screen_exploration import request_exploration
 from .screen_input import _get_numeric_choice
 from .screen_simulation import _advance_auto, _simulation_date_label
 
@@ -66,6 +68,12 @@ def _journey(world: World, run: AdventureRun) -> str:
                   if (member := world.get_character_by_id(key)) is not None]
     outcome = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
     objective = tr(f"adventure.goal_{goal.status}") if goal else tr("combat_log_unknown")
+    if goal and goal.sought_asset:
+        purpose = tr("search.goal", item=tr(f"assets.kind_{goal.sought_asset}"))
+        if goal.reason == "depleted":
+            objective = tr("search.depleted")
+        elif run.loot_summary and not run.is_resolved:
+            objective = tr("search.bringing")
     if goal and goal.purpose == "rescue" and goal.status in ("rescued", "completed"):
         patient = world.get_character_by_id(goal.target_id or "")
         if patient:
@@ -99,6 +107,24 @@ def _consequence(world: World, run: AdventureRun) -> WorldEventRecord | None:
     return None
 
 
+def _last_journey(world: World, run: AdventureRun) -> list[str]:
+    lines = [tr("watch.result", journey=_journey(world, run))]
+    goal = run.objective
+    if goal and goal.sought_asset and goal.status == "completed":
+        owner = AssetRef("character", run.character_id)
+        if goal.sought_asset == "moon_silver":
+            if world.assets.stocks.get(("moon_silver", owner, owner), 0) > 0:
+                lines.append(tr("search.follow_up", action=tr("cargo.menu")))
+        else:
+            item = world.assets.artifacts.get(f"artifact:{run.destination}:lore")
+            if item and item.custodian == owner and item.inscription_stage:
+                lines.append(tr("search.follow_up", action=tr("study.menu")))
+    consequence = _consequence(world, run)
+    if consequence:
+        lines.append(_dated(world, consequence))
+    return lines
+
+
 def watch_lines(sim: Simulator) -> list[str]:
     """Give the last choice, its outcome and the bookmark without consuming any updates."""
     world = sim.world
@@ -110,11 +136,8 @@ def watch_lines(sim: Simulator) -> list[str]:
         lines.append(tr("watch.last", event=_dated(world, last)))
         run = world.get_adventure_by_id(last.render_params.get("adventure_id", ""))
         if run:
-            lines.append(tr("watch.result", journey=_journey(world, run)))
+            lines.extend(_last_journey(world, run))
             shown.add(run.adventure_id)
-            consequence = _consequence(world, run)
-            if consequence:
-                lines.append(_dated(world, consequence))
     active = [item for item in info["journeys"] if item["adventure_id"] not in shown]
     for item in active[:2]:
         run = world.get_adventure_by_id(item["adventure_id"])
@@ -205,8 +228,8 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
     labels = [tr("watch.next", years=years), tr("watch.choose_actor"), tr("watch.choose_site"),
               tr("watch.clear"), tr("advance_auto")]
     calls = rescue_calls(sim)
-    if calls:
-        labels.append(tr("watch.send"))
+    labels.append(tr("watch.send" if calls else "watch.no_reports"))
+    labels.append(tr("search.open"))
     for i, label in enumerate(labels, 1):
         ctx.out.print_line(f"  {i}. {label}")
     choice = _get_numeric_choice(tr("watch.pick"), len(labels), ctx=ctx, retry=True)
@@ -219,6 +242,8 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
         return True
     if choice == 5:
         return _send_help(sim, ctx, calls)
+    if choice == 6:
+        return request_exploration(sim, ctx)
     if choice == 4:
         before = sim.elapsed_days
         _advance_auto(sim, ctx=ctx)
@@ -229,5 +254,7 @@ def show_watch(sim: Simulator, ctx: UIContext) -> bool:
 def show_watch_header(sim: Simulator, ctx: UIContext, number: int) -> None:
     date = _simulation_date_label(sim, sim.world.year, sim.current_month, sim.current_day)
     ctx.out.print_dim(tr("watch.hint", date=date, number=number))
+    if sim.elapsed_days == 0 and sim.adventure_steps_per_year > 0 and not sim.world.active_adventures:
+        ctx.out.print_dim(tr("search.day_one", number=number))
     for line in watch_lines(sim):
         ctx.out.print_wrapped(line, indent=2)

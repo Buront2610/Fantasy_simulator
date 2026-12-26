@@ -73,6 +73,7 @@ def journey_result(run: AdventureRun) -> dict[str, Any]:
         "adventure_id": run.adventure_id, "leader_id": run.character_id, "state": run.state,
         "purpose": goal.purpose if goal else None, "objective": goal.status if goal else None,
         "outcome": run.outcome, "destination": run.destination,
+        **({"sought_asset": goal.sought_asset} if goal and goal.sought_asset else {}),
     }
 
 

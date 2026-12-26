@@ -288,6 +288,14 @@ def create_adventure_run(
     else:
         destination = rng.choice(candidates)
 
+    return exploration_run(character, world, destination, adventure_id=generate_adventure_id(id_rng))
+
+
+def exploration_run(
+    character: "Character", world: "World", destination: Any, *, adventure_id: str,
+    sought_asset: str | None = None,
+) -> AdventureRun:
+    """Build the same journey and world pressure for random and chosen destinations."""
     origin_name = world.location_name(character.location_id)
     destination_name = world.location_name(destination.id)
     pressure = adventure_world_pressure(world, character.location_id, destination.id)
@@ -299,7 +307,7 @@ def create_adventure_run(
         origin=character.location_id,
         destination=destination.id,
         year_started=world.year,
-        adventure_id=generate_adventure_id(id_rng),
+        adventure_id=adventure_id,
         member_ids=[character.char_id],
         danger_level=danger_level,
     )
@@ -307,5 +315,9 @@ def create_adventure_run(
         tr("summary_adventure_set_out", name=character.name, origin=origin_name, destination=destination_name),
         tr("detail_adventure_set_out", name=character.name, origin=origin_name, destination=destination_name),
     )
+    if sought_asset is not None:
+        run.objective = AdventureObjective(sought_asset=sought_asset)
+        run.objective.validate()
+        run.policy = POLICY_RELIC if sought_asset == "lore_fragment" else POLICY_TREASURE
     run.detail_log.extend(pressure.detail_lines)
     return run

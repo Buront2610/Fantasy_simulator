@@ -401,7 +401,7 @@ TEXT_JA: Dict[str, str] = {
     'new_simulation': '新規シミュレーション',
     'default_world': 'デフォルトワールド',
     'number_of_characters': 'キャラクター数（デフォルト 12）',
-    'simulation_length': 'Enter＝最初の冒険判断で停止（最長20年）／0＝進行前に人物・土地を選ぶ／1〜200＝指定年数をおまかせ進行',
+    'simulation_length': 'Enter＝最初の冒険判断で停止（最長20年）／0＝初日から探索を頼む・人物や土地を選ぶ／1〜200＝指定年数をおまかせ進行',
     'world_created': "ワールド '{world}' を作成し、{count} 人の冒険者を配置しました。",
     'custom_character_simulation': 'カスタムキャラクターシミュレーション',
     'add_character_or_start': 'キャラクター追加または開始を選んでください',
@@ -572,6 +572,8 @@ TEXT_JA: Dict[str, str] = {
     'history_recovered_from_injuries': '{year}年: 以前の冒険で負った傷から回復した。',
     'set_out_for_adventure': '{year}年: {origin} を出発し、{destination} を目指した。',
     'summary_adventure_set_out': '{name} は {origin} を出発し、{destination} へ向かった。',
+    'summary_search_departure': '{name} は {destination} で{resource}を探すために出発した。',
+    'summary_search_depleted': '{destination} にはもう未回収の{resource}がない。{name} は何も持たずに引き返した。',
     'detail_adventure_set_out': '{name} は {origin} から {destination} へ向けて遠征を開始した。',
     'detail_adventure_warfront_pressure': '{destination} は進行中の戦場に含まれており、遠征の危険度が増した。',
     'detail_adventure_blocked_route_pressure': (

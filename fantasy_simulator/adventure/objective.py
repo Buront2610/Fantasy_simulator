@@ -7,6 +7,9 @@ from .cargo_model import CargoLoad
 from ..assets.roadwork import RepairOrder
 
 
+SEARCH_GOODS = ("moon_silver", "lore_fragment")
+
+
 @dataclass
 class AdventureObjective:
     purpose: str = "explore"
@@ -19,6 +22,7 @@ class AdventureObjective:
     cargo: CargoLoad | None = None
     study_root: str | None = None
     study_recovery: str | None = None
+    sought_asset: str | None = None
 
     def validate(self) -> None:
         if self.purpose not in ("explore", "rescue", "transport", "study") or self.pace not in PACE_DURATION:
@@ -39,7 +43,15 @@ class AdventureObjective:
             raise ValueError("A study trip needs a dated source")
         if self.study_recovery and not self.study_root:
             raise ValueError("Recovering a family inscription requires a study visit")
+        self._validate_search()
         self._validate_manifest()
+
+    def _validate_search(self) -> None:
+        if self.sought_asset is None:
+            return
+        if (self.sought_asset not in SEARCH_GOODS or self.purpose != "explore" or self.status == "rescued"
+                or self.source_adventure_id or self.evidence_event_id):
+            raise ValueError("Invalid exploration request")
 
     def _validate_manifest(self) -> None:
         if self.cargo is not None:
@@ -53,6 +65,8 @@ class AdventureObjective:
 
     def to_dict(self) -> dict:
         result = asdict(self)
+        if self.sought_asset is None:
+            result.pop("sought_asset")
         if self.study_root is None:
             result.pop("study_root")
         if self.study_recovery is None:

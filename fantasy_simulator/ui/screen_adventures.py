@@ -183,7 +183,9 @@ def _option_estimate_text(estimate: dict[str, Any]) -> str:
     if estimate["limit"]:
         return text + " " + tr(f"choice.blocked_{estimate['limit']}")
     if estimate["hazard_percent"] is not None:
-        return text + " " + tr("choice.hazard", chance=estimate["hazard_percent"])
+        text += " " + tr("choice.hazard", chance=estimate["hazard_percent"])
+    if estimate.get("discovery_percent") is not None:
+        text += " " + tr("search.chance", chance=estimate["discovery_percent"])
     return text
 
 
@@ -223,8 +225,11 @@ def prompt_adventure_option(sim: Any, item: dict[str, Any], ctx: UIContext) -> b
     out.print_line()
     out.print_heading(f"  {item['prompt']}")
     if "location_id" in item:
+        purpose = tr(f"adventure.purpose_{item['purpose']}")
+        if item.get("sought_asset"):
+            purpose = tr("search.goal", item=tr(f"assets.kind_{item['sought_asset']}"))
         out.print_line(tr("choice.party", location=sim.world.location_name(item["location_id"]),
-                          count=item["party_size"], purpose=tr(f"adventure.purpose_{item['purpose']}")))
+                          count=item["party_size"], purpose=purpose))
     if "provisions" in item:
         out.print_line(tr("choice.reserves", provisions=item["provisions"], deadline=item["days_until_deadline"]))
     for i, option in enumerate(options, 1):

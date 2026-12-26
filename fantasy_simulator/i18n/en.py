@@ -420,7 +420,7 @@ TEXT_EN: Dict[str, str] = {
     'default_world': 'Default World',
     'number_of_characters': 'Number of characters (default 12)',
     'simulation_length': (
-        'Enter for the first decision within 20 years, 0 to follow someone or a place, '
+        'Enter for the first decision within 20 years, 0 to send an explorer or follow someone on day one, '
         '1–200 to generate that many years'
     ),
     'world_created': "World '{world}' created with {count} adventurers.",
@@ -599,6 +599,8 @@ TEXT_EN: Dict[str, str] = {
     'history_recovered_from_injuries': 'Year {year}: Recovered from earlier adventure injuries.',
     'set_out_for_adventure': 'Year {year}: Set out from {origin} toward {destination}.',
     'summary_adventure_set_out': '{name} set out from {origin} toward {destination}.',
+    'summary_search_departure': '{name} set out to seek {resource} at {destination}.',
+    'summary_search_depleted': 'No unclaimed {resource} remained at {destination}. {name} turned back empty-handed.',
     'detail_adventure_set_out': '{name} began an expedition from {origin} toward {destination}.',
     'detail_adventure_warfront_pressure': (
         '{destination} lay inside an active war zone, raising the expedition danger.'

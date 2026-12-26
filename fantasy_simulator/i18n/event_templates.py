@@ -11,6 +11,8 @@ def event_summaries(text: dict[str, str]) -> dict[str, str]:
         "party_set_out": "summary_party_set_out",
         "rescue_departure": "adventure.rescue_departure",
         "cargo_departure": "cargo.departure",
+        "search_departure": "summary_search_departure",
+        "search_depleted": "summary_search_depleted",
         "repair_departure": "repair.departure",
         "study_departure": "study.departure",
     }

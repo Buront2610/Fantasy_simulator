@@ -28,6 +28,7 @@ class OptionEstimate:
     remaining: int | None
     limit: str | None
     hazard_percent: float | None = None
+    discovery_percent: float | None = None
 
 
 def _return_days(world: World, run: AdventureRun, schedule: AdventureSchedule) -> int | None:
@@ -46,7 +47,9 @@ def _return_days(world: World, run: AdventureRun, schedule: AdventureSchedule) -
     return sum(_leg_days(leg, schedule.route_days, pace, scout) for leg in path)
 
 
-def _estimate(world: World, run: AdventureRun, schedule: AdventureSchedule, option: str, tick: int) -> OptionEstimate:
+def estimate_option(
+    world: World, run: AdventureRun, schedule: AdventureSchedule, option: str, tick: int,
+) -> OptionEstimate:
     count = len(run.member_ids)
     limit = schedule.limit_at(tick, count)
     if limit or option in (CHOICE_RETREAT, CHOICE_WITHDRAW):
@@ -67,8 +70,11 @@ def _estimate(world: World, run: AdventureRun, schedule: AdventureSchedule, opti
     if not limit and (run.is_party or run.objective is not None) and policy.should_auto_retreat(members):
         limit = "policy"
     hazard = None if limit else round(100 * hazard_threshold(policy.compute_injury_chance(members)), 1)
+    discovery = None
+    if not limit and run.objective and run.objective.sought_asset:
+        discovery = round(100 * policy.compute_loot_chance(members), 1)
     return OptionEstimate("work", due - tick, count * (due - tick), scheduled.remaining_provisions(due, count),
-                          limit, hazard)
+                          limit, hazard, discovery)
 
 
 def choice_advice(world: World, run: AdventureRun, tick: int) -> dict[str, Any]:
@@ -81,6 +87,6 @@ def choice_advice(world: World, run: AdventureRun, tick: int) -> dict[str, Any]:
         kind = "effect" if run.objective is None or run.objective.purpose == "explore" else "mission"
         for option in pending.options:
             effects[option] = tr(f"adventure.{kind}_{option}")
-            estimates[option] = asdict(_estimate(world, run, run.schedule, option, tick))
+            estimates[option] = asdict(estimate_option(world, run, run.schedule, option, tick))
     return {"default_reason_key": reason, "default_reason": tr(reason),
             "option_effects": effects, "option_estimates": estimates}

@@ -67,9 +67,12 @@ class AdventureQueryMixin:
         if run.objective is not None:
             goal = run.objective
             target = self.world.get_character_by_id(goal.target_id) if goal.target_id else None
+            subject = target.name if target else tr("adventure.no_target")
+            if goal.sought_asset:
+                subject = tr(f"assets.kind_{goal.sought_asset}")
             details.append(tr("adventure.objective_status", purpose=tr(f"adventure.purpose_{goal.purpose}"),
                               pace=tr(f"adventure.pace_{goal.pace}"), status=tr(f"adventure.goal_{goal.status}"),
-                              target=target.name if target else tr("adventure.no_target"),
+                              target=subject,
                               retreat=tr(f"adventure.retreat_{run.retreat_rule}")))
         if run.objective is not None and not run.is_resolved:
             details.extend(self._adventure_role_details(run))
@@ -121,6 +124,8 @@ class AdventureQueryMixin:
             "party_size": len(run.member_ids),
             "purpose": run.objective.purpose if run.objective else "explore",
         }
+        if run.objective and run.objective.sought_asset:
+            item["sought_asset"] = run.objective.sought_asset
         if run.schedule is not None:
             tick = self.elapsed_days + 1
             item.update(

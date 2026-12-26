@@ -10,7 +10,6 @@ from .constants import (
     CHOICE_PRESS_ON,
     CHOICE_PROCEED_CAUTIOUSLY,
     CHOICE_RETREAT,
-    CHOICE_WITHDRAW,
 )
 from .hazards import (
     resolve_critical_hazard,
@@ -21,7 +20,7 @@ from .rescue import perform_rescue
 from .archive import consult_archive
 from .protocols import AdventureRunLike
 from .roles import capability
-from .rewards import find_discovery
+from .search import check_supply_at_site, search_site
 from .cargo import complete_cargo_return, deliver_cargo
 from .results import AdventureFactKind, AdventureStepResult, step_fact_result
 from ..character_model.death_resolution import mark_character_dead
@@ -69,6 +68,9 @@ class AdventureStateMachine:
         destination_name = world.location_name(self.run.destination)
         origin_name = world.location_name(self.run.origin)
 
+        empty = check_supply_at_site(world, self.run, destination_name)
+        if empty:
+            return empty
         if self.run.state == "traveling":
             return self._step_traveling(world, rng, destination_name, origin_name)
         if self.run.state == "exploring":
@@ -98,7 +100,7 @@ class AdventureStateMachine:
             destination=destination_name,
         )
         self.run._record(summary, detail)
-        if rng.random() < 0.35:
+        if (self.run.objective and self.run.objective.sought_asset) or rng.random() < 0.35:
             self.run.pending_choice = self.choice_cls(
                 prompt=tr(
                     "choice_dangerous_approach",
@@ -157,44 +159,7 @@ class AdventureStateMachine:
         if result is not None:
             return result
 
-        kind: AdventureFactKind
-        discovery, asset_details = None, {}
-        loot_chance = self.policy.compute_loot_chance(members)
-        reward = find_discovery(world, self.run, members, rng) if rng.random() < loot_chance else None
-        if reward is not None:
-            discovery, asset_details = reward.label, reward.details
-            self.run.loot_summary.append(discovery)
-            kind, summary_key = "adventure_discovery", "summary_adventure_discovery"
-            summary = tr("summary_adventure_discovery", name=self.run.character_name, destination=destination_name)
-            detail = tr(
-                "detail_adventure_discovery",
-                name=self.run.character_name,
-                discovery=tr_term(discovery),
-                destination=destination_name,
-            )
-            self.run._record(summary, detail)
-        else:
-            kind, summary_key = "adventure_scouted", "summary_adventure_scouting"
-            summary = tr("summary_adventure_scouting", name=self.run.character_name, destination=destination_name)
-            detail = tr("detail_adventure_scouting", name=self.run.character_name, destination=destination_name)
-            self.run._record(summary, detail)
-
-        if self.run.pending_choice is None and rng.random() < 0.40:
-            self.run.pending_choice = self.choice_cls(
-                prompt=tr("choice_press_deeper", name=self.run.character_name, destination=destination_name),
-                options=[CHOICE_PRESS_ON, CHOICE_WITHDRAW],
-                default_option=self.policy.default_option_for_context("depth"),
-                context="depth",
-            )
-            self.run.state = "waiting_for_choice"
-            self.run.detail_log.append(tr("detail_paused_to_delve", name=self.run.character_name))
-        else:
-            self.run.state = "returning"
-        return step_fact_result(
-            self.run, kind, summary_key,
-            {"name": self.run.character_name, "destination": destination_name,
-             "discovery": discovery, **asset_details}, severity=2,
-        )
+        return search_site(world, self.run, members, rng, destination_name, self.choice_cls)
 
     def _step_returning(
         self,

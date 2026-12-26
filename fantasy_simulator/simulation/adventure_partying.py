@@ -67,6 +67,10 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
         if repair.closure_event_id:
             params["cause_event_id"] = repair.closure_event_id
         return "events.repair_departure.summary", params
+    if goal.sought_asset:
+        params.update(resource_key=goal.sought_asset, resource=tr(f"assets.kind_{goal.sought_asset}"),
+                      search_site_id=run.destination)
+        return "events.search_departure.summary", params
     params["origin"] = world.location_name(run.origin)
     if run.is_party:
         params["party"] = party
@@ -226,7 +230,7 @@ class AdventureStartMixin:
                 params["asset_operations"] = asset_operations
             text = tr(key, **params)
             run.summary_log[:] = [text]
-            if objective.purpose == "rescue":
+            if objective.purpose == "rescue" or objective.sought_asset:
                 run.detail_log.append(text)
             record = self._record_world_event(
                 text, kind="adventure_started", location_id=run.origin,
