@@ -92,14 +92,14 @@ class CharacterCreatorNamingMixin:
 
     def _language_engine_for_bundle(self) -> LanguageEngine:
         bundle = self._effective_bundle()
+        # The legacy sound_shifts mapping is an ordered program for the naming pool.
         signature = json.dumps(
             {
                 "languages": [language.to_dict() for language in bundle.world_definition.languages],
                 "language_communities": [
                     community.to_dict() for community in bundle.world_definition.language_communities
                 ],
-            },
-            sort_keys=True,
+            }
         )
         if self._language_engine is None or self._language_engine_signature != signature:
             self._language_engine = LanguageEngine(bundle.world_definition)

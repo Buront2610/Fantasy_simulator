@@ -228,6 +228,22 @@ class TestCreateRandomReproducibility:
         assert len(first_name) <= 12
         assert len(last_name) <= 14
 
+    def test_reordering_legacy_substitutions_refreshes_derived_names(self):
+        bundle = default_aethoria_bundle()
+        language = LanguageDefinition(
+            language_key="source", display_name="Source", seed_syllables=["para", "peri", "piro"],
+            sound_shifts={"p": "b", "b": "v"},
+        )
+        bundle.world_definition.languages = [language]
+        bundle.world_definition.language_communities = []
+        creator = CharacterCreator(bundle)
+        before = creator.naming_rules_for_identity(race="Human")
+        language.sound_shifts = {"b": "v", "p": "b"}
+        after = creator.naming_rules_for_identity(race="Human")
+        fresh = CharacterCreator(bundle).naming_rules_for_identity(race="Human")
+        assert before != fresh
+        assert after == fresh
+
     def test_small_language_name_space_does_not_hang_and_still_generates_names(self):
         bundle = SettingBundle(
             schema_version=1,
