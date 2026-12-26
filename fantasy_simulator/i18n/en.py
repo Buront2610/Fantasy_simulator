@@ -4,6 +4,7 @@ i18n/en.py - English localization data.
 
 from typing import Dict
 
+from .event_templates import event_summaries
 from .grey_pass import GREY_PASS_EN
 from .kinship import KINSHIP_EN
 from .millhaven import MILLHAVEN_EN
@@ -1712,6 +1713,7 @@ TERMS_EN: Dict[str, str] = {
     'river_crossing': 'River Crossing',
 }
 
+TEXT_EN.update(event_summaries(TEXT_EN))
 TEXT_EN.update(GREY_PASS_EN)
 TEXT_EN.update(KINSHIP_EN)
 TEXT_EN.update(MILLHAVEN_EN)

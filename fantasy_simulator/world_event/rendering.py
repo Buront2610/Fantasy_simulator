@@ -300,6 +300,8 @@ def _render_params(
         params["location_id"] = record.location_id
 
     if record.kind.startswith("adventure_"):
+        if params.get("resource_key"):
+            params["resource"] = translate(f"assets.kind_{params['resource_key']}")
         if params.get("loot_key") is not None:
             params["loot"] = _display_term(params["loot_key"], locale=locale)
         if params.get("choice_key") is not None:

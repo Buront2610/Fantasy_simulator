@@ -135,17 +135,22 @@ def add_migrant_adventurers(
     return migrants
 
 
-def migration_summary(migrants: list["Character"], world: "World") -> str:
+def _migration_event(migrants: list["Character"], world: "World") -> tuple[str, dict[str, Any]]:
     if len(migrants) == 1:
         migrant = migrants[0]
-        return tr(
-            "population_migrant_arrived",
-            name=migrant.name,
-            race=tr_term(migrant.race),
-            job=tr_term(migrant.job),
-            location=world.location_name(migrant.location_id),
-        )
-    return tr("population_migrants_arrived", count=len(migrants))
+        return "events.population_migrant_arrived.summary", {
+            "name": migrant.name, "race": migrant.race, "job": migrant.job,
+            "location": world.location_name(migrant.location_id),
+        }
+    return "events.population_migrants_arrived.summary", {"count": len(migrants)}
+
+
+def _render_migration(key: str, params: dict[str, Any]) -> str:
+    return tr(key, **{k: tr_term(v) if k in ("race", "job") else v for k, v in params.items()})
+
+
+def migration_summary(migrants: list["Character"], world: "World") -> str:
+    return _render_migration(*_migration_event(migrants, world))
 
 
 def run_population_maintenance(simulator: Any) -> None:
@@ -166,8 +171,9 @@ def run_population_maintenance(simulator: Any) -> None:
     if not migrants:
         return
     primary = migrants[0]
+    key, params = _migration_event(migrants, simulator.world)
     simulator._record_world_event(
-        migration_summary(migrants, simulator.world),
+        _render_migration(key, params), summary_key=key, render_params=params,
         kind="immigration",
         location_id=primary.location_id,
         primary_actor_id=primary.char_id,

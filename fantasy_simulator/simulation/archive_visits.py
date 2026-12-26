@@ -122,10 +122,8 @@ def _depart(sim: Simulator, visit: ArchiveVisit, word: str) -> AdventureRun:
     if actor is None or site is None or note is None:
         raise ValueError("Missing archive visit participants or location")
     goal = AdventureObjective(purpose="study", evidence_event_id=visit.note_id, study_root=word)
-    summary = tr("study.departure", name=actor.name, reader=note.render_params["reader"],
-                 destination=sim.world.location_name(visit.destination))
     run = AdventureRun(actor.char_id, actor.name, visit.origin, visit.destination, sim.world.year,
                        adventure_id=generate_adventure_id(sim.id_rng), danger_level=site.danger,
-                       objective=goal, summary_log=[summary])
+                       objective=goal)
     sim._commit_adventure_start(run, [actor])
     return run

@@ -104,7 +104,8 @@ if TYPE_CHECKING:
 
         def _record_world_event(
             self, description: str, *, kind: str, location_id: str | None = None,
-            primary_actor_id: str | None = None, severity: int = 1, render_params: dict[str, Any] | None = None,
+            primary_actor_id: str | None = None, severity: int = 1, summary_key: str = "",
+            render_params: dict[str, Any] | None = None,
         ) -> WorldEventRecord: ...
 
         def _apply_world_memory(self, run: AdventureRun) -> None: ...
@@ -345,6 +346,8 @@ class TimelineMixin(_TimelineHost):
                     self._record_world_event(
                         message,
                         kind="injury_recovery",
+                        summary_key="events.condition_improved.summary",
+                        render_params={"name": char.name, "status_key": "injury_status_injured"},
                         location_id=char.location_id,
                         primary_actor_id=char.char_id,
                     )
@@ -356,6 +359,8 @@ class TimelineMixin(_TimelineHost):
                 self._record_world_event(
                     message,
                     kind="injury_recovery",
+                    summary_key="events.recovered_from_injuries.summary",
+                    render_params={"name": char.name},
                     location_id=char.location_id,
                     primary_actor_id=char.char_id,
                 )

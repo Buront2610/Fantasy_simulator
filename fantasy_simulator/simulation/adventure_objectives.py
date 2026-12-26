@@ -3,7 +3,6 @@
 from typing import Any
 
 from ..adventure.objective import AdventureObjective, default_objective
-from ..i18n import tr
 from ..adventure.roles import choose_companions
 from ..character_model.life_stages import can_depart
 
@@ -111,17 +110,15 @@ def prepare_objective(world: Any, run: Any) -> AdventureObjective:
     run.objective.source_adventure_id = target.active_adventure_id
     run.destination = location_id
     run.danger_level = world.get_location_by_id(location_id).danger
-    text = tr("adventure.rescue_departure", name=run.character_name, target=target.name,
-              location=world.location_name(location_id))
-    run.summary_log[:] = [text]
-    run.detail_log.append(text)
     return run.objective
 
 
 def rescue_dispatch_params(world: Any, run: Any) -> dict[str, Any]:
     goal = run.objective
     params = {"rescue_target_id": goal.target_id, "rescue_site_id": run.destination,
-              "rescue_mission_id": run.adventure_id, "source_adventure_id": goal.source_adventure_id}
+              "rescue_mission_id": run.adventure_id, "source_adventure_id": goal.source_adventure_id,
+              "name": run.character_name, "target": world.get_character_by_id(goal.target_id).name,
+              "location": world.location_name(run.destination)}
     if goal.evidence_event_id:
         event = world.get_event_by_id(goal.evidence_event_id)
         if event is None or _injury_patient(event) != goal.target_id or event.location_id != run.destination:

@@ -211,6 +211,18 @@ def report_and_dispatch(rescue_case):
     return sim, sim.world.active_adventures[0], hero, target, record
 
 
+def test_rescue_departure_preserves_the_patient_and_location_when_switching_locale(rescue_case):
+    from fantasy_simulator.world_event.rendering import render_event_record
+
+    sim, run, hero, target, cause = report_and_dispatch(rescue_case)
+    departure = sim.world.get_event_by_id(run.related_event_ids[0])
+    assert cause.record_id in departure.cause_event_ids
+    texts = {render_event_record(departure, lang, strict=True) for lang in ("ja", "en")}
+    assert len(texts) == 2
+    for text in texts:
+        assert target.name in text and hero.name in text and sim.world.location_name("dungeon") in text
+
+
 def test_report_triggers_real_emergency_departure_and_no_duplicate(rescue_case):
     sim, run, hero, target, record = report_and_dispatch(rescue_case)
     assert run.objective.purpose == "rescue" and run.objective.target_id == target.char_id

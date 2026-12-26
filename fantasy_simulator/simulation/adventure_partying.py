@@ -43,6 +43,37 @@ _MAX_PARTY_SIZE = 3
 _PARTY_FORMATION_CHANCE = 0.30
 
 
+def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, dict[str, Any]]:
+    """Snapshot names at departure alongside the stable mission references."""
+    goal = run.objective
+    if goal is None:
+        raise ValueError("Departures require an objective")
+    if goal.purpose == "rescue":
+        return "events.rescue_departure.summary", rescue_dispatch_params(world, run)
+    params: dict[str, Any] = {"name": run.character_name, "destination": world.location_name(run.destination)}
+    archive = visit_source(world, run)
+    if archive is not None:
+        params.update(archive=archive, reader=archive["reader"], adventure_id=run.adventure_id,
+                      cause_event_id=goal.evidence_event_id)
+        return "events.study_departure.summary", params
+    cargo = goal.cargo
+    if cargo is not None:
+        params["quantity"] = cargo.quantity
+        repair = assigned_repair(run)
+        if repair is None:
+            params.update(resource_key=cargo.resource, resource=tr(f"assets.kind_{cargo.resource}"))
+            return "events.cargo_departure.summary", params
+        params.update(repair=repair.to_dict(), other=world.location_name(repair.other_end))
+        if repair.closure_event_id:
+            params["cause_event_id"] = repair.closure_event_id
+        return "events.repair_departure.summary", params
+    params["origin"] = world.location_name(run.origin)
+    if run.is_party:
+        params["party"] = party
+        return "events.party_set_out.summary", params
+    return "events.adventure_set_out.summary", params
+
+
 class AdventureStartMixin:
     """Mixin for creating solo and party adventures."""
 
@@ -55,7 +86,8 @@ class AdventureStartMixin:
 
         def _record_world_event(
             self, description: str, *, kind: str, location_id: str | None = None,
-            primary_actor_id: str | None = None, severity: int = 1, render_params: dict[str, Any] | None = None,
+            primary_actor_id: str | None = None, severity: int = 1, summary_key: str = "",
+            render_params: dict[str, Any] | None = None,
         ) -> WorldEventRecord: ...
 
     def _adventure_interval(self) -> int:
@@ -154,9 +186,6 @@ class AdventureStartMixin:
             party_names = self._format_party_names(members)
             origin_name = self.world.location_name(run.origin)
             dest_name = self.world.location_name(run.destination)
-            run.summary_log = [
-                tr("summary_party_set_out", party=party_names, origin=origin_name, destination=dest_name)
-            ]
             run.detail_log = [
                 tr("detail_party_set_out", party=party_names, origin=origin_name, destination=dest_name)
             ]
@@ -189,21 +218,17 @@ class AdventureStartMixin:
                     origin=self.world.location_name(run.origin), destination=self.world.location_name(run.destination),
                 ))
             self.world.add_adventure(run)
-            params: dict[str, Any] = {"asset_operations": asset_operations} if asset_operations else {}
+            key, params = _departure_event(self.world, run, self._format_party_names(members))
+            if asset_operations:
+                params["asset_operations"] = asset_operations
+            text = tr(key, **params)
+            run.summary_log[:] = [text]
             if objective.purpose == "rescue":
-                params.update(rescue_dispatch_params(self.world, run))
-            if objective.purpose == "study":
-                params.update(archive=visit_source(self.world, run), adventure_id=run.adventure_id,
-                              cause_event_id=objective.evidence_event_id)
-            repair = assigned_repair(run)
-            if repair is not None:
-                params["repair"] = repair.to_dict()
-                if repair.closure_event_id:
-                    params["cause_event_id"] = repair.closure_event_id
+                run.detail_log.append(text)
             record = self._record_world_event(
-                run.summary_log[-1], kind="adventure_started", location_id=run.origin,
+                text, kind="adventure_started", location_id=run.origin,
                 primary_actor_id=run.character_id, severity=2,
-                render_params=params,
+                summary_key=key, render_params=params,
             )
             self.world.assets.bind_event(asset_operations, record.record_id)
             run.related_event_ids.append(record.record_id)

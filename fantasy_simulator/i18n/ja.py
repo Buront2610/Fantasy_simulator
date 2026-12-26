@@ -4,6 +4,7 @@ i18n/ja.py - Japanese localization data.
 
 from typing import Dict
 
+from .event_templates import event_summaries
 from .grey_pass import GREY_PASS_JA
 from .kinship import KINSHIP_JA
 from .millhaven import MILLHAVEN_JA
@@ -1742,6 +1743,7 @@ TERMS_JA: Dict[str, str] = {
     'river_crossing': '渡河路',
 }
 
+TEXT_JA.update(event_summaries(TEXT_JA))
 TEXT_JA.update(GREY_PASS_JA)
 TEXT_JA.update(KINSHIP_JA)
 TEXT_JA.update(MILLHAVEN_JA)
