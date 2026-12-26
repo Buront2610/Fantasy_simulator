@@ -11,7 +11,7 @@ from ..assets.roadwork import RepairOrder
 from ..character import Character
 from ..character_model.life_stages import can_participate
 from ..i18n import tr
-from ..world_history.witnesses import rescue_pair
+from ..world_event.injury import rescue_pair
 from ..world_language.inscriptions import InscriptionReading, ReadingSession
 from ..world_language.studies import survey_root
 

@@ -29,6 +29,27 @@ def injury_patient(event: WorldEventRecord) -> str | None:
     return None
 
 
+def rescue_target(event: WorldEventRecord) -> str | None:
+    """The named patient must also be recorded among the participants."""
+    if event.kind != "adventure_rescued":
+        return None
+    target = event.render_params.get("target_id")
+    return target if isinstance(target, str) and target in event.secondary_actor_ids else None
+
+
+def rescue_pair(event: WorldEventRecord) -> tuple[str, str] | None:
+    """Identify a rescue leader and patient. Never infer the patient from party order."""
+    leader, patient = event.primary_actor_id, rescue_target(event)
+    if not leader or patient is None or patient == leader:
+        return None
+    roles = event.render_params.get("participant_roles")
+    if roles is not None and (
+        not isinstance(roles, dict) or roles.get(leader) != "leader" or roles.get(patient) != "rescue_target"
+    ):
+        return None
+    return leader, patient
+
+
 def last_patient_events(world: Any, patient_ids: set[str]) -> dict[str, WorldEventRecord]:
     """A new injury, move or treatment supersedes every previous report, even on the same day."""
     pending = patient_ids.copy()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Iterator
 
+from ..world_event.injury import rescue_pair, rescue_target
 from ..world_event.models import WorldEventRecord
 
 
@@ -11,26 +12,9 @@ def witness_acts(event: WorldEventRecord) -> Iterator[str]:
     """Identify who crossed a repair, led a rescue or was rescued, independently of the rest of the party."""
     if event.kind in ("adventure_repaired_crossing", "adventure_rescued") and event.primary_actor_id:
         yield event.primary_actor_id
-    if event.kind == "adventure_rescued":
-        target = event.render_params.get("target_id")
-        if isinstance(target, str) and target in event.secondary_actor_ids:
-            yield target
-
-
-def rescue_pair(event: WorldEventRecord) -> tuple[str, str] | None:
-    """Identify a rescue leader and patient. Never infer the patient from party order."""
-    if event.kind != "adventure_rescued":
-        return None
-    actors = tuple(witness_acts(event))
-    if len(actors) != 2 or actors[0] == actors[1]:
-        return None
-    leader, patient = actors
-    roles = event.render_params.get("participant_roles")
-    if roles is not None and (
-        not isinstance(roles, dict) or roles.get(leader) != "leader" or roles.get(patient) != "rescue_target"
-    ):
-        return None
-    return leader, patient
+    target = rescue_target(event)
+    if target is not None:
+        yield target
 
 
 def reciprocal_rescues(

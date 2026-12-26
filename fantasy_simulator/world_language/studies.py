@@ -9,8 +9,7 @@ from ..adventure.archive_recovery import validate_recovery
 from ..assets.models import Artifact, AssetRef, identifier
 from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
-from ..world_event.injury import death_subject
-from ..world_history.witnesses import rescue_pair
+from ..world_event.injury import death_subject, rescue_pair
 from .estates import validate_estate
 from .inscriptions import FULL_TEXT_SCORE, WORD_SCORE, InscriptionReading, _reference
 
