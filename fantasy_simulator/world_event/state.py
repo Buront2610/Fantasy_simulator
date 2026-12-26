@@ -120,6 +120,28 @@ def append_canonical_event_record(
     return stored_record
 
 
+def _overflow_evictions(
+    records: List[WorldEventRecord],
+    protected: set[str],
+    limit: int,
+) -> set[str]:
+    """Drop the oldest dispensable rows, respecting transitive source links."""
+    if any(row.render_params.get("related_event_ids") for row in records):
+        by_id = {row.record_id: row for row in records}
+        return by_id.keys() - retained_history_ids(by_id, protected, reversed(records), limit)
+
+    # Without source links, filling spare capacity newest first is equivalent
+    # to finding the oldest excess rows. An append usually needs just one.
+    excess = len(records) - limit
+    evicted = set()
+    for row in records:
+        if row.record_id not in protected:
+            evicted.add(row.record_id)
+            if len(evicted) == excess:
+                break
+    return evicted
+
+
 def _trim_overflow(
     event_records: List[WorldEventRecord],
     stored_record: WorldEventRecord,
@@ -130,14 +152,13 @@ def _trim_overflow(
 ) -> None:
     # A just-appended record may be bound to a ledger operation immediately
     # after this function returns. Prefer a soft overflow to losing a receipt.
-    by_id = {item.record_id: item for item in event_records}
     protected = (protected_record_ids or set()) | {stored_record.record_id}
-    surviving_ids = retained_history_ids(by_id, protected, reversed(event_records), max_event_records)
-    evicted = by_id.keys() - surviving_ids
+    evicted = _overflow_evictions(event_records, protected, max_event_records)
     if not evicted:
         return
     event_records[:] = [archive_pruned_causes(item, evicted)
                         for item in event_records if item.record_id not in evicted]
+    surviving_ids = {row.record_id for row in event_records}
     if existing_record_ids is not None:
         existing_record_ids.intersection_update(surviving_ids)
     for location in grid.values():

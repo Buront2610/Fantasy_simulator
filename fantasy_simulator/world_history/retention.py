@@ -107,9 +107,7 @@ def _is_required_record(record: WorldEventRecord) -> bool:
         return True
     if record.kind == "adventure_started" and "archive" in record.render_params:
         return True
-    if _ESSENTIAL_TAGS.intersection(record.tags):
-        return True
-    return False
+    return not _ESSENTIAL_TAGS.isdisjoint(record.tags)
 
 
 def protected_event_ids(world: Any) -> set[str]:

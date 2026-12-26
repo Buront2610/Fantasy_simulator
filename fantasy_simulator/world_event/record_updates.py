@@ -213,9 +213,9 @@ def archive_pruned_causes(record: WorldEventRecord, evicted_ids: set[str]) -> Wo
 
     Copy on change: an adventure rollback can still own the untrimmed records.
     """
-    removed = [key for key in record.cause_event_ids if key in evicted_ids]
-    if not removed:
+    if evicted_ids.isdisjoint(record.cause_event_ids):
         return record
+    removed = [key for key in record.cause_event_ids if key in evicted_ids]
     params = dict(record.render_params)
     params["archived_cause_event_ids"] = list(dict.fromkeys([
         *params.get("archived_cause_event_ids", []), *removed,

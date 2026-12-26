@@ -58,3 +58,29 @@ def test_an_optional_survivor_does_not_leave_an_orphaned_source():
     world.event_records[-1].severity = 4
     compact_world_history(world, max_event_records=1)
     assert [row.record_id for row in world.event_records] == ["origin", "report"]
+
+
+def test_lowering_limit_evicts_oldest_optional_rows_and_archives_only_pruned_causes():
+    world = World()
+    before = event("latest", causes=["first", "middle", "third"])
+    before.render_params.update(cause_event_id="first", cause_event_ids=list(before.cause_event_ids))
+    world.event_records = [
+        event("first"), event("birth", kind="birth"), event("middle"), event("third"), event("fourth"), before,
+    ]
+    site = world.get_location_by_id("loc_thornwood")
+    site.recent_event_ids = [row.record_id for row in world.event_records]
+    assert world.get_event_by_id("latest") is before
+
+    world.MAX_EVENT_RECORDS = 4
+    world.record_event(event("new", causes=["middle"]))
+    expected = ["birth", "middle", "latest", "new"]
+    assert [row.record_id for row in world.event_records] == expected
+    assert world._event_index.record_ids == set(expected)
+    assert site.recent_event_ids == expected[:-1]
+    after = world.get_event_by_id("latest")
+    assert after.cause_event_ids == ["middle"]
+    assert after.render_params["archived_cause_event_ids"] == ["first", "third"]
+    assert after.render_params["cause_event_ids"] == ["middle"]
+    assert "cause_event_id" not in after.render_params
+    assert before.cause_event_ids == ["first", "middle", "third"]
+    assert before.render_params["cause_event_id"] == "first"
