@@ -41,3 +41,14 @@ def test_divergence_keeps_the_file_and_both_results(monkeypatch, tmp_path):
     row = json.loads((folder / "result.json").read_bytes())
     assert (folder / "world.json").stat().st_size == row["size"]
     assert row["original"] != row["restored"] and row["direct_next"] != row["resumed_next"]
+
+
+def test_replay_digest_includes_order_of_legacy_substitutions():
+    sim = Simulator(campaign_world(12, 17), seed=1017)
+    state = sim.to_dict()
+    languages = state["world"]["setting_bundle"]["world_definition"]["languages"]
+    lang = next(item for item in languages if len(item["sound_shifts"]) > 1)
+    lang["sound_shifts"] = dict(reversed(lang["sound_shifts"].items()))
+    reordered = Simulator.from_dict(state)
+    assert sim.to_dict() == reordered.to_dict()
+    assert replay_audit.state_digest(sim) != replay_audit.state_digest(reordered)

@@ -1415,3 +1415,25 @@ class TestWorldEventRecord:
         assert record.severity == 1
         assert record.visibility == "public"
         assert len(record.record_id) == 32
+
+
+@pytest.mark.parametrize("method", ["event_discovery", "event_skill_training"])
+@pytest.mark.parametrize("job, expected", [
+    ("Warrior", ["Swordsmanship", "Battle Cry", "Endurance", "First Aid", "Navigation"]),
+    ("Wanderer", ["Battle Cry", "Endurance", "First Aid", "Navigation", "Swordsmanship"]),
+])
+def test_skill_rolls_use_job_order_then_stable_keys(es, world, char_a, method, job, expected):
+    offered = []
+
+    class RecordingRandom(random.Random):
+        def choice(self, seq):
+            if set(seq) == set(char_a.skills):
+                offered.append(list(seq))
+            return super().choice(seq)
+
+    char_a.job = job
+    for keys in (list(reversed(expected)), sorted(expected)):
+        char_a.skills = dict.fromkeys(keys, 2)
+        getattr(es, method)(char_a, world, rng=RecordingRandom(3))
+        assert list(char_a.skills) == keys
+    assert offered == [expected, expected]

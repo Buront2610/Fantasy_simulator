@@ -63,6 +63,14 @@ def _journey_dungeon_bonus(
     return extra_changes, rendered_bonus, {"amount": extra_changes[bonus], "stat": bonus}
 
 
+def _skill_candidates(char: "Character", world: "World") -> list[str]:
+    """Keep the job's declared order, then use stable keys for other skills. Every skill gets one slot."""
+    jobs = world._setting_bundle.world_definition.jobs
+    primary = next((job.primary_skills for job in jobs if job.name == char.job), [])
+    base = [key for key in dict.fromkeys(primary) if key in char.skills]
+    return base + sorted(char.skills.keys() - set(base))
+
+
 def resolve_discovery_event(
     char: "Character",
     world: "World",
@@ -87,7 +95,7 @@ def resolve_discovery_event(
     extra = tr(extra_key)
 
     char.apply_stat_delta(stat_gains)
-    skill_candidates = list(char.skills.keys()) or ["Dungeoneering"]
+    skill_candidates = _skill_candidates(char, world) or ["Dungeoneering"]
     trained_skill = rng.choice(skill_candidates)
     char.level_up_skill(trained_skill)
 
@@ -130,7 +138,7 @@ def resolve_skill_training_event(
         starter = rng.choice(list(all_skills))
         char.skills[starter] = 0
 
-    skill = rng.choice(list(char.skills.keys()))
+    skill = rng.choice(_skill_candidates(char, world))
     old_level = char.skills[skill]
     char.level_up_skill(skill)
     new_level = char.skills[skill]

@@ -190,3 +190,13 @@ def test_a_rescue_lesson_is_tied_to_the_earlier_pair_and_new_word(taught, damage
         params["taught_root"] = first["render_params"]["taught_root"]
     with pytest.raises(ValueError):
         Simulator.from_dict(data)
+
+
+def test_reordered_skill_tables_keep_the_rescue_and_following_year_replayable(returned, game):
+    payload = deepcopy(returned)
+    for actor in payload["characters"]:
+        actor["skills"] = dict(reversed(actor["skills"].items()))
+    other = Simulator.from_dict(payload)
+    for sim in (game, other):
+        sim.advance_days(360)
+    assert other.to_dict() == game.to_dict()

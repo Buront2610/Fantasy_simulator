@@ -19,7 +19,11 @@ from fantasy_simulator.world_history.retention import protected_event_ids
 
 def state_digest(sim: Simulator) -> str:
     """Compare serialized state including numeric types, order within lists and both RNG streams."""
-    data = json.dumps(sim.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    payload = sim.to_dict()
+    # Legacy substitution maps run in declaration order. Sorting those keys alone can hide a changed language.
+    languages = payload["world"]["setting_bundle"]["world_definition"]["languages"]
+    shifts = [list(language["sound_shifts"]) for language in languages]
+    data = json.dumps((payload, shifts), sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
