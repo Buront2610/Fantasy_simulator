@@ -205,6 +205,9 @@ def test_world_replay_and_cli(capsys):
     assert "war" in capsys.readouterr().out
     assert main(["export-language", "--language", "quenic"]) == 0
     entry = json.loads(capsys.readouterr().out)["languages"][0]
-    assert len(entry["dictionary"]) == 138 and len(entry["examples"]) == 7
+    assert len(entry["dictionary"]) == 138 and len(entry["examples"]) == 8
+    road = next(row for row in entry["examples"] if row["frame_key"] == "road_closed")
+    assert road["ja"][-1] == "番人たちが古い道を閉ざした。"
+    assert road["en"][-1] == "The guards closed the old road."
     assert main(["preview-lexicon", "--language", "absent"]) == 1
     assert "Unknown" in capsys.readouterr().err

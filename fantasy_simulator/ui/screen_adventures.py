@@ -189,7 +189,14 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
     if idx is None:
         return False
 
-    item = pending[idx]
+    resolved = prompt_adventure_option(sim, pending[idx], ctx)
+    if resolved is not None:
+        ctx.inp.pause()
+    return bool(resolved)
+
+
+def prompt_adventure_option(sim: Any, item: dict[str, Any], ctx: UIContext) -> bool | None:
+    out = ctx.out
     options = item["options"]
     out.print_line()
     out.print_heading(f"  {item['prompt']}")
@@ -213,7 +220,7 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
         out.print_line(tr("choice.reason", reason=item["default_reason"]))
     option_idx = _get_numeric_choice(f"  {tr('enter_option_number')}", len(options) + 1, ctx=ctx, retry=True)
     if option_idx is None:
-        return False
+        return None
     chosen_option = options[option_idx] if option_idx < len(options) else None
 
     resolved = sim.resolve_adventure_choice(item["adventure_id"], option=chosen_option)
@@ -222,5 +229,4 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
         out.print_success(f"  {tr('choice_resolved')}")
     else:
         out.print_error(f"  {tr('choice_resolve_failed')}")
-    ctx.inp.pause()
     return resolved

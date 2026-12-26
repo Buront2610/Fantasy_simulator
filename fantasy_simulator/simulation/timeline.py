@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from random import Random
-    from typing import Any, Protocol
+    from typing import Any
 
     from ..adventure import AdventureRun
     from ..events import EventSystem
@@ -86,7 +86,7 @@ def natural_health_candidates(simulator) -> list:
 
 
 if TYPE_CHECKING:
-    class _TimelineHost(Protocol):
+    class _TimelineHost:
         """Members supplied by Simulator and its other mixins."""
         world: World
         events_per_year: int

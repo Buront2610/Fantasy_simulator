@@ -36,7 +36,12 @@ def main(ctx: UIContext | None = None) -> None:
     out = ctx.out
 
     set_locale("ja")
-    render_title_screen(ctx)
+    if sys.argv[1:2] == ["--crossroads"]:
+        from .ui.screen_crossroads import start_crossroads
+
+        _show_results(start_crossroads(sys.argv[2:], ctx), ctx=ctx)
+    else:
+        render_title_screen(ctx)
 
     while True:
         out.print_line()

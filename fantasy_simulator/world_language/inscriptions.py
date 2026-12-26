@@ -71,6 +71,8 @@ def inscribe_new_caches(world: World, draft: AssetLedger) -> None:
             continue
         item = draft.artifacts[f"artifact:{site_id}:lore"]
         frame = _frame_key(site_id, seed.region_type)
+        if seed.region_type == "mountain" and frame == "keepers_oath" and "road_closed" in grammar.frames:
+            frame = "road_closed"
         if item.inscription or frame not in grammar.frames:
             continue
         # A custom frame may require authored names that a generated cache does not know.

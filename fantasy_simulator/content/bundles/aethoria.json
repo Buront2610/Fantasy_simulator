@@ -1499,6 +1499,13 @@
     ],
     "utterance_frames": [
       {"frame_key": "gate_closed", "predicate": "close", "roles": {"agent": "guard", "patient": "gate", "patient_adj": "old"}, "translation_key": "utterance.gate_closed", "plural": ["agent"]},
+      {
+        "frame_key": "road_closed",
+        "predicate": "close",
+        "roles": {"agent": "guard", "patient": "road", "patient_adj": "old"},
+        "translation_key": "utterance.road_closed",
+        "plural": ["agent"]
+      },
       {"frame_key": "toll_paid", "predicate": "pay", "roles": {"agent": "merchant", "patient": "toll", "place": "toll_gate", "adposition": "at"}, "translation_key": "utterance.toll_paid"},
       {"frame_key": "epitaph_rest", "predicate": "sleep", "roles": {"theme": "king", "theme_adj": "dark", "place": "here"}, "translation_key": "utterance.epitaph_rest"},
       {"frame_key": "epitaph_name", "predicate": "sleep", "roles": {"theme": "$person", "place": "here"}, "translation_key": "utterance.epitaph_name"},
