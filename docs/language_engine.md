@@ -102,12 +102,26 @@ can trigger prestige shifts. The selected law is stored as a normal
 
 ## Giving a word a history in play
 
-New Aethoria campaigns include one rule in `world_definition.language_innovations`.
-Repairing a closed road with a shipment can teach the community at the delivery
-site the other end's word for “road”. The new pronunciation appears in that
-mission's details. If the two communities speak the same language or the adapted
-word is already in use, nothing changes. Existing bundles without this list
-stay opted out. Ordinary reopenings do not trigger the Aethoria rule.
+The Aethoria bundle includes one rule in `world_definition.language_innovations`.
+A shipment that repairs a closed road can teach the delivery site the other
+end's word for “road”. The result appears in the mission details. A shared
+language or an unchanged adapted form leaves the vocabulary intact.
+
+Standard new campaigns add three rules in `content/aethoria_customs.py`.
+They are saved with the campaign. Loading a world or constructing a bare
+`World()` does not inject them.
+
+| Event | Change | Minimum years since the language last changed this way |
+|---|---|---:|
+| Paid road repair | Borrow “road” at the destination | 25 |
+| Ordinary reopening | Aethic Common can borrow “salt” | 75 |
+| Closure | Bind the local plural particle | 100 |
+| Change of era | Aethic Common forms “market” from “merchant” and “hall” | 100 |
+
+The first two rules share a borrowing clock in each receiving language.
+An interval is a lower bound. An eligible event still needs a different
+result. Adopting another language's word order requires an explicit rule
+in the setting. The following example contains only the repair rule.
 
 ```json
 [
@@ -154,18 +168,34 @@ times one minus the distance rounds to at least 35. A remembered word also
 counts for this particular inscription. Show only recognized roots. Indirect
 understanding is capped at 60. Full translation still requires direct
 proficiency of 75, all roots, and matching order and grammatical markers.
-Editing a display label leaves the inscription intact. Older stage fingerprints
-are accepted on replay.
+A previous translator can recognize that exact original after a grammatical
+change if their direct proficiency is still at least 75. Others cannot inherit
+a complete translation by collecting isolated words. The study view compares
+the dated sentence with its current wording and shows the last three changes
+that altered its surface or construction. The service returns the full list and cause IDs.
+Display labels are independent of the text. Older stage fingerprints are
+accepted on replay.
 
 An on-site note keeps the text, analysis, reader, place name, date and evidence
 of custody. Today's comparison is a separate projection. At a fresh closure,
 the word for road is enough to look for a route. The clues for old or close
 need that same reader's earlier arrival at the site. A survey takes a day.
-A companion can learn one visible word. A later reader may visit the copy
-in person, including after the writer dies. A travelling student learns on
+A child or apprentice at the same site can learn one visible word. Another
+reader can visit the copy in person, including after the writer dies. A travelling student learns on
 arrival. The writer's child can additionally request custody of a lost original
 with a matching record of loss. A visit without that request leaves custody
 alone. A child who already knows every word can return for the original.
+
+Even a custodian who never wrote a note can leave a source for a later reader.
+An estate needs a recorded transfer to the deceased and a dated death with a
+site. For a fatal duel the victim is the loser. Send a reader to the site or
+spend a day there in person. A candidate list shows how much the reader might
+understand. An actual note depends on the original still being there and on
+what the reader recognizes at arrival. Neither custody nor ownership changes.
+The new note can be visited and its words learned like other field notes.
+Only one estate note per reader and custody record is allowed. The author can
+die later without invalidating an earlier note. A recorded death rules out
+subsequent participation in a study, lesson or reading trip.
 
 ## Registering a daughter language during a campaign
 

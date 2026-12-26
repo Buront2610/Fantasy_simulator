@@ -187,12 +187,20 @@ to investigate a letter costs a day and may reveal a different road.
   With an explicit year limit you can let decisions run automatically until
   the writer dies. The people who can visit the copy depend on that history.
 - `--legacy` replays a particular rescue and 65 years of this world. Allow
-  time for simulation. Try **25 → 2 → 3 → 1** to send one of Ivo's children
-  after the original, then **5 → 1** to follow the trip.
+  time for simulation. **25 → 2 → 1 → 1** lets Elmis read Ivo's copy.
+  Use **25 → 2 → 2 → 1** instead to take custody of the original as well.
+  Then **25 → 2** combines one word with a visit twenty years earlier to
+  investigate the road to Ironvein Mine. To try a longer journey from the
+  same starting point, choose **25 → 2 → 5 → 1** and follow with **5 → 1**.
+- If a finder dies with an inscribed original, **25** can also offer a trip
+  to examine it at the place of death. Nothing is copied before arrival.
+  The original stays in the estate.
 
 These openings continue in the standard simulation. For a fresh campaign,
 start with **0** elapsed years and use **5 → 7** to send out an explorer.
-New campaigns use lifespan-scaled maturity and local marriage customs.
+If two parties seek the same original, compare their expected working dates.
+The first to find it takes it. Standard new campaigns use lifespan-scaled
+maturity, local marriage and sparring customs, and rules for language change.
 Loaded worlds keep their saved rules. See the [play report and findings](docs/review_2026-12-26.md)
 (in Japanese) for conditions, failure cases and reproducible comparisons.
 
