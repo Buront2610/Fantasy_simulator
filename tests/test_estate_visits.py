@@ -187,6 +187,30 @@ def test_a_shared_original_does_not_mix_proficiency_or_leak_into_a_fresh_query(f
     assert another.char_id not in {v.reader_id for v in estate_visits(sim) if v.artifact_id == item.artifact_id}
 
 
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_equally_many_words_can_hide_a_difference_in_translation_before_departure(found, locale):
+    with use_locale(locale):
+        sim, item, translator, _ = _estate(found, local=False)
+        nearby = next(r for r in exploration_leaders(sim) if r.char_id != translator.char_id)
+        nearby.location_id = sim.world.get_character_by_id(item.custodian.reference_id).location_id
+        nearby.known_languages = {item.inscription_language: 74}
+        translator.known_languages = {item.inscription_language: 75}
+        plans = {v.reader_id: v for v in estate_visits(sim) if v.artifact_id == item.artifact_id}
+        local, distant = plans[nearby.char_id], plans[translator.char_id]
+        assert not local.travel and distant.travel
+        assert local.words_recognized == distant.words_recognized > 0
+        before = sim.to_dict()
+        ctx = _ctx("1", "1", "")
+        assert not show_studies(sim, ctx)
+        for person, plan, key in ((nearby, local, "estate.words_only"), (translator, distant, "estate.full_text")):
+            estimate = tr("estate.plan", name=person.name, score=plan.proficiency,
+                          count=plan.words_recognized, level=tr(key))
+            assert estimate in ctx.out.text and key not in ctx.out.text
+            assert person.name in estimate and str(plan.proficiency) in estimate and tr(key) in estimate
+        assert item.inscription not in ctx.out.text
+        assert sim.to_dict() == before
+
+
 def test_a_second_reader_can_visit_the_same_estate_but_the_first_cannot_write_twice(found):
     sim, _, first, _ = _estate(found)
     second = next(r for r in exploration_leaders(sim) if r.char_id != first.char_id)

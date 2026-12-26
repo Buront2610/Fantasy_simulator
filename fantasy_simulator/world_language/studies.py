@@ -11,7 +11,7 @@ from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
 from ..world_event.injury import death_subject
 from .estates import validate_estate
-from .inscriptions import InscriptionReading, _reference
+from .inscriptions import FULL_TEXT_SCORE, WORD_SCORE, InscriptionReading, _reference
 
 if TYPE_CHECKING:
     from ..world_event.models import WorldEventRecord
@@ -27,8 +27,8 @@ def saved_reading(note: WorldEventRecord) -> InscriptionReading:
     if not isinstance(words, list) or any(not isinstance(word, str) for word in words):
         raise ValueError("Invalid reading vocabulary")
     vocabulary = InscriptionReading(text, score).words
-    if (words != sorted(set(words)) or not vocabulary.issuperset(words) or (words and score < 35)
-            or (score >= 75 and set(words) != vocabulary)):
+    if (words != sorted(set(words)) or not vocabulary.issuperset(words) or (words and score < WORD_SCORE)
+            or (score >= FULL_TEXT_SCORE and set(words) != vocabulary)):
         raise ValueError("Reading is inconsistent with the inscription")
     return InscriptionReading(text, score, frozenset(words))
 

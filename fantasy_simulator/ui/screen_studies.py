@@ -11,7 +11,9 @@ from ..app.writers import MAX_FOLLOW_YEARS, WriterHistory, follow_writer, writer
 from ..world import World
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
-from ..world_language.inscriptions import InscriptionChange, InscriptionReading, compare_inscription, reading_for
+from ..world_language.inscriptions import (
+    FULL_TEXT_SCORE, InscriptionChange, InscriptionReading, compare_inscription, reading_for,
+)
 from ..world_language.studies import saved_reading
 from .inscription_presenter import lesson_word, survey_hint
 from .screen_input import _get_numeric_choice
@@ -19,7 +21,7 @@ from .ui_context import UIContext
 
 
 def _gloss(reading: InscriptionReading) -> str:
-    if reading.proficiency >= 75:
+    if reading.proficiency >= FULL_TEXT_SCORE:
         return tr("assets.inscription_gloss", text=reading.text.translation(get_locale()))
     if reading.words:
         return tr("assets.inscription_partial", text=reading.partial_gloss(get_locale()))
@@ -247,7 +249,9 @@ def _choose_estate(sim: Simulator, ctx: UIContext, visits: list[EstateVisit]) ->
         reader = world.get_character_by_id(visit.reader_id)
         if reader is None:
             raise ValueError("Missing reader")
-        details = tr("estate.plan", name=reader.name, count=visit.words_recognized)
+        level = tr("estate.full_text") if visit.proficiency >= FULL_TEXT_SCORE else tr("estate.words_only")
+        details = tr("estate.plan", name=reader.name, count=visit.words_recognized,
+                     score=visit.proficiency, level=level)
         ctx.out.print_line(f"{index}. {details}")
         _print_journey(world, visit, ctx)
     ctx.out.print_warning(tr("estate.risk"))

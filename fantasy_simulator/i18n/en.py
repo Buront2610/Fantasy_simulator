@@ -106,7 +106,9 @@ TEXT_EN: Dict[str, str] = {
     "estate.menu": "Copy an original left among a deceased custodian's effects",
     "estate.source": "Fragment from {origin}, held by {keeper} until their death at {site} in {year}",
     "estate.readers": "Choose a fragment to compare readers and journeys, or leave blank to return > ",
-    "estate.plan": "{name} — estimated words recognized {count}",
+    "estate.plan": "{name}   Reading {score}/100   Estimated words recognized {count}   {level}",
+    "estate.words_only": "Word meanings only",
+    "estate.full_text": "Likely to translate the whole text",
     "estate.risk": (
         "The original stays here. Travel risks injury or death. The actual reading depends on knowledge at arrival."
     ),

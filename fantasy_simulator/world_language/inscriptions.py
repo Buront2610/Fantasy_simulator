@@ -17,6 +17,9 @@ if TYPE_CHECKING:
     from ..character import Character
     from ..world import World
 
+WORD_SCORE = 35
+FULL_TEXT_SCORE = 75
+
 
 @dataclass(frozen=True)
 class InscriptionReading:
@@ -126,25 +129,25 @@ def _reading(
     remembered: frozenset[str],
 ) -> InscriptionReading:
     direct = known.get(text.language_key, 0)
-    if direct >= 35 and grammar.history.stage(text.language_key, year=year).matches(text.stage_id):
+    if direct >= WORD_SCORE and grammar.history.stage(text.language_key, year=year).matches(text.stage_id):
         return InscriptionReading(text, direct)
     # Compare each old root to today's vocabulary, including that of the same language.
     cursor = int(text.stage_id.split(":")[1])
     roots = InscriptionReading(text, direct).words
     recognized = set(remembered & roots)
-    best = max(min(34, direct), 35 if recognized else 0)
+    best = max(min(WORD_SCORE - 1, direct), WORD_SCORE if recognized else 0)
     for key, score in known.items():
         native = key == text.language_key
-        if score < (35 if native else 50) or key not in grammar.lexicon.languages:
+        if score < (WORD_SCORE if native else 50) or key not in grammar.lexicon.languages:
             continue
         for root in roots:
             distance = grammar.distance(text.language_key, key, (root,), year=year, first_cursor=cursor)
             hint = round(score * (1 - distance))
-            if hint >= 35:
+            if hint >= WORD_SCORE:
                 recognized.add(root)
                 best = max(best, min(60, hint))
-    if direct >= 35 and recognized == roots:
-        if direct < 75:
+    if direct >= WORD_SCORE and recognized == roots:
+        if direct < FULL_TEXT_SCORE:
             return InscriptionReading(text, direct)
         modern = grammar.utterance(text.language_key, text.frame_key, year=year,
                                    bindings=text.translation_params)
@@ -247,16 +250,16 @@ class ReadingSession:
         if text is None:
             return None
         reading = _reading(self.grammar, text, reader.known_languages, self.year, self.learned_words(item, reader))
-        if reading.proficiency >= 75:
+        if reading.proficiency >= FULL_TEXT_SCORE:
             return reading
 
         # The author can recognize a construction they translated on this very copy.
         # Even knowing every root from another person's lessons is not such a record.
         direct = reader.known_languages.get(reading.text.language_key, 0)
-        if direct >= 75 and any(
+        if direct >= FULL_TEXT_SCORE and any(
             note.primary_actor_id == reader.char_id
             and note.render_params["artifact_id"] == item.artifact_id
-            and note.render_params["proficiency"] >= 75
+            and note.render_params["proficiency"] >= FULL_TEXT_SCORE
             and note.render_params["original"] == reading.text.to_dict()
             for note in self.notes
         ):
