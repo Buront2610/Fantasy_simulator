@@ -10,7 +10,11 @@ from typing import Callable, Dict, List, Mapping, Optional, Protocol, Set
 
 from .models import WorldEventRecord
 from .index import location_ids_for_record
-from .record_updates import archive_pruned_causes, event_record_with_normalized_location_references
+from .record_updates import (
+    archive_pruned_causes,
+    event_record_with_normalized_location_references,
+    retained_history_ids,
+)
 from ..world_dynamics.rule_overrides import (
     DEFAULT_EVENT_IMPACT_RULES,
     clone_default_event_impact_rules as _clone_default_event_impact_rules,
@@ -126,19 +130,14 @@ def _trim_overflow(
 ) -> None:
     # A just-appended record may be bound to a ledger operation immediately
     # after this function returns. Prefer a soft overflow to losing a receipt.
-    protected = protected_record_ids or set()
-    excess = len(event_records) - max_event_records
-    evicted = set()
-    for item in event_records:
-        if item is not stored_record and item.record_id not in protected:
-            evicted.add(item.record_id)
-            if len(evicted) == excess:
-                break
+    by_id = {item.record_id: item for item in event_records}
+    protected = (protected_record_ids or set()) | {stored_record.record_id}
+    surviving_ids = retained_history_ids(by_id, protected, reversed(event_records), max_event_records)
+    evicted = by_id.keys() - surviving_ids
     if not evicted:
         return
     event_records[:] = [archive_pruned_causes(item, evicted)
                         for item in event_records if item.record_id not in evicted]
-    surviving_ids = {item.record_id for item in event_records}
     if existing_record_ids is not None:
         existing_record_ids.intersection_update(surviving_ids)
     for location in grid.values():

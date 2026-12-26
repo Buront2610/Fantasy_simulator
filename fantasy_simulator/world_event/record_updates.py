@@ -169,6 +169,45 @@ def event_record_with_semantic_render_params(record: WorldEventRecord) -> WorldE
     return replace(record, render_params=render_params)
 
 
+def retained_history_ids(
+    by_id: dict[str, WorldEventRecord],
+    required: set[str],
+    alternatives: Iterable[WorldEventRecord],
+    limit: int,
+    *,
+    keep_direct_causes: bool = False,
+) -> set[str]:
+    """Fit optional history around the explicit sources of each surviving record.
+
+    Sources may be copied many times or link back to each other. Follow only
+    links reachable from a survivor, never making them causes of the survivor.
+    """
+    kept: set[str] = set()
+
+    def include(roots: Iterable[str]) -> None:
+        pending = list(roots)
+        while pending:
+            key = pending.pop()
+            if key in kept or key not in by_id:
+                continue
+            kept.add(key)
+            links = by_id[key].render_params.get("related_event_ids")
+            if isinstance(links, list):
+                pending.extend(link for link in links if isinstance(link, str))
+
+    include(required)
+    for row in alternatives:
+        if len(kept) >= limit:
+            break
+        if row.record_id not in kept:
+            include([row.record_id])
+    if keep_direct_causes:
+        # Freeze the frontier before traversing sources. Pair and adventure
+        # causal chains may reach all the way back to the very first year.
+        include({cause for key in kept for cause in by_id[key].cause_event_ids})
+    return kept
+
+
 def archive_pruned_causes(record: WorldEventRecord, evicted_ids: set[str]) -> WorldEventRecord:
     """Keep a receipt for pruned ancestors without advertising a resolvable edge.
 

@@ -7,7 +7,7 @@ from typing import Any
 from ..character import MAX_RELATION_TAG_SOURCE_EVENTS
 from ..world_event.injury import DEATH_KINDS
 from ..world_event.models import WorldEventRecord
-from ..world_event.record_updates import archive_pruned_causes
+from ..world_event.record_updates import archive_pruned_causes, retained_history_ids
 from .repairs import first_crossings, repair_decisions
 from .requests import live_report_ids
 from .witnesses import witness_event_ids
@@ -86,17 +86,11 @@ def _compact_event_records(world: Any, *, max_records: int, recent_years: int) -
         retained_ids.update(getattr(location, "recent_event_ids", []))
     retained_ids.update(record.record_id for record in records if current_year - record.year <= recent_years)
     retained_ids.intersection_update(by_id)
-    # Reserve the mandatory and directly referenced records *before* ranking
-    # optional history. The target is soft when preserving provenance requires it.
-    remaining_slots = max(0, max_records - len(retained_ids))
-    if remaining_slots:
+    candidates = []
+    if len(retained_ids) < max_records:
         candidates = sorted((record for record in records if record.record_id not in retained_ids),
                             key=_retention_score, reverse=True)
-        retained_ids.update(record.record_id for record in candidates[:remaining_slots])
-    # Include only one hop from these roots. Pair and adventure causes can form
-    # chains reaching all the way back to the first year of the simulation.
-    direct_causes = {cause for key in retained_ids for cause in by_id[key].cause_event_ids if cause in by_id}
-    retained_ids.update(direct_causes)
+    retained_ids = retained_history_ids(by_id, retained_ids, candidates, max_records, keep_direct_causes=True)
     evicted = by_id.keys() - retained_ids
     world.event_records = [archive_pruned_causes(record, evicted)
                            for record in records if record.record_id in retained_ids]
