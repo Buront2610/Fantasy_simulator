@@ -10,11 +10,16 @@ from fantasy_simulator.app import FantasyAppService
 from fantasy_simulator.app.crossroads import new_crossroads, opening_surveys
 from fantasy_simulator.app.inscription_studies import study_inscription
 from fantasy_simulator.app.transport_plans import start_survey_repair, surveyed_repairs
+from fantasy_simulator.assets.models import AssetRef
+from fantasy_simulator.character import Character
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.ui.inscription_presenter import repair_history_lines
+from fantasy_simulator.ui.combat_log_presenter import combat_log_lines_for_adventure
+from fantasy_simulator.ui.screen_adventures import _cargo_manifest
 from fantasy_simulator.ui.screen_studies import show_studies
+from fantasy_simulator.ui.view_models import build_monthly_report_card_view
 from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_history.repairs import repair_history
 from fantasy_simulator.world_history.retention import compact_world_history
@@ -214,3 +219,64 @@ def test_a_changed_estimate_requires_fresh_consent(game):
     with pytest.raises(ValueError, match="Stale"):
         start_survey_repair(game, offer)
     assert before == game.to_dict()
+
+
+def _assert_worksite_reports(world, run, facts):
+    last = facts[-1]
+    for locale, fiction in [("ja", ("引き返", "配送", "探索中", "wildland threat")),
+                            ("en", ("withdrew", "Shipment", "expedition"))]:
+        with use_locale(locale):
+            monthly = build_monthly_report_card_view(world, last.year, last.month)
+            assert render_event_record(last, world=world) in monthly.completed_adventures
+            lines = [render_event_record(row, locale, world, strict=True) for row in facts]
+            lines.extend(combat_log_lines_for_adventure(run, world))
+            lines.append(_cargo_manifest(world, run))
+            assert not any(word in text for text in lines for word in fiction), lines
+    assert all("withdrew" not in line and "引き返" not in line for line in run.detail_log)
+
+
+@pytest.mark.parametrize("seed, state, wound", [(1, "delivered", "none"), (3, "returned", "injured"),
+                                                (0, "stranded", "dying")])
+def test_survey_can_be_used_by_a_local_worker_instead_of_a_courier(game, seed, state, wound):
+    distant, = surveyed_repairs(game)
+    site_id = distant.forecast.order.destination
+    worker = Character("Nia", 24, "Female", "Human", "Warrior", char_id="nia", location_id=site_id)
+    owner, site = AssetRef("character", worker.char_id), AssetRef("site", site_id)
+    world = game.world
+    world.add_character(worker)
+    world.assets.seed_site(site_id)
+    world.assets.transfer_stock("moon_silver", site, site, owner, site, 3,
+                                operation_id="local-supply", tick=game.elapsed_days)
+    game.rng.seed(seed)
+    ui = Simulator.from_dict(deepcopy(game.to_dict()))
+    api = FantasyAppService(game)
+    local, far = api.handle_command({"command": "get_inscription_studies"}).data["repairs"]
+    assert (local["carrier_id"], far["carrier_id"]) == ("nia", "mira")
+    assert local["survey_id"] == far["survey_id"] == distant.survey_id
+    result = api.handle_command({"command": "start_survey_repair", "offer": local}).data
+    run = world.get_adventure_by_id(result["adventure_id"])
+    assert show_studies(ui, _ctx("5", "1", "1")) and ui.to_dict() == game.to_dict()
+    assert not surveyed_repairs(game) and silver(game) == 3
+    game.advance_days(2)
+    resumed = Simulator.from_dict(game.to_dict())
+    game.advance_days(4)
+    resumed.advance_days(4)
+    assert resumed.to_dict() == game.to_dict()
+    assert (run.objective.cargo.state, worker.injury_status) == (state, wound)
+    assert silver(game) == 3
+    facts = [world.get_event_by_id(key) for key in run.related_event_ids]
+    assert [facts[1].kind, facts[-1].kind] == ["adventure_prepared", "adventure_work_ended"]
+    assert all(row.kind not in ("adventure_arrived", "adventure_travel") for row in facts)
+    _assert_worksite_reports(world, run, facts)
+    for location in world.grid.values():
+        location.recent_event_ids.clear()
+    compact_world_history(world, max_completed_adventures=0, max_event_records=1, recent_years=-1)
+    loaded = Simulator.from_dict(game.to_dict()).world
+    assert not loaded.completed_adventures
+    if state == "delivered":
+        row, = repair_history(loaded)
+        assert row.survey.record_id == distant.survey_id and row.work.primary_actor_id == worker.char_id
+        assert row.survey in loaded.get_event_causes(row.work.record_id)
+        assert not loaded.assets.stocks.get(("moon_silver", owner, site))
+    else:
+        assert not repair_history(loaded) and loaded.assets.stocks["moon_silver", owner, site] == 3

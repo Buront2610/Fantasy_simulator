@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING, Any
 from .results import AdventureStepResult, step_fact_result
 from .combat import resolve_adventure_hazard_combat
 from .rewards import ward_injury, drop_casualty_assets
+from .roadwork import is_local_repair
 from ..character_model.death_resolution import mark_character_dead
-from ..i18n import tr
+from ..i18n import tr, tr_term
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -73,6 +74,21 @@ def resolve_critical_hazard(
     )
 
 
+def _hazard_report(run: Any, name: str, destination: str, wounded: bool) -> tuple[str, str, str]:
+    if wounded and is_local_repair(run):
+        text = tr("events.local_repair_hit.summary", name=name, destination=destination)
+        return "summary_local_repair_hit", text, text
+    if wounded:
+        return ("summary_adventure_injured", tr("summary_adventure_injured", name=name),
+                tr("detail_adventure_injured", name=name, destination=destination))
+    if run.objective and run.objective.purpose in ("transport", "rescue", "study"):
+        # An unharmed party can still deliver, treat a patient or consult the archive this turn.
+        text = tr("events.mission_unharmed.summary", name=name, destination=destination)
+        return "summary_mission_unharmed", text, text
+    text = tr("summary_adventure_hazard_unharmed", name=name, destination=destination)
+    return "summary_adventure_hazard_unharmed", text, text
+
+
 def resolve_nonfatal_adventure_injury(
     run: Any,
     injured_member: "Character",
@@ -94,16 +110,12 @@ def resolve_nonfatal_adventure_injury(
     if severity_steps > 0:
         run.injury_status = injured_member.injury_status
         run.injury_member_id = injured_member.char_id
-        summary = tr("summary_adventure_injured", name=injured_member.name)
-        detail = tr("detail_adventure_injured", name=injured_member.name, destination=destination_name)
-    else:
-        summary = tr("summary_adventure_hazard_unharmed", name=injured_member.name, destination=destination_name)
-        detail = summary
+    summary_key, summary, detail = _hazard_report(run, injured_member.name, destination_name, severity_steps > 0)
     if hazard_name is not None and combat_rounds is not None:
         detail += " " + tr(
             "detail_adventure_hazard_combat" if severity_steps > 0 else "detail_adventure_hazard_fought",
             name=injured_member.name,
-            hazard=hazard_name,
+            hazard=tr_term(hazard_name),
             destination=destination_name,
             rounds=combat_rounds,
         )
@@ -119,7 +131,7 @@ def resolve_nonfatal_adventure_injury(
     run.state = "returning"
     return step_fact_result(
         run, "adventure_injured" if severity_steps > 0 else "adventure_encounter",
-        "summary_adventure_injured" if severity_steps > 0 else "summary_adventure_hazard_unharmed",
+        summary_key,
         {"name": injured_member.name, "destination": destination_name,
          "previous_injury": previous_injury, "injury_status": injured_member.injury_status,
          "hazard_name": hazard_name, "combat_rounds": combat_rounds, **asset_details},

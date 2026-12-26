@@ -75,7 +75,10 @@ def _show_adventure_summaries(sim: Any, ctx: UIContext | None = None) -> None:
 
 def _cargo_manifest(world: World, run: Any) -> str:
     cargo = run.objective.cargo
-    local_states = {"in_transit": "repair.reserved", "delivered": "repair.spent", "returned": "repair.unused"}
+    local_states = {
+        "in_transit": "repair.reserved", "delivered": "repair.spent",
+        "returned": "repair.unused", "stranded": "repair.interrupted",
+    }
     if is_local_repair(run) and cargo.state in local_states:
         state = tr(local_states[cargo.state])
     else:

@@ -95,9 +95,12 @@ class AdventureStateMachine:
         self.run.steps_taken += 1
         local = is_local_repair(self.run)
         params = {"name": self.run.character_name, "destination": destination_name}
-        if local:
-            key = "summary_local_repair_ready"
-            summary = detail = tr("events.local_repair_ready.summary", **params)
+        # A study can cite an actual arrival as evidence of a reader's knowledge of an approach.
+        at_home = self.run.origin == self.run.destination
+        if at_home:
+            ready = "local_repair_ready" if local else "adventure_prepared"
+            key = f"summary_{ready}"
+            summary = detail = tr(f"events.{ready}.summary", **params)
         else:
             key = "summary_adventure_arrived"
             summary = tr(key, **params)
@@ -111,11 +114,12 @@ class AdventureStateMachine:
                 context="approach",
             )
             self.run.state = "waiting_for_choice"
-            self.run.detail_log.append(self.run.pending_choice.prompt if local else
+            self.run.detail_log.append(self.run.pending_choice.prompt if at_home else
                                        tr("detail_paused_at_entrance", name=self.run.character_name))
         else:
             self.run.state = "exploring"
-        return step_fact_result(self.run, "adventure_arrived", key, params, severity=2)
+        return step_fact_result(self.run, "adventure_prepared" if at_home else "adventure_arrived",
+                                key, params, severity=2)
 
     def _step_exploring(
         self,
@@ -222,6 +226,7 @@ class AdventureStateMachine:
                 summary = tr("summary_retreated_safely", name=self.run.character_name, destination=destination_name)
                 detail = tr("detail_retreated_safely", name=self.run.character_name, origin=origin_name)
             if is_local_repair(self.run) and self.run.outcome in ("injury", "retreat"):
+                kind = "adventure_work_ended"
                 summary_key = f"summary_local_repair_{self.run.outcome}"
                 summary = detail = tr(f"events.local_repair_{self.run.outcome}.summary", name=history_target.name)
             self.run._record(summary, detail)

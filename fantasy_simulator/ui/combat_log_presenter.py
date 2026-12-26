@@ -37,7 +37,7 @@ def combat_log_lines_for_adventure_entry(entry: Any, world: Any) -> List[str]:
         return []
     return [
         _render_adventure_encounter(entry, world),
-        *[_render_combat_round(round_entry) for round_entry in combat_log if isinstance(round_entry, dict)],
+        *[_render_combat_round(row, entry.get("hazard_id")) for row in combat_log if isinstance(row, dict)],
     ]
 
 
@@ -61,21 +61,25 @@ def _render_adventure_encounter(entry: dict[str, Any], world: Any) -> str:
     return tr(
         "combat_log_adventure_encounter",
         member=_display_value(entry.get("member_name")),
-        hazard=_display_value(entry.get("hazard_name")),
+        hazard=tr_term(_display_value(entry.get("hazard_name"))),
         location=location,
         step=_display_value(entry.get("step")),
     )
 
 
-def _render_combat_round(entry: dict[str, Any]) -> str:
+def _render_combat_round(entry: dict[str, Any], hazard_id: str | None = None) -> str:
+    def participant(role: str) -> str:
+        name = _display_value(entry.get(f"{role}_name"))
+        return tr_term(name) if hazard_id and hazard_id == entry.get(f"{role}_id") else name
+
     skill = _display_skill(entry.get("skill_key"))
     return tr(
         "combat_log_round",
         round=_display_value(entry.get("round_number")),
-        actor=_display_value(entry.get("actor_name")),
+        actor=participant("actor"),
         action=_display_action(entry.get("action_kind")),
         skill=skill,
-        target=_display_value(entry.get("target_name")),
+        target=participant("target"),
         dice=_display_value(entry.get("dice")),
         modifier=_display_modifier(entry.get("modifier")),
         attack_total=_display_value(entry.get("attack_total")),

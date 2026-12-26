@@ -57,7 +57,7 @@ def _news(sim: Simulator, ctx: UIContext, start: int, first_event: int, shipment
     kinds = (
         "route_reopened", "adventure_road_repaired", "adventure_repaired_crossing",
         "adventure_injured", "adventure_death", "adventure_cargo_returned", "adventure_cargo_missing",
-        "adventure_retreated", "adventure_repair_cancelled", "adventure_choice",
+        "adventure_retreated", "adventure_repair_cancelled", "adventure_work_ended", "adventure_choice",
     )
     for event in sim.world.event_records[first_event:]:
         if event.kind not in kinds and event.summary_key != "summary_adventure_stranded":

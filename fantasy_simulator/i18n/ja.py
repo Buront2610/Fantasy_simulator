@@ -35,6 +35,9 @@ TEXT_JA: Dict[str, str] = {
     'repair.reserved': '工事用に確保',
     'repair.spent': '開通時に使用',
     'repair.unused': '未使用',
+    'repair.interrupted': '工事中断。月銀の所在は資産台帳を参照',
+    'events.local_repair_hit.summary': '{name}は{destination}で負傷し、道の修復を中断した。',
+    'events.mission_unharmed.summary': '{name}は{destination}の危険を追加の負傷なく切り抜けた。',
     'repair.local_prompt': '{name}が{destination}の工事現場で危ない箇所に気づいた。どうする？',
     'repair.local_retreat': '工事を中止して片付ける。月銀は使わない。',
     'choice.action_cleanup': '片付け完了まで',
@@ -1109,7 +1112,10 @@ TEXT_JA: Dict[str, str] = {
     'event_type_immigration': '流入',
     'event_type_generic': 'その他',
     'event_type_injury_recovery': '負傷回復',
-    'event_type_adventure_started': '冒険出発',
+    'event_type_adventure_started': '冒険開始',
+    'event_type_adventure_prepared': '準備完了',
+    'event_type_adventure_work_ended': '現地工事終了',
+    'events.adventure_prepared.summary': '{name}は{destination}で準備を終えた。',
     'event_type_adventure_arrived': '冒険到着',
     'event_type_adventure_scouted': '冒険中の偵察',
     'event_type_adventure_retreat_started': '冒険撤退の開始',
@@ -1802,6 +1808,11 @@ TEXT_JA: Dict[str, str] = {
 }
 
 TERMS_JA: Dict[str, str] = {
+    'dungeon guardian': '迷宮の番人',
+    'forest warden': '森の守り手',
+    'ridge ambusher': '尾根の伏兵',
+    'marsh stalker': '沼地の追跡者',
+    'wildland threat': '荒野の襲撃者',
     'Male': '男性',
     'Female': '女性',
     'Non-binary': 'ノンバイナリー',

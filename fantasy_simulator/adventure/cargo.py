@@ -90,9 +90,11 @@ def complete_cargo_return(world: Any, run: Any, carrier: Any) -> AdventureStepRe
     run.injury_status, run.injury_member_id = "none", None
     run._clear_member_adventures(world)
     summary = "summary_adventure_repair_returned" if cargo.repair else "summary_adventure_cargo_returned"
-    if is_local_repair(run):
+    local = is_local_repair(run)
+    if local:
         summary = "summary_local_repair_done"
-    result = step_fact_result(run, "adventure_cargo_returned", summary, {"name": carrier.name}, location_id=run.origin)
+    result = step_fact_result(run, "adventure_work_ended" if local else "adventure_cargo_returned", summary,
+                              {"name": carrier.name}, location_id=run.origin)
     run._record(result.facts[0].description, result.facts[0].description)
     carrier.add_history(tr("history_adventure_detail", year=world.year, detail=result.facts[0].description))
     return result

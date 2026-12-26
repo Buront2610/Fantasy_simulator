@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from fantasy_simulator.adventure.roadwork import available_repairs
 from fantasy_simulator.app import FantasyAppService
 from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.character_model.death_resolution import mark_character_dead
@@ -216,7 +217,7 @@ def test_the_clue_and_the_personal_arrival_are_visible_even_after_compaction(gam
         assert expected in ctx.out.text
 
 
-def test_incomplete_clues_need_a_personal_arrival_but_road_itself_is_sufficient(game):
+def _hand_fragment_to_mira(game):
     tess, _ = opening_surveys(game)
     world = game.world
     mira = world.get_character_by_id("mira")
@@ -225,6 +226,11 @@ def test_incomplete_clues_need_a_personal_arrival_but_road_itself_is_sufficient(
     recipient = AssetRef("character", mira.char_id)
     world.assets.move_artifact(tess.artifact_id, recipient, recipient, operation_id="tess-to-mira",
                                tick=game.elapsed_days, reason="transferred")
+    return tess, mira
+
+
+def test_incomplete_clues_need_a_personal_arrival_but_road_itself_is_sufficient(game):
+    tess, mira = _hand_fragment_to_mira(game)
     partial, = [o for o in study_options(game) if o.reader_id == "mira"]
     assert partial.reading.words == {"old"} and partial.survey is None
     mira.known_languages[tess.reading.text.language_key] = 95
@@ -233,6 +239,22 @@ def test_incomplete_clues_need_a_personal_arrival_but_road_itself_is_sufficient(
     record = study_inscription(game, direct[0])
     assert record.render_params["clue_root"] == "road"
     assert Simulator.from_dict(game.to_dict()).to_dict() == game.to_dict()
+
+
+def test_local_work_is_not_evidence_of_an_approach_to_another_closed_road(game):
+    tess, mira = _hand_fragment_to_mira(game)
+    site = AssetRef("site", tess.site_id)
+    owner = AssetRef("character", mira.char_id)
+    game.world.assets.transfer_stock("moon_silver", site, site, owner, site, 3,
+                                     operation_id="local-supply", tick=game.elapsed_days)
+    order, other = available_repairs(game.world, [tess.site_id])
+    job = game.start_cargo_transport(mira.char_id, tess.site_id, "moon_silver", 3, source_kind="site", repair=order)
+    game.advance_days(6)
+    assert job.objective.cargo.state == "delivered"
+    loaded = Simulator.from_dict(game.to_dict())
+    assert available_repairs(loaded.world, [tess.site_id]) == [other]
+    partial, = [o for o in study_options(loaded) if o.reader_id == mira.char_id]
+    assert partial.reading.words == {"old"} and partial.survey is None
 
 
 def test_guard_alone_is_not_a_road_clue(game, monkeypatch):

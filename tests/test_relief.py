@@ -240,6 +240,7 @@ def test_rescue_at_same_site_costs_one_tick_each_way_and_choice_delay_is_separat
     assert (plan.leader_id, plan.treatment_day, plan.return_day) == ("tess", 8, 9)
     run = start_rescue(sim, plan)
     assert advance_until_watch(sim, 60)["reasons"] == ["decision"]
+    assert sim.world.get_event_by_id(run.related_event_ids[-1]).kind == "adventure_prepared"
     sim.resolve_adventure_choice(run.adventure_id, None)
     sim.advance_days(7)
     assert run.objective.status == "rescued"

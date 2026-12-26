@@ -926,6 +926,9 @@ def _monthly_report_facts(world: "World", records: List["WorldEventRecord"]) -> 
             "adventure_returned",
             "adventure_returned_injured",
             "adventure_retreated",
+            "adventure_work_ended",
+            "adventure_cargo_returned",
+            "adventure_study_returned",
             "adventure_death",
         ):
             completed_adventures.append(_render_view_event(record, world))

@@ -38,6 +38,9 @@ TEXT_EN: Dict[str, str] = {
     'repair.reserved': 'Set aside for repairs',
     'repair.spent': 'Spent reopening the road',
     'repair.unused': 'Unused',
+    'repair.interrupted': 'Work interrupted. Check the ledger for the silver.',
+    'events.local_repair_hit.summary': '{name} was injured at {destination} and stopped work on the road.',
+    'events.mission_unharmed.summary': '{name} got through the danger at {destination} without further injury.',
     'repair.local_prompt': '{name} spots a hazard at the {destination} worksite. How should they proceed?',
     'repair.local_retreat': 'Stop the job and clean up. No silver will be spent.',
     'choice.action_cleanup': 'Until cleanup is complete',
@@ -1161,7 +1164,10 @@ TEXT_EN: Dict[str, str] = {
     'event_type_immigration': 'Immigration',
     'event_type_generic': 'Other',
     'event_type_injury_recovery': 'Injury recovery',
-    'event_type_adventure_started': 'Adventure departure',
+    'event_type_adventure_started': 'Adventure started',
+    'event_type_adventure_prepared': 'Preparations complete',
+    'event_type_adventure_work_ended': 'On-site work ended',
+    'events.adventure_prepared.summary': '{name} finished preparations at {destination}.',
     'event_type_adventure_arrived': 'Adventure arrival',
     'event_type_adventure_scouted': 'Adventure scouting',
     'event_type_adventure_retreat_started': 'Adventure retreat started',
@@ -1862,6 +1868,11 @@ TEXT_EN: Dict[str, str] = {
 }
 
 TERMS_EN: Dict[str, str] = {
+    'dungeon guardian': 'dungeon guardian',
+    'forest warden': 'forest warden',
+    'ridge ambusher': 'ridge ambusher',
+    'marsh stalker': 'marsh stalker',
+    'wildland threat': 'wildland threat',
     'city': 'City',
     'village': 'Village',
     'forest': 'Forest',
