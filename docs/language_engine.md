@@ -63,6 +63,13 @@ Each historical rule runs **once**, in order, across all non-overlapping
 matches in its input. For example, with `k → t` then `p → k`, `pa` becomes
 `ka`, never `ta`. Rules never feed themselves or an earlier rule.
 
+A static rule list acts on one sequence of segments. Separate events in the
+history start from the previous surface form and segment it anew. Two adjacent
+sounds can therefore become one digraph before the next event. Sound rule
+IDs must be unique within a language's recorded changes. Keep the insertion
+order of legacy `sound_shifts` maps, even when serializing saves for
+comparison. Sorting those keys can change a loan's source stage.
+
 - `evolve_surface_form(key, word)` takes an ancestral input. It runs each
   ancestor's founding stages with that ancestor's inventory, then the selected
   language's static and runtime rules. A parent's **later** innovations do
@@ -74,6 +81,9 @@ matches in its input. For example, with `k → t` then `p → k`, `pa` becomes
   boundary. A changed span belongs to its first input morpheme, and a deleted
   morpheme retains an empty slot.
 
+An explicit split inherits exactly the parent's innovations up to that
+position in the history, including earlier events in the same year. This
+applies both to dictionary entries and to the evolution of name stems.
 For authored daughters without an explicit split, the founding lexicon takes
 the parent's static forms through only the daughter's rules. When the pool is full, space is reserved for the daughter's
 own distinct seed forms while retaining parent-first order. A shared form
@@ -114,6 +124,13 @@ to start at the actual introduction of a dictionary entry. The older gate
 changes from `bar` through `par` to `pal`. The toll gate enters the language
 as `war` in 1110, after the change to final r. Trying `--text war` gives
 `wal` because it assumes the form was present for that change.
+
+When `--root` starts with a loan, `borrowing` shows the previous local
+form, the donor's form at that moment, the default segment substitutions
+and the form actually recorded. For the toll gate the donor has `var`,
+the automatic mapping gives `mar`, and the author chose `war`. The trace
+continues from `war`. Each lookup stops just before the borrowing event,
+even if a second change occurred later that year.
 
 Each step reports the input and output segments and zero-based positions
 in **that step's input**. A rule can have both matched and blocked sites.
@@ -193,6 +210,10 @@ order so that the new compound can include the borrowed form. The last
 actual change of each kind in each language starts its own interval.
 Non-sound changes do not affect the seed or interval for annual sound changes.
 The reopening ID links the loan back to the repair and the original work order.
+When the donor later replaces its word for road, the inscription screen can
+show where that older word survives. It checks the original introduction of
+the word and the borrowing event. A new entry with the same spelling does
+not qualify.
 
 An inscription preserves the original text and a history cursor, including
 within the same year. For the same stage, direct proficiency of 35 unlocks

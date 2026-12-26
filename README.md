@@ -210,7 +210,9 @@ to investigate a letter costs a day and may reveal a different road.
   investigate the road to Ironvein Mine. **25 → 4 → 1 → 1** asks her
   brother Queloon to take his own silver to the site. Press Enter to return.
   Use **5 → 1** to reach his decision and **18** to resolve it. Once he is
-  home, **5 → 8** lets Elmis take the road herself. See the
+  home, **5 → 8** lets Elmis take the road herself. On arrival, open
+  **25** to find out where the old word for “road” survives. Press Enter
+  to return to the pending decision. See the
   [full walkthrough in Japanese](docs/review_2026-12-26.md#父を足止めした道を娘が渡る).
   To try a longer journey from the same starting point, choose
   **25 → 2 → 5 → 1** and follow with **5 → 1**.
