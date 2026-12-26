@@ -185,3 +185,46 @@ def test_a_shared_original_does_not_mix_proficiency_or_leak_into_a_fresh_query(f
     assert scores[reader.char_id] == 95 and scores[another.char_id] == 52
     another.known_languages.clear()
     assert another.char_id not in {v.reader_id for v in estate_visits(sim) if v.artifact_id == item.artifact_id}
+
+
+def test_a_second_reader_can_visit_the_same_estate_but_the_first_cannot_write_twice(found):
+    sim, _, first, _ = _estate(found)
+    second = next(r for r in exploration_leaders(sim) if r.char_id != first.char_id)
+    second.location_id = first.location_id
+    second.known_languages = first.known_languages.copy()
+    for reader in (first, second):
+        copy_estate(sim, next(v for v in estate_visits(sim) if v.reader_id == reader.char_id))
+    state = sim.to_dict()
+    assert Simulator.from_dict(state).to_dict() == state
+    original, later = [e for e in state["world"]["event_records"] if e["kind"] == "inscription_studied"]
+    later["primary_actor_id"] = original["primary_actor_id"]
+    later["render_params"]["reader"] = first.name
+    with pytest.raises(ValueError, match="Repeated estate"):
+        Simulator.from_dict(state)
+    records = sim.world.event_records
+    index = next(i for i, event in enumerate(records) if event.record_id == later["record_id"])
+    records[index] = replace(records[index], primary_actor_id=first.char_id, render_params=later["render_params"])
+    with pytest.raises(ValueError, match="Repeated estate"):
+        sim.to_dict()
+
+
+@pytest.mark.parametrize("duel", [False, True])
+def test_the_dead_can_leave_a_source_but_cannot_be_its_next_reader(found, duel):
+    sim, _, reader, _ = _estate(found)
+    deceased = next(r for r in exploration_leaders(sim) if r.char_id != reader.char_id)
+    deceased.location_id = reader.location_id
+    mark_character_dead(deceased, sim.world)
+    sim._record_world_event(
+        "loss", kind="battle_fatal" if duel else "death", location_id=reader.location_id,
+        primary_actor_id=reader.char_id if duel else deceased.char_id,
+        secondary_actor_ids=[deceased.char_id] if duel else [],
+    )
+    sim.advance_days(1)
+    copy_estate(sim, next(v for v in estate_visits(sim) if v.reader_id == reader.char_id))
+    state = sim.to_dict()
+    assert Simulator.from_dict(state).to_dict() == state
+    note = next(e for e in state["world"]["event_records"] if e["kind"] == "inscription_studied")
+    note["primary_actor_id"] = deceased.char_id
+    note["render_params"]["reader"] = deceased.name
+    with pytest.raises(ValueError, match="after death"):
+        Simulator.from_dict(state)

@@ -9,7 +9,7 @@ from ..adventure.archive_recovery import validate_recovery
 from ..assets.models import Artifact, AssetRef, identifier
 from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
-from ..world_event.injury import DEATH_KINDS
+from ..world_event.injury import death_subject
 from .estates import validate_estate
 from .inscriptions import InscriptionReading, _reference
 
@@ -160,10 +160,14 @@ def _validate_visits(world: Any, records: dict[str, WorldEventRecord], character
     notes: dict[str, WorldEventRecord] = {}
     learned: set[tuple[str, str, str]] = set()
     deaths: dict[str, WorldEventRecord] = {}
+    deceased: set[str] = set()
+    copies: set[tuple[str, str]] = set()
     for event in records.values():
         params = event.render_params
-        if event.kind in DEATH_KINDS:
+        if victim := death_subject(event):
             deaths[event.record_id] = event
+            deceased.add(victim)
+        _check_reader_history(event, deceased, copies)
         if event.kind == "adventure_started" and "archive" in params:
             key = identifier(params.get("adventure_id"), "study adventure")
             if not isinstance(params["archive"], dict) or key in starts:
@@ -187,6 +191,26 @@ def _validate_visits(world: Any, records: dict[str, WorldEventRecord], character
             _match_departure(event, starts, finished)
     if characters:
         _validate_visit_state(world, starts, finished)
+
+
+def _check_reader_history(
+    event: WorldEventRecord, deceased: set[str], copies: set[tuple[str, str]],
+) -> None:
+    """Follow recorded order, so a reader who dies later can still leave a valid copy."""
+    params = event.render_params
+    if event.kind == "adventure_started" and isinstance(params.get("archive"), dict):
+        params = params["archive"]
+    elif event.kind not in ("inscription_studied", "archive_consulted"):
+        return
+    actor = identifier(event.primary_actor_id, "study participant")
+    if actor in deceased or deceased.intersection(event.secondary_actor_ids):
+        raise ValueError("Study participation after death")
+    if "estate_event_id" in params:
+        key = (actor, identifier(params.get("custody_operation"), "estate custody"))
+        if key in copies:
+            raise ValueError("Repeated estate reading")
+        if event.kind == "inscription_studied":
+            copies.add(key)
 
 
 def _unique_lesson(event: WorldEventRecord, learned: set[tuple[str, str, str]]) -> None:
