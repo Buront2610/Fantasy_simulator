@@ -2,8 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
-class EngineProgressionMixin:
+if TYPE_CHECKING:
+    from ..adventure import AdventureRun
+    from ..world import World
+    from ..world_event.models import WorldEventRecord
+
+    class _ProgressionHost:
+        world: World
+        current_month: int
+        current_day: int
+        elapsed_days: int
+        pending_notifications: list[WorldEventRecord]
+        _favorites_worsened_this_year: set[str]
+        _recently_completed_adventures: list[AdventureRun]
+
+        def _run_day(self, month: int, day: int) -> None: ...
+else:
+    _ProgressionHost = object
+
+
+class EngineProgressionMixin(_ProgressionHost):
     """Run and advance the world simulation clock."""
 
     def run(self, years: int = 10) -> None:
@@ -11,7 +32,7 @@ class EngineProgressionMixin:
         self.advance_years(years)
 
     def advance_years(self, years: int = 1) -> None:
-        """Advance the simulation by exactly *years x 360* in-world days."""
+        """Advance by the requested number of full calendar years."""
         self.advance_days(years * self.world.days_per_year)
 
     def advance_months(self, months: int = 1) -> None:
@@ -44,7 +65,9 @@ class EngineProgressionMixin:
     def _has_decision(self) -> bool:
         return any(run.pending_choice is not None for run in self.world.active_adventures)
 
-    def _advance_window(self, days: int, *, pause_on_choice: bool) -> int:
+    def _advance_window(
+        self, days: int, *, pause_on_choice: bool, after_day: Callable[[], bool] | None = None,
+    ) -> int:
         self.pending_notifications.clear()
         start = self.elapsed_days
         for _ in range(days):
@@ -59,7 +82,7 @@ class EngineProgressionMixin:
             self.elapsed_days += 1
             if year_delta:
                 self.world.advance_time(year_delta)
-            if pause_on_choice and self._has_decision():
+            if (after_day and after_day()) or (pause_on_choice and self._has_decision()):
                 break
         return self.elapsed_days - start
 

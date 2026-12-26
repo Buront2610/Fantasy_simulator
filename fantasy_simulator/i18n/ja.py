@@ -8,6 +8,7 @@ from .event_templates import event_summaries
 from .grey_pass import GREY_PASS_JA
 from .kinship import KINSHIP_JA
 from .millhaven import MILLHAVEN_JA
+from .watch import WATCH_JA
 
 
 TEXT_JA: Dict[str, str] = {
@@ -396,7 +397,7 @@ TEXT_JA: Dict[str, str] = {
     'new_simulation': '新規シミュレーション',
     'default_world': 'デフォルトワールド',
     'number_of_characters': 'キャラクター数（デフォルト 12）',
-    'simulation_length': 'Enter＝最初の冒険判断で停止（最長20年）／0＝今から開始／1〜200＝指定年数をおまかせ進行',
+    'simulation_length': 'Enter＝最初の冒険判断で停止（最長20年）／0＝進行前に人物・土地を選ぶ／1〜200＝指定年数をおまかせ進行',
     'world_created': "ワールド '{world}' を作成し、{count} 人の冒険者を配置しました。",
     'custom_character_simulation': 'カスタムキャラクターシミュレーション',
     'add_character_or_start': 'キャラクター追加または開始を選んでください',
@@ -1747,3 +1748,4 @@ TEXT_JA.update(event_summaries(TEXT_JA))
 TEXT_JA.update(GREY_PASS_JA)
 TEXT_JA.update(KINSHIP_JA)
 TEXT_JA.update(MILLHAVEN_JA)
+TEXT_JA.update(WATCH_JA)

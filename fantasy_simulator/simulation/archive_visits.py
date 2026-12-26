@@ -103,7 +103,7 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str) -> AdventureRun
     if student is None:
         raise ValueError("Missing student")
     source = world.get_event_by_id(visit.note_id)
-    params = dict(archive_reference(source, word, visit.student_id), name=student.name,
+    params = dict(archive_reference(source, word, visit.student_id), name=student.name, player_action=True,
                   destination=world.location_name(visit.destination))
     key = "events.archive_consulted.summary"
     record = sim._record_world_event(

@@ -69,6 +69,8 @@ class AdventureChoiceResolver:
         }
         self.run.pending_choice = None
         withdrawing = chosen in (CHOICE_RETREAT, CHOICE_WITHDRAW)
+        if not automatic:
+            params["player_action"] = True
         if delegated:
             params.update(delegated=True, reason_key=reason_key, reason=tr(reason_key))
         detail_key = "detail_choice_delegated" if delegated else "detail_choice_made"

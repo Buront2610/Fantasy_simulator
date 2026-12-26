@@ -219,6 +219,8 @@ class AdventureStartMixin:
                 ))
             self.world.add_adventure(run)
             key, params = _departure_event(self.world, run, self._format_party_names(members))
+            if objective.purpose in ("transport", "study"):
+                params.update(player_action=True, adventure_id=run.adventure_id)
             if asset_operations:
                 params["asset_operations"] = asset_operations
             text = tr(key, **params)

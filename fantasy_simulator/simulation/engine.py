@@ -32,6 +32,7 @@ from .event_recorder import EventRecorderMixin
 from .notifications import NotificationMixin
 from .queries import QueryMixin
 from .timeline import TimelineMixin
+from .watch import WatchTarget
 from .timeline_world_changes import TimelineWorldChangeMixin
 
 if TYPE_CHECKING:
@@ -70,6 +71,7 @@ class Simulator(
         population_maintenance_enabled: bool = True,
     ) -> None:
         self.world = world
+        self.watch_target: WatchTarget | None = None
         self.events_per_year = events_per_year
         self.adventure_steps_per_year = adventure_steps_per_year
         self.world_changes_per_year = world_changes_per_year

@@ -110,5 +110,6 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
         ctx.out.print_warning(tr("cargo.unavailable"))
         return False
     ctx.out.print_line(run.summary_log[-1])
+    ctx.out.print_dim(tr("watch.window", day=estimate.objective_day))
     ctx.inp.pause()
     return True

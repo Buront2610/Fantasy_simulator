@@ -126,6 +126,8 @@ def _choose_visit(sim: Simulator, ctx: UIContext, visits: list[ArchiveVisit]) ->
         _print_lesson(sim.world, ctx, note, result)
     else:
         ctx.out.print_line(result.summary_log[0])
+        if visit.travel:
+            ctx.out.print_dim(tr("watch.window", day=visit.travel.objective_day))
     return True
 
 

@@ -121,7 +121,7 @@ def study_options(sim: Simulator) -> list[StudyOption]:
     return options
 
 
-def _write_note(sim: Simulator, option: StudyOption) -> WorldEventRecord:
+def _write_note(sim: Simulator, option: StudyOption, *, requested: bool = False) -> WorldEventRecord:
     world = sim.world
     reader = world.get_character_by_id(option.reader_id)
     pupil = world.get_character_by_id(option.pupil_id) if option.pupil_id else None
@@ -140,6 +140,8 @@ def _write_note(sim: Simulator, option: StudyOption) -> WorldEventRecord:
         "survey": option.survey.to_dict() if option.survey else None, "taught_root": option.taught_root,
         "destination": world.location_name(option.survey.destination) if option.survey else "",
     }
+    if requested:
+        params["player_action"] = True
     return sim._record_world_event(
         tr(key, **params), kind="inscription_studied", location_id=option.site_id,
         primary_actor_id=option.reader_id, secondary_actor_ids=[pupil.char_id] if pupil else [],
@@ -160,6 +162,6 @@ def study_inscription(sim: Simulator, option: StudyOption) -> WorldEventRecord:
     """Recheck actual custody, physical presence, knowledge and the particular closure before acting."""
     if option not in study_options(sim):
         raise ValueError("Inscription study is no longer available")
-    note = _write_note(sim, option)
+    note = _write_note(sim, option, requested=True)
     sim.advance_until_decision(1)
     return note

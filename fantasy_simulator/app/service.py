@@ -12,6 +12,7 @@ from ..simulation import Simulator
 from ..simulation.archive_visits import archive_visits, consult_copy
 from ..simulation.inscription_studies import study_inscription, study_options
 from ..simulation.transport_plans import cargo_destinations, cargo_options
+from ..simulation.watch import WatchTarget, advance_until_watch, watch_summary
 from ..world_event.models import WorldEventRecord
 from ..world_history.repairs import repair_history
 from .contracts import AppCommandResult, EventSummaryView, WorldDashboardSnapshot
@@ -66,6 +67,8 @@ class FantasyAppService:
             days = _required_non_negative_int(command, "days")
             self._simulator.advance_days(days)
             return self._result(command_name, {"dashboard": self.dashboard().to_dict()})
+        if command_name in {"set_watch", "clear_watch", "get_watch", "advance_until_watch"}:
+            return self._result(command_name, self._watch(command_name, command))
         if command_name == "advance_until_decision":
             days = self._simulator.advance_until_decision(_required_non_negative_int(command, "max_days"))
             return self._result(command_name, {"days_advanced": days,
@@ -93,6 +96,16 @@ class FantasyAppService:
             ]
             return self._result(command_name, {"record_id": record_id, "causes": causes, "effects": effects})
         raise ValueError(f"Unknown app command: {command_name!r}")
+
+    def _watch(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
+        sim = self._simulator
+        if name == "advance_until_watch":
+            return advance_until_watch(sim, _required_non_negative_int(command, "max_days"))
+        if name == "set_watch":
+            sim.watch_target = WatchTarget.from_dict(command.get("target"), sim.world)
+        if name == "clear_watch":
+            sim.watch_target = None
+        return watch_summary(sim)
 
     def _studies(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
         sim = self._simulator

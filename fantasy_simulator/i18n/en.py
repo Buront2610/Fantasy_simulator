@@ -8,6 +8,7 @@ from .event_templates import event_summaries
 from .grey_pass import GREY_PASS_EN
 from .kinship import KINSHIP_EN
 from .millhaven import MILLHAVEN_EN
+from .watch import WATCH_EN
 
 
 TEXT_EN: Dict[str, str] = {
@@ -415,7 +416,8 @@ TEXT_EN: Dict[str, str] = {
     'default_world': 'Default World',
     'number_of_characters': 'Number of characters (default 12)',
     'simulation_length': (
-        'Enter: pause at the first decision (up to 20 years); 0: start now; 1–200: delegate for that many years'
+        'Enter for the first decision within 20 years, 0 to follow someone or a place, '
+        '1–200 to generate that many years'
     ),
     'world_created': "World '{world}' created with {count} adventurers.",
     'custom_character_simulation': 'CUSTOM CHARACTER SIMULATION',
@@ -1717,3 +1719,4 @@ TEXT_EN.update(event_summaries(TEXT_EN))
 TEXT_EN.update(GREY_PASS_EN)
 TEXT_EN.update(KINSHIP_EN)
 TEXT_EN.update(MILLHAVEN_EN)
+TEXT_EN.update(WATCH_EN)

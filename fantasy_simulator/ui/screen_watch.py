@@ -1,0 +1,186 @@
+"""Show what a choice led to and let the player wait for one person's next story."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from ..i18n import tr, tr_term
+from ..simulation.watch import WatchTarget, advance_until_watch, tracked_journeys, watch_summary
+from ..world_event.rendering import render_event_record
+from ..world_history.repairs import repair_history
+from ..world_language.studies import saved_reading
+from .inscription_presenter import lesson_word
+from .screen_input import _get_numeric_choice
+from .screen_simulation import _advance_auto, _simulation_date_label
+
+if TYPE_CHECKING:
+    from ..adventure import AdventureRun
+    from ..character import Character
+    from ..simulation import Simulator
+    from ..world import World
+    from ..world_event.models import WorldEventRecord
+    from .ui_context import UIContext
+
+
+def _condition(actor: Character) -> str:
+    if not actor.alive:
+        return tr("status_dead")
+    return tr(f"injury_status_{actor.injury_status}") if actor.injury_status != "none" else tr("watch.well")
+
+
+def _target_label(world: World, target: WatchTarget) -> str:
+    key = target.target_id
+    if target.kind == "location":
+        site = world.get_location_by_id(key)
+        if site is not None:
+            return tr("watch.place", location=world.location_name(key), danger=site.danger,
+                      count=len(world.get_characters_at_location(key)))
+    actor = world.get_character_by_id(key)
+    if actor is None:
+        raise ValueError("Missing watch target")
+    site_id = world.character_presence_location_id(actor)
+    place = world.location_name(site_id) if site_id else tr("watch.transit")
+    return tr("watch.person", name=actor.name, age=actor.age, job=tr_term(actor.job),
+              location=place, condition=_condition(actor))
+
+
+def _related(world: World, target: WatchTarget) -> list[str]:
+    if target.kind != "character":
+        return []
+    actor = world.get_character_by_id(target.target_id)
+    if actor is None:
+        return []
+    related = {key for key, tags in actor.relation_tags.items()
+               if {"parent", "child", "mentor", "disciple"}.intersection(tags)}
+    if actor.spouse_id:
+        related.add(actor.spouse_id)
+    return [other.name for key in sorted(related) if (other := world.get_character_by_id(key)) is not None]
+
+
+def _journey(world: World, run: AdventureRun) -> str:
+    goal = run.objective
+    purpose = tr(f"adventure.purpose_{goal.purpose}") if goal else tr("adventure.purpose_explore")
+    conditions = [tr("watch.member", name=member.name, condition=_condition(member))
+                  for key in dict.fromkeys([run.character_id, *run.member_ids])
+                  if (member := world.get_character_by_id(key)) is not None]
+    outcome = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
+    objective = tr(f"adventure.goal_{goal.status}") if goal else tr("combat_log_unknown")
+    return tr("watch.journey", name=run.character_name, place=world.location_name(run.destination), purpose=purpose,
+              objective=objective, outcome=outcome, conditions=", ".join(conditions))
+
+
+def _dated(world: World, event: WorldEventRecord) -> str:
+    text = render_event_record(event, world=world)
+    if event.kind == "archive_consulted":
+        source = world.get_event_by_id(event.render_params["note_id"])
+        if source is not None:
+            word = lesson_word(saved_reading(source), event.render_params["taught_root"])
+            text = tr("watch.study", name=event.render_params["name"], reader=source.render_params["reader"], word=word)
+    return tr("watch.date", year=event.year, month=event.month, day=event.day, text=text)
+
+
+def _consequence(world: World, run: AdventureRun) -> WorldEventRecord | None:
+    if not run.objective:
+        return None
+    if run.objective.study_root:
+        return next((e for key in reversed(run.related_event_ids) if (e := world.get_event_by_id(key))
+                     and e.kind == "archive_consulted"), None)
+    if run.objective.cargo and run.objective.cargo.repair:
+        return next((row.first_crossing or row.work for row in repair_history(world)
+                     if row.work.render_params["adventure_id"] == run.adventure_id), None)
+    return None
+
+
+def watch_lines(sim: Simulator) -> list[str]:
+    """Give the last choice, its outcome and the bookmark without consuming any updates."""
+    world = sim.world
+    info = watch_summary(sim)
+    last = world.get_event_by_id(info["last_action_id"]) if info["last_action_id"] else None
+    shown = set()
+    lines = []
+    if last:
+        lines.append(tr("watch.last", event=_dated(world, last)))
+        run = world.get_adventure_by_id(last.render_params.get("adventure_id", ""))
+        if run:
+            lines.append(tr("watch.result", journey=_journey(world, run)))
+            shown.add(run.adventure_id)
+            consequence = _consequence(world, run)
+            if consequence:
+                lines.append(_dated(world, consequence))
+    active = [item for item in info["journeys"] if item["adventure_id"] not in shown]
+    for item in active[:2]:
+        run = world.get_adventure_by_id(item["adventure_id"])
+        if run:
+            lines.append(tr("watch.active", journey=_journey(world, run)))
+    if len(active) > 2:
+        lines.append(tr("watch.more", count=len(active) - 2))
+    if sim.watch_target:
+        lines.append(tr("watch.target", name=_target_label(world, sim.watch_target)))
+        family = _related(world, sim.watch_target)
+        if family:
+            lines.append(tr("watch.related", people=", ".join(family[:3])))
+        if info["latest_event_id"] and info["latest_event_id"] != info["last_action_id"]:
+            event = world.get_event_by_id(info["latest_event_id"])
+            if event and (message := _dated(world, event)) not in lines:
+                lines.append(message)
+    return lines
+
+
+def _pick_target(sim: Simulator, ctx: UIContext, kind: str) -> bool:
+    world = sim.world
+    keys = [c.char_id for c in world.characters] if kind == "character" else world.location_ids
+    options = [WatchTarget(kind, key) for key in keys]
+    for index, target in enumerate(options, 1):
+        ctx.out.print_line(f"  {index}. {_target_label(world, target)}")
+    selected = _get_numeric_choice(tr("watch.pick"), len(options), ctx=ctx, retry=True) if options else None
+    if selected is None or sim.watch_target == options[selected]:
+        return False
+    sim.watch_target = options[selected]
+    return True
+
+
+def _show_update(sim: Simulator, ctx: UIContext, years: int) -> bool:
+    result = advance_until_watch(sim, sim.world.days_per_year * years)
+    labels = [tr("watch.journey_change" if key == "journey" else f"watch.{key}") for key in result["reasons"]]
+    ctx.out.print_heading(tr("watch.advanced", days=result["days_advanced"], reasons=" / ".join(labels)))
+    # The result menu immediately redraws the current mission and bookmark.
+    header = set(watch_lines(sim))
+    for key in result["event_ids"]:
+        event = sim.world.get_event_by_id(key)
+        if event and (message := _dated(sim.world, event)) not in header:
+            ctx.out.print_wrapped(message, indent=2)
+    for item in result["changed_journeys"]:
+        run = sim.world.get_adventure_by_id(item["adventure_id"])
+        if run:
+            journey = _journey(sim.world, run)
+            if not any(journey in line for line in header):
+                ctx.out.print_wrapped(tr("watch.result", journey=journey), indent=2)
+    return bool(result["days_advanced"])
+
+
+def show_watch(sim: Simulator, ctx: UIContext) -> bool:
+    years = 1 if sim.watch_target or tracked_journeys(sim) else 20
+    labels = [tr("watch.next", years=years), tr("watch.choose_actor"), tr("watch.choose_site"),
+              tr("watch.clear"), tr("advance_auto")]
+    for i, label in enumerate(labels, 1):
+        ctx.out.print_line(f"  {i}. {label}")
+    choice = _get_numeric_choice(tr("watch.pick"), len(labels), ctx=ctx, retry=True)
+    if choice == 0:
+        return _show_update(sim, ctx, years)
+    if choice in (1, 2):
+        return _pick_target(sim, ctx, "character" if choice == 1 else "location")
+    if choice == 3 and sim.watch_target is not None:
+        sim.watch_target = None
+        return True
+    if choice == 4:
+        before = sim.elapsed_days
+        _advance_auto(sim, ctx=ctx)
+        return sim.elapsed_days != before
+    return False
+
+
+def show_watch_header(sim: Simulator, ctx: UIContext, number: int) -> None:
+    date = _simulation_date_label(sim, sim.world.year, sim.current_month, sim.current_day)
+    ctx.out.print_dim(tr("watch.hint", date=date, number=number))
+    for line in watch_lines(sim):
+        ctx.out.print_wrapped(line, indent=2)

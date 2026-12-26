@@ -85,6 +85,11 @@ class TransportEstimate(NamedTuple):
     returning: int
     budget: int
 
+    @property
+    def objective_day(self) -> int:
+        """Dispatch happens on the first tick. The first leg takes its full duration after that."""
+        return 1 + self.outbound + self.handling
+
     def to_dict(self) -> dict[str, Any]:
         return {**self._asdict(), "route": list(self.route)}
 

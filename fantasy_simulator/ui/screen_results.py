@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..i18n import tr
+from ..simulation import Simulator
 from .event_log_presenter import (
     build_event_log_entries,
     event_log_summary_line,
@@ -30,7 +31,8 @@ from .screen_map import _show_world_map
 from .screen_persistence import _save_simulation_snapshot
 from .screen_roster import _show_roster
 from .screen_rumors import _show_rumor_board
-from .screen_simulation import _advance_auto, _advance_daily_live, _advance_days, _advance_simulation
+from .screen_simulation import _advance_daily_live, _advance_days, _advance_simulation
+from .screen_watch import show_watch, show_watch_header
 from .ui_context import UIContext, _default_ctx
 
 
@@ -52,7 +54,7 @@ def _result_menu_options() -> list[tuple[str, str]]:
         ("advance_daily_live", tr("advance_daily_live")),
         ("advance_1_year", tr("advance_1_year")),
         ("advance_5_years", tr("advance_5_years")),
-        ("advance_auto", tr("advance_auto")),
+        ("advance_auto", tr("watch.menu")),
         ("world_dashboard", tr("dashboard_menu")),
         ("yearly_report", tr("yearly_report")),
         ("monthly_report", tr("monthly_report")),
@@ -125,8 +127,7 @@ def _update_dirty_state_for_action(action: str, sim: Any, ctx: UIContext, curren
         _advance_simulation(sim, 5, ctx=ctx)
         return True
     if action == "advance_auto":
-        _advance_auto(sim, ctx=ctx)
-        return True
+        return show_watch(sim, ctx) or current_dirty
     if action == "resolve_pending_choice":
         return _resolve_pending_adventure_choice(sim, ctx=ctx) or current_dirty
     if action == "save_snapshot":
@@ -176,6 +177,22 @@ def _show_result_view(action: str, sim: Any, ctx: UIContext) -> bool:
     return True
 
 
+def _show_result_context(sim: Any, options: list[tuple[str, str]], ctx: UIContext) -> None:
+    numbers = {key: i for i, (key, _) in enumerate(options, 1)}
+    if isinstance(sim, Simulator):
+        show_watch_header(sim, ctx, numbers["advance_auto"])
+    if not any(run.pending_choice is not None for run in sim.world.active_adventures):
+        return
+    pending = sim.get_pending_adventure_choices()
+    ctx.out.print_warning(tr("choice.prompt_now", year=sim.world.year, month=sim.current_month,
+                             day=sim.current_day, count=len(pending), number=numbers["resolve_pending_choice"]))
+    for item in pending:
+        ctx.out.print_line(f"  {item['character_name']} | {item['prompt']}")
+        if "days_until_deadline" in item:
+            ctx.out.print_dim(tr("choice.reserves", provisions=item["provisions"],
+                                 deadline=item["days_until_deadline"]))
+
+
 def _show_results(sim: Any, ctx: UIContext | None = None, *, has_unsaved_changes: bool = True) -> None:
     ctx = _default_ctx(ctx)
     out = ctx.out
@@ -186,13 +203,7 @@ def _show_results(sim: Any, ctx: UIContext | None = None, *, has_unsaved_changes
         out.print_heading(f"  {tr('post_results')}")
         out.print_separator("=")
         options = _result_menu_options()
-        if any(run.pending_choice is not None for run in sim.world.active_adventures):
-            pending = sim.get_pending_adventure_choices()
-            number = next(i for i, (key, _) in enumerate(options, 1) if key == "resolve_pending_choice")
-            out.print_warning(tr("choice.prompt_now", year=sim.world.year, month=sim.current_month,
-                                 day=sim.current_day, count=len(pending), number=number))
-            for item in pending:
-                out.print_line(f"  {item['character_name']} | {item['prompt']}")
+        _show_result_context(sim, options, ctx)
         action = ctx.choose_key(tr("what_to_view"), options)
 
         dirty_state = _update_dirty_state_for_action(action, sim, ctx, has_unsaved_changes)
