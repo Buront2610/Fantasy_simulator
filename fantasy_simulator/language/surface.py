@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from .phonology import FeatureSets, apply_segmented_rules, apply_sound_change_rules, build_segment_inventory
+from .phonology import FeatureSets, RuleTrace, apply_segmented_rules, apply_sound_change_rules, build_segment_inventory
 from .schema import SoundChangeRuleDefinition
 
 
@@ -26,16 +26,19 @@ class SurfaceFormEvolver:
         self._feature_sets = feature_sets
         self._forms: dict[str, str] = {}
 
-    def evolve(self, text: str) -> str:
+    def evolve(self, text: str, *, trace: list[RuleTrace] | None = None) -> str:
         cached = self._forms.get(text)
-        if cached is not None:
+        if trace is None and cached is not None:
             return cached
         surface = apply_sound_change_rules(
             text,
             rules=self._rules,
             inventory=self._inventory,
             feature_sets=self._feature_sets,
+            trace=trace,
         )
+        if trace is not None:
+            return surface
         if len(self._forms) >= 512:
             self._forms.pop(next(iter(self._forms)))
         self._forms[text] = surface

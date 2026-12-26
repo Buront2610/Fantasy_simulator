@@ -13,6 +13,7 @@ from hashlib import sha256
 from typing import Mapping, Protocol, Sequence
 
 from ..content.setting_bundle_schema import LanguageDefinition
+from .phonology import RuleTrace
 from .schema import SoundChangeRuleDefinition
 from .state import LanguageEvolutionRecord
 
@@ -21,6 +22,9 @@ GENERATOR_VERSION = 1
 
 class SoundEngine(Protocol):
     def evolve_stage(self, language_key: str, text: str, rules: Sequence[SoundChangeRuleDefinition]) -> str: ...
+
+    def trace_stage(self, language_key: str, text: str,
+                    rules: Sequence[SoundChangeRuleDefinition]) -> tuple[str, list[RuleTrace]]: ...
 
     def evolve_segments(self, language_key: str, segments: Sequence[str],
                         rules: Sequence[SoundChangeRuleDefinition]) -> tuple[str, ...]: ...

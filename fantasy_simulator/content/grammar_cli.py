@@ -17,18 +17,24 @@ from ..language.khazic import pass_grammar
 from ..language.state import LanguageEvolutionRecord
 from .setting_bundle import DEFAULT_AETHORIA_BUNDLE_PATH, load_setting_bundle
 
-COMMANDS = ("preview-lexicon", "preview-paradigm", "preview-utterance", "export-language")
+COMMANDS = ("preview-lexicon", "preview-paradigm", "preview-utterance", "export-language", "trace-sound-changes")
 
 
 def add_arguments(parser: argparse.ArgumentParser, command: str) -> None:
     parser.add_argument("bundle", nargs="?", default=str(DEFAULT_AETHORIA_BUNDLE_PATH))
-    parser.add_argument("--language", default="")
-    parser.add_argument("--locale", choices=("ja", "en"), default="ja")
+    parser.add_argument("--language", default="", required=command == "trace-sound-changes")
     parser.add_argument("--year", type=int)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--history", type=Path)
     source.add_argument("--grey-pass", action="store_true")
     parser.add_argument("--base-year", type=int, default=1000)
+    if command == "trace-sound-changes":
+        word = parser.add_mutually_exclusive_group(required=True)
+        word.add_argument("--text")
+        word.add_argument("--root")
+        parser.set_defaults(func=trace_sound_changes)
+        return
+    parser.add_argument("--locale", choices=("ja", "en"), default="ja")
     parser.add_argument("--roots", "--root", default="")
     parser.add_argument("--frame", default="gate_closed")
     parser.add_argument("--person", default="")
@@ -51,6 +57,51 @@ def _load(args: argparse.Namespace) -> LanguageGrammar:
         # Validate the entire source. A preview year only changes the displayed prefix.
         validate_language_history(world, history, max((r.year for r in history), default=args.base_year))
     return LanguageGrammar(world, history)
+
+
+def _year(grammar: LanguageGrammar, args: argparse.Namespace) -> int:
+    if args.year is not None:
+        return args.year
+    return max((r.year for r in grammar.history.history), default=args.base_year)
+
+
+def trace_sound_changes(args: argparse.Namespace) -> int:
+    grammar = _load(args)
+    result = _trace_word(grammar, args.language, _year(grammar, args), root=args.root, text=args.text)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _trace_word(
+    grammar: LanguageGrammar, language: str, year: int, *, root: str | None = None, text: str | None = None,
+) -> dict[str, object]:
+    """Trace raw ancestral input or a dictionary entry from its actual introduction."""
+    if (root is None) == (text is None):
+        raise ValueError("Supply one root or one ancestral input")
+    stage = grammar.history.stage(language, year=year)
+    word = grammar.lexicon.lookup(stage, root) if root is not None else None
+    start = word.introduced if word else 0
+    origin = stage.steps[start].change
+    underlying = word.underlying if word else text or ""
+    surface = underlying if word else underlying.lower()
+    rows = []
+    for step in stage.steps[start:]:
+        if not step.rules:
+            continue
+        surface, changes = grammar.lexicon.engine.trace_stage(step.key, surface, step.rules)
+        for rule, change in zip(step.rules, changes, strict=True):
+            rows.append({
+                "language": step.key, "year": step.change.year if step.change else None, "cursor": step.cursor,
+                "source": rule.source, "target": rule.target, "before": rule.before, "after": rule.after,
+                "position": rule.position, **asdict(change), "reason": change.reason,
+            })
+    if word and word.surface != surface:
+        raise ValueError("Sound trace does not reproduce the recorded word")
+    return {
+        "language": stage.key, "year": year, "stage_id": stage.stage_id, "root": root,
+        "underlying": underlying, "introduced_year": origin.year if origin else None,
+        "source_stage_id": word.source_stage_id if word else "", "surface": surface, "steps": rows,
+    }
 
 
 def _forms(grammar: LanguageGrammar, language: str, root: str, year: int) -> Iterable[dict[str, object]]:
@@ -132,9 +183,7 @@ def _plain(row: dict[str, object], args: argparse.Namespace) -> None:
 def preview(args: argparse.Namespace) -> int:
     grammar = _load(args)
     chronology = grammar.history
-    year = args.year if args.year is not None else max(
-        (r.year for r in chronology.history), default=args.base_year,
-    )
+    year = _year(grammar, args)
     if args.language:
         chronology.stage(args.language, year=year)
         selected = [args.language]

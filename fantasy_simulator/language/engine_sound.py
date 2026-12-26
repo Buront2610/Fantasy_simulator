@@ -8,7 +8,7 @@ from typing import Dict, List, Sequence
 from ..content.setting_bundle import LanguageDefinition
 from .forks import RuntimeFork
 from .lexicon import DEFAULT_CONSONANTS, DEFAULT_VOWELS
-from .phonology import FeatureSets, build_segment_inventory, default_feature_sets, tokenize_sequence
+from .phonology import FeatureSets, RuleTrace, build_segment_inventory, default_feature_sets, tokenize_sequence
 from .schema import SoundChangeRuleDefinition
 from .state import LanguageRuntimeState
 from .surface import SurfaceFormEvolver
@@ -86,6 +86,13 @@ class LanguageEngineSoundMixin:
         if not rules:
             return text.lower()
         return self._stage_pipeline(language_key, rules).evolve(text)
+
+    def trace_stage(
+        self, language_key: str, text: str, rules: Sequence[SoundChangeRuleDefinition],
+    ) -> tuple[str, list[RuleTrace]]:
+        rows: list[RuleTrace] = []
+        surface = self._stage_pipeline(language_key, rules).evolve(text, trace=rows)
+        return surface, rows
 
     def evolve_segments(
         self,
