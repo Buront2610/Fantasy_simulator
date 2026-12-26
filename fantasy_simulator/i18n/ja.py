@@ -225,6 +225,8 @@ TEXT_JA: Dict[str, str] = {
     "crossroads.stock": "{name}の月銀{silver}個で直せるのは一本だけ。期限を過ぎると現地で避難する。",
     "crossroads.wait": "月銀を残して見届ける（最長{days}日）",
     "crossroads.estimate": "最短予測（今日が1日目）。％は修復中に危険に遭う確率。",
+    "crossroads.where": "{name}の現在地は{site}。",
+    "crossroads.unavailable": "いまは修復に出発できない。調査の記録は残っている。",
     "crossroads.route": "{name}　{site}経由　危険{risk}",
     "crossroads.days": "期限{due}日目　開通{opens}日目　帰着{home}",
     "crossroads.details": "道と進み方を比べる（時間は進まない）",

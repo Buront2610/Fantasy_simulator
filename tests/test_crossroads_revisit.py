@@ -107,3 +107,22 @@ def test_changing_language_preserves_the_actual_actors_and_location_names():
         assert tr("crossroads.people", first=actors[0], second=actors[1]) in ctx.out.lines
         assert tr("crossroads.stock", name=actors[2], silver=3) in ctx.out.lines
         assert "Thornwood" in ctx.out.text and "Ironvein Mine" in ctx.out.text
+
+
+@pytest.mark.parametrize(("locale", "survey"), [("ja", "4"), ("en", "5")])
+def test_report_survives_the_carrier_leaving_the_depot_during_the_survey(locale, survey):
+    with use_locale(locale):
+        sim = new_crossroads()
+        sim.advance_days(3)
+        assert can_revisit_opening(sim)
+        before = deepcopy(sim.world.assets.stocks)
+        ctx = _ctx(survey, "1")
+        assert _update_dirty_state_for_action("resume_crossroads", sim, ctx)
+        mira = sim.world.get_character_by_id("mira")
+        assert sim.elapsed_days == 34 and not can_revisit_opening(sim)
+        assert sim.world.assets.stocks == before
+        assert sim.world.get_events_by_kind("inscription_studied")[-1].render_params["survey"]
+        assert tr("crossroads.where", name=mira.name, site=sim.world.location_name(mira.location_id)) in ctx.out.text
+        assert tr("crossroads.unavailable") in ctx.out.text
+        assert ctx.out.text.count(tr("crossroads.details")) == 1
+        assert ctx.inp.read_line() == "1"

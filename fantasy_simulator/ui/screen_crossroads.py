@@ -161,6 +161,16 @@ def play_opening(sim: Simulator, ctx: UIContext) -> None:
             out.print_dim("   " + survey_hint(sim.world, option.reading, option.clue_root, option.arrival_id))
     while not sim.get_pending_adventure_choices():
         plans = opening_repairs(sim)
+        if not plans:
+            # The survey took a day. Mira can leave the depot before the answer arrives.
+            carrier = sim.world.get_character_by_id("mira")
+            if carrier and carrier.alive:
+                site = sim.world.character_presence_location_id(carrier)
+                if site:
+                    out.print_line(tr("crossroads.where", name=carrier.name, site=sim.world.location_name(site)))
+            out.print_wrapped(tr("crossroads.unavailable"))
+            ctx.inp.pause()
+            return
         index = _pick_action(sim, ctx, plans)
         if index is None:
             return
