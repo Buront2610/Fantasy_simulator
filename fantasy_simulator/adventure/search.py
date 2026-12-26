@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from ..i18n import tr, tr_term
 from .constants import CHOICE_PRESS_ON, CHOICE_WITHDRAW
@@ -18,6 +19,35 @@ if TYPE_CHECKING:
     from . import AdventureRun
 
 
+class PriorDiscovery(NamedTuple):
+    record_id: str
+    finder_id: str
+    name: str
+
+
+def prior_discovery(world: World, run: AdventureRun) -> PriorDiscovery | None:
+    """Identify the first finder of this exact copy, even if it has changed hands."""
+    if (not run.objective or run.objective.sought_asset != "lore_fragment"
+            or run.state not in ("traveling", "exploring")):
+        return None
+    item = world.assets.artifacts.get(f"artifact:{run.destination}:lore")
+    if not item or item.owner is None or len(item.history) < 2:
+        return None
+    key = item.history[1]  # The first entry is the cache receipt.
+    receipt = world.assets.operations[key]
+    if receipt.get("reason") != "discovered" or not receipt.get("event_id"):
+        return None
+    event = world.get_event_by_id(receipt["event_id"])
+    holder = receipt["new_holder"]
+    if (not event or event.kind != "adventure_discovery" or event.location_id != run.destination
+            or key not in event.render_params.get("asset_operations", [])
+            or holder["kind"] != "character"
+            or holder["id"] not in (event.primary_actor_id, *event.secondary_actor_ids)):
+        return None
+    actor = world.get_character_by_id(holder["id"])
+    return PriorDiscovery(event.record_id, actor.char_id, actor.name) if actor else None
+
+
 def check_supply_at_site(world: World, run: AdventureRunLike, destination_name: str) -> AdventureStepResult | None:
     """Recheck on arrival and after waiting to search. Another party may have arrived first."""
     goal = run.objective
@@ -29,9 +59,18 @@ def check_supply_at_site(world: World, run: AdventureRunLike, destination_name: 
     run.state = "returning"
     params = {"name": run.character_name, "destination": destination_name,
               "resource_key": goal.sought_asset, "resource": tr(f"assets.kind_{goal.sought_asset}")}
-    text = tr("summary_search_depleted", **params)
+    discovery: PriorDiscovery | None = getattr(world, "prior_discovery", None)
+    key = "summary_search_depleted"
+    if discovery:
+        params.update(finder=discovery.name, finder_id=discovery.finder_id)
+        key = "summary_search_preceded"
+    text = tr(key, **params)
     run._record(text, text)
-    return step_fact_result(run, "adventure_scouted", "summary_search_depleted", params)
+    result = step_fact_result(run, "adventure_scouted", key, params)
+    if not discovery:
+        return result
+    fact, = result.facts
+    return replace(result, facts=(replace(fact, cause_event_ids=(*fact.cause_event_ids, discovery.record_id)),))
 
 
 def search_site(

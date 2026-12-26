@@ -627,6 +627,7 @@ TEXT_JA: Dict[str, str] = {
     'set_out_for_adventure': '{year}年: {origin} を出発し、{destination} を目指した。',
     'summary_adventure_set_out': '{name} は {origin} を出発し、{destination} へ向かった。',
     'summary_search_departure': '{name} は {destination} で{resource}を探すために出発した。',
+    'summary_search_preceded': '{destination} の{resource}は、先に {finder} が見つけていた。{name} は手ぶらで引き返した。',
     'summary_search_depleted': '{destination} にはもう未回収の{resource}がない。{name} は何も持たずに引き返した。',
     'detail_adventure_set_out': '{name} は {origin} から {destination} へ向けて遠征を開始した。',
     'detail_adventure_warfront_pressure': '{destination} は進行中の戦場に含まれており、遠征の危険度が増した。',

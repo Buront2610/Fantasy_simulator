@@ -13,6 +13,7 @@ def event_summaries(text: dict[str, str]) -> dict[str, str]:
         "cargo_departure": "cargo.departure",
         "search_departure": "summary_search_departure",
         "search_depleted": "summary_search_depleted",
+        "search_preceded": "summary_search_preceded",
         "repair_departure": "repair.departure",
         "study_departure": "study.departure",
     }

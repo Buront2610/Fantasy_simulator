@@ -219,6 +219,18 @@ def _resolve_pending_adventure_choice(sim: Any, ctx: UIContext | None = None) ->
     return bool(resolved)
 
 
+def _show_competitors(item: dict[str, Any], ctx: UIContext) -> None:
+    for rival in item["competing_searches"]:
+        key = "search.already" if rival["confirmed"] else "search.also"
+        line = tr(key, name=rival["character_name"], days=rival["earliest_days"])
+        for field, template in (("earlier_options", "search.earlier"), ("same_day_options", "search.tied")):
+            if rival[field]:
+                options = " / ".join(tr(f"choice_{action}") for action in rival[field])
+                line += " " + tr(template, options=options)
+        ctx.out.print_wrapped(line, indent=2)
+    ctx.out.print_dim(tr("search.unique"))
+
+
 def prompt_adventure_option(sim: Any, item: dict[str, Any], ctx: UIContext) -> bool | None:
     out = ctx.out
     options = item["options"]
@@ -232,6 +244,8 @@ def prompt_adventure_option(sim: Any, item: dict[str, Any], ctx: UIContext) -> b
                           count=item["party_size"], purpose=purpose))
     if "provisions" in item:
         out.print_line(tr("choice.reserves", provisions=item["provisions"], deadline=item["days_until_deadline"]))
+    if item.get("competing_searches"):
+        _show_competitors(item, ctx)
     for i, option in enumerate(options, 1):
         default_marker = f" {tr('default_marker')}" if option == item["default_option"] else ""
         out.print_line(f"  {i:>2}. {tr(f'choice_{option}')}{default_marker}")

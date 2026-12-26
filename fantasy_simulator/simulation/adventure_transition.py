@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from ..adventure.archive import visit_source
+from ..adventure.search import prior_discovery
 from ..adventure.itinerary import affected_location_ids
 from ..adventure.roles import role_holders
 from ..adventure.cargo import settle_cargo
@@ -55,6 +56,7 @@ class AdventureDraftWorld:
         self.rescue_origin = previous_run.origin if previous_run is not None else None
         self.travel_network = capture_travel_network(world) if run.itinerary is not None else None
         self.archive_source = visit_source(world, run)
+        self.prior_discovery = prior_discovery(world, run)
         self.repair_is_current = still_closed(world, run)
         self.crossing = repaired_crossing(world, run, self.travel_network)
         self.original_characters = {member.char_id: member for member in affected_characters(world, run)}

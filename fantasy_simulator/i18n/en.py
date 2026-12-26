@@ -657,6 +657,7 @@ TEXT_EN: Dict[str, str] = {
     'set_out_for_adventure': 'Year {year}: Set out from {origin} toward {destination}.',
     'summary_adventure_set_out': '{name} set out from {origin} toward {destination}.',
     'summary_search_departure': '{name} set out to seek {resource} at {destination}.',
+    'summary_search_preceded': '{finder} found the {resource} at {destination} first. {name} turned back empty-handed.',
     'summary_search_depleted': 'No unclaimed {resource} remained at {destination}. {name} turned back empty-handed.',
     'detail_adventure_set_out': '{name} began an expedition from {origin} toward {destination}.',
     'detail_adventure_warfront_pressure': (
