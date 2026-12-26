@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Protocol, Tuple
 
 from ..i18n import tr
+from ..world_core.ids import legacy_location_id_alias
+from ..world_core.schema import string_list_payload
 
 
 PROSPERITY_LABELS = [
@@ -39,14 +41,6 @@ def clamp_reputation(value: int) -> int:
     return max(-100, min(100, int(value)))
 
 
-def string_list_payload(payload: Any, *, field_name: str) -> List[str]:
-    if payload is None:
-        return []
-    if not isinstance(payload, list) or any(not isinstance(item, str) for item in payload):
-        raise ValueError(f"{field_name} must be a list of strings")
-    return list(payload)
-
-
 def trace_list_payload(payload: Any, *, field_name: str) -> List[Dict[str, Any]]:
     if payload is None:
         return []
@@ -57,8 +51,8 @@ def trace_list_payload(payload: Any, *, field_name: str) -> List[Dict[str, Any]]
 
 def fallback_location_id(name: str) -> str:
     """Return a stable fallback id without depending on legacy world-data projections."""
-    slug = str(name).lower().replace(" ", "_").replace("-", "_").replace("'", "")
-    return f"loc_{slug}" if slug else "loc_unknown"
+    alias = legacy_location_id_alias(str(name))
+    return alias if alias != "loc_" else "loc_unknown"
 
 
 def neutral_location_state_defaults(_location_id: str, _region_type: str) -> Dict[str, int]:

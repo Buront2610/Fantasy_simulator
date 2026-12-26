@@ -239,3 +239,17 @@ def test_era_and_civilization_boundaries_normalize_era_and_cause_event_ids() -> 
     )
     assert drift_change_set is not None
     assert drift_change_set.events[0].render_params["cause_event_id"] == "cause-civilization"
+
+
+def test_old_site_ids_keep_historical_whitespace_while_new_setting_keys_trim_it():
+    from fantasy_simulator.content.setting_bundle import legacy_location_id_alias
+    from fantasy_simulator.content.setting_bundle_inspection import setting_entry_key
+    from fantasy_simulator.world_location.state import fallback_location_id
+
+    name = " River-Clan's Keep "
+    assert legacy_location_id_alias(name) == fallback_location_id(name) == "loc__river_clans_keep_"
+    assert setting_entry_key(name) == "river_clans_keep"
+    assert legacy_location_id_alias("") == "loc_"
+    assert fallback_location_id("") == "loc_unknown"
+    with pytest.raises(ValueError, match="setting entry"):
+        setting_entry_key("")

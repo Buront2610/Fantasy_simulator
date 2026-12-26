@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Mapping
 
 from ..character_model.life_stages import RATIO_FIELDS
 from ..language.definitions import NamingRulesDefinition
+from ..world_core.ids import legacy_location_id_alias
 from ..world_core.schema import string_list_payload
 from ..world_dynamics.rule_overrides import (
     resolve_event_impact_rule_overrides,
@@ -27,12 +28,6 @@ __all__ = [
     "merge_propagation_rule_overrides",
     "string_list_payload",
 ]
-
-
-def legacy_location_id_alias(name: str) -> str:
-    """Generate the legacy fallback location-id alias for a site name."""
-    slug = name.lower().replace(" ", "_").replace("-", "_").replace("'", "")
-    return f"loc_{slug}"
 
 
 def copy_rule_overrides(raw_rules: Any, *, field_name: str) -> Dict[str, Dict[str, Any]]:

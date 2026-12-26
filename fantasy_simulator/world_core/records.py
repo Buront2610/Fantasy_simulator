@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict
 
-from ..content.setting_bundle import CalendarDefinition
+from .calendar import CalendarDefinition
 
 
 @dataclass(slots=True)

@@ -101,7 +101,9 @@ def test_setting_bundle_facade_supports_public_from_import_contract():
     assert namespace["bundle_from_dict_validated"] is loader.bundle_from_dict_validated
     assert namespace["DEFAULT_AETHORIA_BUNDLE_PATH"] == loader.DEFAULT_AETHORIA_BUNDLE_PATH
     assert set(facade.__all__).issuperset(expected_names)
-    assert schema.CalendarDefinition is calendar_schema.CalendarDefinition
+    calendar_model = importlib.import_module("fantasy_simulator.world_core.calendar")
+    assert schema.CalendarDefinition is calendar_schema.CalendarDefinition is calendar_model.CalendarDefinition
+    assert schema.CalendarMonthDefinition is calendar_model.CalendarMonthDefinition
     assert schema.RaceDefinition is core_schema.RaceDefinition
     definitions = importlib.import_module("fantasy_simulator.language.definitions")
     assert schema.NamingRulesDefinition is core_schema.NamingRulesDefinition is definitions.NamingRulesDefinition

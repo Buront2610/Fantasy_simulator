@@ -5,12 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List
 
-from fantasy_simulator.world_core.ids import CultureId, FactionId, normalize_slug_id
-
-
-def setting_entry_key(name: str) -> str:
-    """Return a stable inspection key for lightweight named setting entries."""
-    return str(normalize_slug_id(name, field_name="setting entry", id_type=str))
+from fantasy_simulator.world_core.ids import CultureId, FactionId, normalize_slug_id, setting_entry_key
 
 
 def culture_entry_key(name: str) -> CultureId:

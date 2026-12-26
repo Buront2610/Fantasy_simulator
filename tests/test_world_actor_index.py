@@ -44,3 +44,15 @@ def test_add_adventure_rejects_id_already_reserved_by_index() -> None:
 
     assert active_adventures == []
     assert adventure_index == {"adv_1": completed}
+
+
+def test_location_index_helpers_still_match_the_public_world_lookup():
+    from fantasy_simulator.world import World
+    from fantasy_simulator.world_actor.index import location_ids, location_name, location_names
+
+    world = World()
+    index = {site.id: site for site in world.grid.values()}
+    assert location_ids(reversed(index.values())) == world.location_ids == sorted(index)
+    assert location_names(index.values()) == world.location_names
+    for key in [*index, "loc_absent"]:
+        assert location_name(index, key) == world.location_name(key)

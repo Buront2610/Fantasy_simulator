@@ -3,16 +3,34 @@
 from __future__ import annotations
 
 import random
-from typing import TYPE_CHECKING, Any, Dict, List, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Protocol, Tuple
 
-from ..world_actor.index import (
-    location_ids as location_ids_for_locations,
-    location_name as location_name_for_id,
-    location_names as location_names_for_locations,
-)
+from ..i18n import tr
 
 if TYPE_CHECKING:
     from .state import LocationState
+
+
+class LocationRecord(Protocol):
+    id: str
+    canonical_name: str
+    region_type: str
+    visited: bool
+
+
+def location_names_for_locations(locations: Iterable[LocationRecord]) -> List[str]:
+    return sorted(loc.canonical_name for loc in locations)
+
+
+def location_ids_for_locations(locations: Iterable[LocationRecord]) -> List[str]:
+    return sorted(loc.id for loc in locations)
+
+
+def location_name_for_id(location_index: Mapping[str, LocationRecord], location_id: str) -> str:
+    loc = location_index.get(location_id)
+    if loc is not None:
+        return loc.canonical_name
+    return tr("unknown_location_with_id", location_id=location_id)
 
 
 class WorldLocationLookupMixin:

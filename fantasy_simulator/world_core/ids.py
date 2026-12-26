@@ -49,10 +49,24 @@ def normalize_id_sequence(
     return tuple(normalized_values)
 
 
+def _slug(name: str) -> str:
+    return name.lower().replace(" ", "_").replace("-", "_").replace("'", "")
+
+
+def legacy_location_id_alias(name: str) -> str:
+    """Reproduce pre-bundle site IDs, including the exact historical whitespace and empty-name behavior."""
+    return f"loc_{_slug(name)}"
+
+
+def setting_entry_key(name: str) -> str:
+    """Return a stable key for a named setting entry."""
+    return normalize_slug_id(name, field_name="setting entry", id_type=str)
+
+
 def normalize_slug_id(value: object, *, field_name: str, id_type: Callable[[str], TId]) -> TId:
     """Normalize a display/authored name into a stable lowercase slug ID."""
     normalized = str(normalize_required_id(value, field_name=field_name, id_type=str))
-    slug = normalized.lower().replace(" ", "_").replace("-", "_").replace("'", "")
+    slug = _slug(normalized)
     if not slug:
         raise ValueError(f"{field_name} must not produce a blank ID")
     return id_type(slug)

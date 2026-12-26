@@ -4,7 +4,20 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable, List, Mapping, Protocol, Sequence, TypeVar
 
-from ..i18n import tr
+from ..world_location.lookup_api import (
+    LocationRecord,
+    location_ids_for_locations as location_ids,
+    location_name_for_id as location_name,
+    location_names_for_locations as location_names,
+)
+
+__all__ = [
+    "AdventureRecord", "AdventureT", "CharacterRecord", "CharacterT", "LocationRecord",
+    "add_adventure", "add_character", "characters_at_location", "complete_adventure",
+    "default_resident_location_id", "ensure_valid_character_locations", "location_ids",
+    "location_name", "location_names", "mark_location_visited", "rebuild_adventure_index",
+    "rebuild_character_index", "remove_character",
+]
 
 
 class CharacterRecord(Protocol):
@@ -16,13 +29,6 @@ class CharacterRecord(Protocol):
 
 class AdventureRecord(Protocol):
     adventure_id: str
-
-
-class LocationRecord(Protocol):
-    id: str
-    canonical_name: str
-    region_type: str
-    visited: bool
 
 
 CharacterT = TypeVar("CharacterT", bound=CharacterRecord)
@@ -180,21 +186,6 @@ def complete_adventure(
         else:
             remaining.append(run)
     return remaining
-
-
-def location_names(locations: Iterable[LocationRecord]) -> List[str]:
-    return sorted(loc.canonical_name for loc in locations)
-
-
-def location_ids(locations: Iterable[LocationRecord]) -> List[str]:
-    return sorted(loc.id for loc in locations)
-
-
-def location_name(location_index: Mapping[str, LocationRecord], location_id: str) -> str:
-    loc = location_index.get(location_id)
-    if loc is not None:
-        return loc.canonical_name
-    return tr("unknown_location_with_id", location_id=location_id)
 
 
 def characters_at_location(characters: Iterable[CharacterT], location_id: str) -> List[CharacterT]:

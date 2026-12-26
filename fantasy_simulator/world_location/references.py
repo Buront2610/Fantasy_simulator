@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Container, Dict, Iterable, Optional
 
-from ..content.setting_bundle import legacy_location_id_alias
+from ..world_core.ids import legacy_location_id_alias
 
 FallbackLocationIdResolver = Callable[[str], str]
 
