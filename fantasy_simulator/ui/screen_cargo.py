@@ -47,6 +47,10 @@ def _choose_destination(sim: Any, ctx: UIContext, carrier: Any, resource: str,
 
 
 def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
+    if sim.adventure_steps_per_year <= 0:
+        ctx.out.print_dim(tr("cargo.paused"))
+        ctx.inp.pause()
+        return False
     options = _cargo_options(sim.world)
     if any(route.blocked and route.route_type in LAND_LINKS for route in sim.world.routes):
         ctx.out.print_line(tr("repair.hint", quantity=ROAD_SILVER))

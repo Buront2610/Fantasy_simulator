@@ -9,10 +9,12 @@ from fantasy_simulator.adventure.roadwork import available_repairs
 from fantasy_simulator.app.service import FantasyAppService
 from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.character import Character
-from fantasy_simulator.i18n.engine import use_locale
+from fantasy_simulator.i18n.engine import use_locale, tr
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_travel import MAX_RETURN_WAIT_DAYS
-from fantasy_simulator.ui.screen_cargo import repair_lines
+from fantasy_simulator.ui.screen_cargo import repair_lines, request_cargo_transport
+from fantasy_simulator.ui.ui_context import UIContext
+from tests.support.ui_doubles import RecordingRenderBackend, ScriptedInputBackend
 from tests.test_adventure_cargo import cargo_world, finish  # noqa: F401
 from tests.test_adventure_routes import advance_due
 from tests.test_road_repair import closure  # noqa: F401
@@ -69,6 +71,30 @@ def test_cannot_confirm_a_quote_against_a_new_closure(closure):  # noqa: F811
         with pytest.raises(ValueError):
             FantasyAppService(sim).handle_command(dict(_request(hero, order), command=command))
     assert sim.to_dict() == before
+
+
+@pytest.mark.parametrize("rate", [0, -1])
+def test_paused_adventures_cannot_trap_a_carrier_or_start_new_parties(closure, rate, monkeypatch):  # noqa: F811
+    sim, hero, order = closure
+    sim.adventure_steps_per_year = rate
+    before = deepcopy(sim.to_dict())
+    app = FantasyAppService(sim)
+    assert app.handle_command({"command": "get_cargo_options"}).data == {"loads": [], "disabled": True}
+    for command in ("estimate_cargo_transport", "start_cargo_transport"):
+        with pytest.raises(ValueError, match="disabled"):
+            app.handle_command(dict(_request(hero, order), command=command))
+    for lang in ("ja", "en"):
+        with use_locale(lang):
+            ctx = UIContext(inp=ScriptedInputBackend(answers=[]), out=RecordingRenderBackend())
+            assert not request_cargo_transport(sim, ctx)
+            assert tr("cargo.paused") in ctx.out.text
+    assert sim.to_dict() == before
+    with monkeypatch.context() as patch:
+        patch.setattr(sim, "_maybe_start_adventure", lambda **kw: pytest.fail("Unexpected departure"))
+        sim.advance_days(2)
+    assert not sim.world.active_adventures
+    sim.adventure_steps_per_year = 3
+    assert app.handle_command(_request(hero, order)).data["adventure_id"]
 
 
 def _strand_return_trip(sim):

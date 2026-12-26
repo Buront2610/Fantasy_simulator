@@ -52,20 +52,28 @@ class AdventureStartMixin:
         rng: Random
         id_rng: Random
 
-        def _record_world_event(self, description: str, *, kind: str, **kwargs: Any) -> WorldEventRecord: ...
+        def _record_world_event(
+            self, description: str, *, kind: str, location_id: str | None = None,
+            primary_actor_id: str | None = None, severity: int = 1, render_params: dict[str, Any] | None = None,
+        ) -> WorldEventRecord: ...
 
     def _adventure_interval(self) -> int:
         return max(1, ceil(self.world.days_per_year / max(1, self.adventure_steps_per_year)))
+
+    def _transport_interval(self) -> int:
+        if self.adventure_steps_per_year <= 0:
+            raise ValueError("Adventure progression is disabled")
+        return self._adventure_interval()
 
     def estimate_cargo_transport(self, carrier_id: str, destination: str) -> TransportEstimate:
         carrier = self.world.get_character_by_id(carrier_id)
         if carrier is None:
             raise ValueError("Unknown carrier")
-        return estimate_transport(self.world, carrier, destination, self._adventure_interval())
+        return estimate_transport(self.world, carrier, destination, self._transport_interval())
 
     def preview_road_repair(self, carrier: Character, repair: RepairOrder) -> RepairForecast:
         from .transport_plans import forecast_repair
-        return forecast_repair(self.world, carrier, repair, self._adventure_interval(), self.elapsed_days + 1)
+        return forecast_repair(self.world, carrier, repair, self._transport_interval(), self.elapsed_days + 1)
 
     def start_cargo_transport(self, carrier_id: str, destination: str, resource: str, quantity: int,
                               *, source_kind: str = "character", repair: RepairOrder | None = None) -> AdventureRun:

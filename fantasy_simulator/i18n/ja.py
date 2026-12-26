@@ -47,6 +47,7 @@ TEXT_JA: Dict[str, str] = {
         '{name}は{builder}が直した一本道を通り、{origin}から{destination}へ{days}日で着いた。'
     ),
     'cargo.departure': '{name}が{resource}を{quantity}個、{destination}へ預けるために出発した。',
+    'cargo.paused': '冒険の進行が停止中のため、運搬を始められません。',
     'cargo.no_stock': '運搬できる荷物がありません。所有者が運搬できる年齢で、負傷せず待機中か、資源が手元か現在地にあるかを確認してください。',
     'cargo.option': '{name}: {resource} 最大{quantity}個（{source}）',
     'cargo.source_character': '携行中',

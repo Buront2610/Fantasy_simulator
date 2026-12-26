@@ -90,6 +90,8 @@ class FantasyAppService:
     def _transport(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:
         sim = self._simulator
         if name == "get_cargo_options":
+            if sim.adventure_steps_per_year <= 0:
+                return {"loads": [], "disabled": True}
             loads = []
             for actor, resource, source, quantity in cargo_options(sim.world):
                 sites, repairs = cargo_destinations(sim.world, actor, resource, quantity)

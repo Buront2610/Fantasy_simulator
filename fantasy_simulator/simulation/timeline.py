@@ -8,6 +8,17 @@ across the full year instead of pinning them to a few scripted months.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from random import Random
+    from typing import Any, Protocol
+
+    from ..adventure import AdventureRun
+    from ..events import EventSystem
+    from ..world import World
+    from ..world_event.models import EventResult, WorldEventRecord
+
 from ..character_model.life_stages import life_stages
 from ..events.lifecycle import natural_death_chance, should_record_aging_event
 from ..i18n import tr
@@ -74,18 +85,35 @@ def natural_health_candidates(simulator) -> list:
     return candidates
 
 
-class TimelineMixin:
-    """Mixin providing daily processing methods for the Simulator.
+if TYPE_CHECKING:
+    class _TimelineHost(Protocol):
+        """Members supplied by Simulator and its other mixins."""
+        world: World
+        events_per_year: int
+        adventure_steps_per_year: int
+        event_system: EventSystem
+        rng: Random
+        _recently_completed_adventures: list[AdventureRun]
+        _favorites_worsened_this_year: set[str]
 
-    Expected attributes on *self* (provided by ``engine.Simulator``):
-    - ``world``: the World instance
-    - ``current_month``: current in-world month (1–12)
-    - ``current_day``: current in-world day within month (1–30)
-    - ``events_per_year``: target event count per year
-    - ``adventure_steps_per_year``: target adventure step budget per year
-    - ``event_system``: EventSystem instance
-    - ``rng``: RNG for simulation decisions
-    """
+        def advance_days(self, days: int = 1) -> None: ...
+        def _maybe_start_adventure(self, year_fraction: float = 1.0) -> None: ...
+        def _run_adventure_progression(self) -> None: ...
+        def _run_world_change_phase(self, day_context: DayPhaseContext) -> None: ...
+        def _record_event(self, result: EventResult, location_id: str | None = None) -> None: ...
+
+        def _record_world_event(
+            self, description: str, *, kind: str, location_id: str | None = None,
+            primary_actor_id: str | None = None, severity: int = 1, render_params: dict[str, Any] | None = None,
+        ) -> WorldEventRecord: ...
+
+        def _apply_world_memory(self, run: AdventureRun) -> None: ...
+else:
+    _TimelineHost = object
+
+
+class TimelineMixin(_TimelineHost):
+    """Run each day's phases in order, including month and year boundaries."""
 
     elapsed_days: int  # Owned by Simulator; used to price current party care.
     # Seasonal modifiers applied to locations each month (design §5.7).
@@ -206,6 +234,8 @@ class TimelineMixin:
 
     def _run_adventure_phase(self, day_context: DayPhaseContext) -> None:
         """Start and advance adventures after health changes settle."""
+        if self.adventure_steps_per_year <= 0:
+            return
         self._maybe_start_adventure(year_fraction=day_context.year_fraction_per_day)
         self._run_adventure_progression()
 

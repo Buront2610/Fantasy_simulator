@@ -50,6 +50,7 @@ TEXT_EN: Dict[str, str] = {
         '{name} went from {origin} to {destination} in {days} days on the only road, repaired by {builder}.'
     ),
     'cargo.departure': '{name} set out to store {quantity} units of {resource} at {destination}.',
+    'cargo.paused': 'Shipments are unavailable while adventures are paused.',
     'cargo.no_stock': ('No cargo available. Check that the owner is old enough, uninjured and idle, '
                        'and has stock on hand or at their current location.'),
     'cargo.option': '{name}: {resource}, up to {quantity} units ({source})',
