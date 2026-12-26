@@ -316,6 +316,7 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     _show_history(sim.world, ctx)
     if sim.get_pending_adventure_choices():
         out.print_warning(tr("auto_pause_pending_decision"))
+        ctx.inp.pause()
         return False
     studies = study_options(sim)
     options = [s for s in studies if not s.rescue_event_id]
@@ -327,6 +328,7 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     if not any((studies, visits, estates, repairs)):
         out.print_dim(tr("study.none"))
         if not authors:
+            ctx.inp.pause()
             return False
     _list_studies(sim.world, ctx, options)
     if visits:

@@ -132,7 +132,17 @@ def test_blank_after_survey_keeps_the_note_but_never_authorizes_work(game):
     assert len(notes(game)) == 2
 
 
-def test_time_stops_with_a_pending_choice(game):
+def test_empty_studies_remain_visible_until_acknowledged(monkeypatch):
+    sim = Simulator(World())
+    ctx = _ctx()
+    snapshots = []
+    monkeypatch.setattr(ctx.inp, "pause", lambda: snapshots.append(ctx.out.text))
+    assert not show_studies(sim, ctx)
+    assert len(snapshots) == 1 and tr("study.none") in snapshots[0]
+    assert not sim.elapsed_days
+
+
+def test_time_stops_with_a_pending_choice(game, monkeypatch):
     old, _ = opening_surveys(game)
     play_opening(game, _ctx("1", ""))
     before = deepcopy(game.to_dict())
@@ -140,7 +150,15 @@ def test_time_stops_with_a_pending_choice(game):
     assert not study_options(game)
     with pytest.raises(ValueError):
         study_inscription(game, old)
-    assert not show_studies(game, _ctx())
+    ctx = _ctx()
+    snapshots = []
+    monkeypatch.setattr(ctx.inp, "pause", lambda: snapshots.append(ctx.out.text))
+    assert not show_studies(game, ctx)
+    assert len(snapshots) == 1
+    item = game.world.assets.artifacts[notes(game)[0].render_params["artifact_id"]]
+    assert item.inscription in snapshots[0]
+    assert tr("auto_pause_pending_decision") in snapshots[0]
+    assert render_event_record(notes(game)[0], world=game.world) in snapshots[0]
     assert game.to_dict() == before
 
 
