@@ -98,6 +98,34 @@ def test_unknown_or_unverified_evidence_never_supplies_a_fluent_translation(befo
     assert not world.language_evolution_history
 
 
+def test_contact_can_unlock_one_old_word_without_rewriting_the_stone(before_discovery):
+    sim = before_discovery
+    sim._advance_scheduled_adventures()
+    world = sim.world
+    item = world.assets.artifacts[LORE]
+    known = {"sindral": 60}
+    for root in ("guard", "old", "gate", "close"):
+        world.language_evolution_history.append(LanguageEvolutionRecord(
+            world.year, "sindral", kind="lexical", payload={"root_key": root, "form": "zzzzzzzzzz"},
+        ))
+    before = read_inscription(world, item, known)
+    assert before.proficiency < 35 and not before.recognized_roots
+    loan = grammar_for(world).borrowing("sindral", "gate", source_language="khazic", source_root="gate",
+                                        year=world.year)
+    world.language_evolution_history.extend([
+        loan,
+        LanguageEvolutionRecord(world.year, "khazic", kind="lexical",
+                                payload={"root_key": "gate", "form": "zzzzzzzzzz"}),
+    ])
+    restored = Simulator.from_dict(sim.to_dict()).world
+    assert restored.assets.artifacts[LORE] == item
+    after = read_inscription(restored, item, known)
+    assert after.proficiency == 60 and after.recognized_roots == {"gate"}
+    assert after.partial_gloss("ja") == "… … … … … 門 …"
+    assert after.partial_gloss("en") == "… … … … … gate …"
+    assert read_inscription(restored, item, {"sindral": 49}).proficiency < 35
+
+
 def test_failed_publication_rolls_back_the_new_cache_with_its_text(before_discovery, monkeypatch):
     def fail(*_):
         assert before_discovery.world.assets.artifacts[LORE].inscription

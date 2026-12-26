@@ -1489,6 +1489,14 @@
       {"root_key": "from", "meaning_key": "from", "gloss_en": "from", "gloss_ja": "から", "part_of_speech": "particle"},
       {"root_key": "not", "meaning_key": "not", "gloss_en": "not", "gloss_ja": "ない", "part_of_speech": "particle"}
     ],
+    "language_innovations": [
+      {
+        "trigger": "road_repaired",
+        "kind": "borrowing",
+        "min_interval_years": 25,
+        "payload": {"root_key": "road"}
+      }
+    ],
     "utterance_frames": [
       {"frame_key": "gate_closed", "predicate": "close", "roles": {"agent": "guard", "patient": "gate", "patient_adj": "old"}, "translation_key": "utterance.gate_closed", "plural": ["agent"]},
       {"frame_key": "toll_paid", "predicate": "pay", "roles": {"agent": "merchant", "patient": "toll", "place": "toll_gate", "adposition": "at"}, "translation_key": "utterance.toll_paid"},

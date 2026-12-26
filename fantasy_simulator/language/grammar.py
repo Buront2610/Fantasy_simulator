@@ -50,6 +50,18 @@ class LanguageGrammar:
     def syntax(self, language_key: str, *, year: int | None = None, cursor: int | None = None) -> SyntaxProfile:
         return syntax.syntax_at(self.history.stage(language_key, year=year, cursor=cursor))
 
+    def bind_particle(self, language_key: str, marker: str) -> dict[str, str] | None:
+        """Freeze a free particle's present pronunciation as a new affix."""
+        stage = self.history.stage(language_key)
+        paradigm = self._paradigm(stage)
+        entry = next((m for m in paradigm.profile.morphemes if m.morpheme_key == marker), None)
+        if not entry or not entry.form or entry.position not in {"particle_before", "particle_after"}:
+            return None
+        piece = morphology.Piece(marker, entry.form, marker, marker, paradigm.introduced[marker])
+        token = morphology.realize(self.lexicon, stage, paradigm, [piece])
+        position = "prefix" if entry.position == "particle_before" else "suffix"
+        return {"morpheme_key": marker, "form": token.surface, "position": position}
+
     def inflect(self, language_key: str, root_key: str, markers: Sequence[str] = (), *,
                 year: int | None = None, cursor: int | None = None) -> GlossedWord:
         stage = self.history.stage(language_key, year=year, cursor=cursor)
@@ -98,12 +110,15 @@ class LanguageGrammar:
         )
 
     def distance(self, first: str, second: str, roots: Sequence[str] | None = None, *,
-                 year: int | None = None) -> float:
+                 year: int | None = None, first_cursor: int | None = None) -> float:
+        """Optionally compare a dated inscription to the reader's current vocabulary."""
         keys = tuple(roots) if roots is not None else tuple(sorted(self.lexicon.roots))
         if not keys:
             raise ValueError("Distance requires at least one semantic root")
         left = self.lexicon.inventory(first)
         right = self.lexicon.inventory(second)
-        return sum(features.distance(features.segments(self.lexeme(first, root, year=year).surface, left),
-                                     features.segments(self.lexeme(second, root, year=year).surface, right))
+        source = self.history.stage(first, year=year, cursor=first_cursor)
+        reader = self.history.stage(second, year=year)
+        return sum(features.distance(features.segments(self.lexicon.lookup(source, root).surface, left),
+                                     features.segments(self.lexicon.lookup(reader, root).surface, right))
                    for root in keys) / len(keys)

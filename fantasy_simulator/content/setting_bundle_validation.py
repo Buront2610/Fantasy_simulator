@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..character_model.life_stages import validate_life_stages
+from ..language.innovation_rules import validate_innovations
 from .cultures import validate_culture_rules
 from .setting_bundle_schema import SettingBundle
 from .setting_bundle_validation_language import (
@@ -36,6 +37,7 @@ def validate_setting_bundle(bundle: SettingBundle, *, source: str) -> None:
     validate_faction_relationships(world, canonical_ids, source=source)
     validate_naming_rules(world, source=source)
     language_index = validate_languages(world, source=source)
+    validate_innovations(world)
     validate_language_families(world, language_index, site_ids, source=source)
     validate_language_communities(world, language_index, site_ids, source=source)
     validate_site_language_references(world, language_index, source=source)

@@ -140,6 +140,8 @@ class LanguagePresenter:
         if not isinstance(record, dict):
             return ""
         year = str(record.get("year", "")).strip()
+        if record.get("kind", "sound") != "sound":
+            return LanguagePresenter._format_innovation(record, year)
         changes = []
         source = str(record.get("source_token", "")).strip()
         target = str(record.get("target_token", "")).strip()
@@ -157,6 +159,24 @@ class LanguagePresenter:
         detail = f" ({rule_position})" if rule_position and rule_position != "any" else ""
         prefix = f"{year}: " if year else ""
         return f"{prefix}{', '.join(changes)}{detail}"
+
+    @staticmethod
+    def _format_innovation(record: dict[str, Any], year: str) -> str:
+        data = record.get("payload", {})
+        kind = record.get("kind")
+        if kind == "borrowing":
+            return tr("language.loan", year=year, root=data["root_key"], source=data["source_language_key"],
+                      original=data["source_form"], form=data["form"])
+        if kind == "syntax":
+            return tr("language.syntax", year=year, parameter=data["parameter"], value=data["value"])
+        if kind == "lexical":
+            return tr("language.lexical", year=year, root=data["root_key"], form=data["form"])
+        if kind == "morphology":
+            return tr("language.morphology", year=year, marker=data["morpheme_key"],
+                      value=" ".join(data[key] for key in ("form", "position") if key in data))
+        if kind == "split":
+            return tr("language.split", year=year, parent=data["parent_key"])
+        return ""
 
 
 class ReportPresenter:

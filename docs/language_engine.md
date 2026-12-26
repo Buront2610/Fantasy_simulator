@@ -100,6 +100,59 @@ can trigger prestige shifts. The selected law is stored as a normal
 `LanguageEvolutionRecord`, so `rule_key`, `rule_description`, `cause_key`, and
 `cause_event_id` remain visible through history replay and `world.language_status()`.
 
+## Giving a word a history in play
+
+New Aethoria campaigns include one rule in `world_definition.language_innovations`.
+Repairing a closed road with a shipment can teach the community at the delivery
+site the other end's word for “road”. The new pronunciation appears in that
+mission's details. If the two communities speak the same language or the adapted
+word is already in use, nothing changes. Existing bundles without this list
+stay opted out. Ordinary reopenings do not trigger the Aethoria rule.
+
+```json
+[
+  {
+    "trigger": "road_repaired",
+    "kind": "borrowing",
+    "min_interval_years": 25,
+    "payload": {"root_key": "road"}
+  }
+]
+```
+
+The bundle can also describe the following changes. Each rule requires a
+positive interval and may select a single authored `language_key`.
+
+| Kind | Example payload | Effect |
+| --- | --- | --- |
+| `borrowing` | `{"root_key":"road"}` | Copy the donor's dated word for this meaning through recipient sound adaptation. |
+| `lexical` | `{"root_key":"bridge","modifier":"stone","head":"road"}` | Coin a compound in the local language. |
+| `morphology` | `{"morpheme_key":"PL"}` | Bind an existing particle on its original side using its present pronunciation. |
+| `syntax` | `{"parameter":"clause_order"}` | Adopt a differing parameter from the donor. |
+
+Borrowing and syntax require a recorded `route_reopened` event with distinct
+authored endpoint languages. The recipient is the first endpoint on ordinary
+reopening and the delivery site when an authorized repair caused the reopening.
+The more specific `road_repaired` rule overrides a general reopening rule.
+Within each trigger, a language-specific rule wins. Other kinds can also react
+to `route_blocked`, `location_renamed`, `location_faction_changed`, `era_shifted`,
+`civilization_phase_drifted`, `war_declared`, `war_ended` and `war_battle`.
+Compound outputs cannot serve as inputs to another rule.
+
+The event first tries a sound change. The four rows above then run in table
+order so that the new compound can include the borrowed form. The last
+actual change of each kind in each language starts its own interval.
+Non-sound changes do not affect the seed or interval for annual sound changes.
+The reopening ID links the loan back to the repair and the original work order.
+
+An inscription preserves the original text and a history cursor, including
+within the same year. A reader with direct proficiency of 35 sees root glosses
+and a reader with 75 sees the translation. Below 35, another known language
+at 50 or above may reveal individual cognates. Each comparison uses the
+original word and today's matching word. Only recognized roots are revealed,
+and indirect understanding is capped at 60. Editing a display label has no
+effect on the inscription. Older stage fingerprints are accepted on replay.
+
 ## Registering a daughter language during a campaign
 
 Take a normal simulation save and create a **new** save at the same in-world

@@ -21,12 +21,16 @@ if TYPE_CHECKING:
 class InscriptionReading:
     text: GlossedUtterance
     proficiency: int
+    recognized_roots: frozenset[str] | None = None
 
     def partial_gloss(self, locale: str) -> str:
         words = []
         for token in self.text.tokens:
             labels = token.glosses_ja if locale == "ja" else token.glosses
-            words.append("-".join(label if key.islower() else "…" for key, label in zip(token.root_keys, labels)))
+            words.append("-".join(
+                label if key.islower() and (self.recognized_roots is None or key in self.recognized_roots) else "…"
+                for key, label in zip(token.root_keys, labels)
+            ))
         return " ".join(words)
 
 
@@ -101,22 +105,25 @@ def _recover(grammar: LanguageGrammar, item: Artifact) -> GlossedUtterance | Non
     return original
 
 
-def _score(grammar: LanguageGrammar, text: GlossedUtterance, known: Mapping[str, int]) -> int:
+def _reading(grammar: LanguageGrammar, text: GlossedUtterance, known: Mapping[str, int]) -> InscriptionReading:
     direct = known.get(text.language_key, 0)
-    if direct >= 75:
-        return direct
-    # Similar speech may suggest a noun, not a definitive translation.
-    roots = [root for root in ("water", "name", "guard", "road", "open", "stone", "write", "word")
-             if root in grammar.lexicon.roots]
+    if direct >= 35:
+        return InscriptionReading(text, direct)
+    # A recognizable word on the stone gives a clue to that word alone.
+    cursor = int(text.stage_id.split(":")[1])
+    roots = {root for token in text.tokens for root in token.root_keys if root in grammar.lexicon.roots}
+    recognized = set()
+    best = direct
     for key, score in known.items():
-        if score < 50 or key not in grammar.lexicon.languages or not roots:
+        if score < 50 or key not in grammar.lexicon.languages:
             continue
-        try:
-            distance = grammar.distance(text.language_key, key, roots, year=text.year)
-        except ValueError:
-            continue
-        direct = max(direct, min(60, round(score * (1 - distance))))
-    return direct
+        for root in roots:
+            distance = grammar.distance(text.language_key, key, (root,), first_cursor=cursor)
+            hint = min(60, round(score * (1 - distance)))
+            if hint >= 35:
+                recognized.add(root)
+                best = max(best, hint)
+    return InscriptionReading(text, best, frozenset(recognized))
 
 
 def read_inscription(world: World, item: Artifact, known: Mapping[str, int]) -> InscriptionReading | None:
@@ -124,4 +131,4 @@ def read_inscription(world: World, item: Artifact, known: Mapping[str, int]) -> 
     original = _recover(grammar, item)
     if original is None:
         return None
-    return InscriptionReading(original, _score(grammar, original, known))
+    return _reading(grammar, original, known)

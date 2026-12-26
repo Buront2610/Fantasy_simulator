@@ -7,6 +7,7 @@ from typing import Any
 from ..i18n import tr, tr_term
 from ..world import World
 from .combat_log_presenter import combat_log_lines_for_adventure
+from .inscription_presenter import repair_loan_lines
 from .presenters import AdventurePresenter
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext, _default_ctx
@@ -78,6 +79,15 @@ def _cargo_manifest(world: World, run: Any) -> str:
     return tr("cargo.manifest", resource=tr(f"assets.kind_{cargo.resource}"), quantity=cargo.quantity, state=state)
 
 
+def _print_cargo_details(world: World, run: Any, ctx: UIContext) -> None:
+    if run.objective is None or run.objective.cargo is None:
+        return
+    ctx.out.print_line(_cargo_manifest(world, run))
+    if run.objective.cargo.repair:
+        for line in repair_loan_lines(world, run.adventure_id):
+            ctx.out.print_wrapped(line, indent=2)
+
+
 def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
     ctx = _default_ctx(ctx)
     out = ctx.out
@@ -121,8 +131,7 @@ def _show_adventure_details(sim: Any, ctx: UIContext | None = None) -> None:
             out.print_line(f"  {tr('party_policy_label'):<11}: {tr(f'policy_{run.policy}')}")
         out.print_line(f"  {tr('party_supply_label'):<11}: {tr(f'supply_{run.supply_state}')}")
     out.print_line(f"  {tr('state'):<11}: {tr(f'state_{run.state}')}")
-    if run.objective is not None and run.objective.cargo is not None:
-        out.print_line(_cargo_manifest(sim.world, run))
+    _print_cargo_details(sim.world, run, ctx)
     out.print_line(
         f"  {tr('outcome'):<11}: {tr(f'outcome_{run.outcome}') if run.outcome else tr('unresolved')}"
     )

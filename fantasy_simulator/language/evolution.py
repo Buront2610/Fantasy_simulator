@@ -64,6 +64,8 @@ class LanguageEvolutionPlanner:
         language = self._language_index.get(language_key)
         if language is None:
             return None
+        # Grammar and loans have independent clocks. They cannot reseed sound laws.
+        evolution_history = [item for item in evolution_history if item.kind == "sound"]
         rng = random.Random(stable_seed(language_key, str(year), str(len(evolution_history))))
         sample_forms = lexicon[:MAX_EVOLUTION_SAMPLES]
         selected_rule = _select_evolution_rule(

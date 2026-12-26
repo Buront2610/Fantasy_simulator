@@ -13,6 +13,7 @@ from ..language.engine import LanguageEngine
 from ..language.forks import registration_keys
 from ..language.utterance import GlossedToken
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
+from .innovations import apply_innovations
 
 if TYPE_CHECKING:
     from ..world import World
@@ -388,16 +389,30 @@ def apply_language_evolution_from_event(
     language_key: str | None = None,
     cause_key: str = "",
 ) -> LanguageEvolutionRecord | None:
-    """Apply one immediate language evolution record caused by a world event."""
+    """Keep the sound return contract and expose the first other change when sound is unchanged."""
     resolved_language_key = language_key or _language_key_for_world_event(world, record)
     if not resolved_language_key:
         return None
     already_applied = any(
-        item.cause_event_id == record.record_id and item.language_key == resolved_language_key
+        item.cause_event_id == record.record_id and (
+            item.language_key == resolved_language_key or item.kind != "sound"
+        )
         for item in world.language_evolution_history
     )
     if already_applied:
         return None
+    if world.language_evolution_history and record.year < world.language_evolution_history[-1].year:
+        return None
+    if record.year > world.year and any(item.kind != "sound" for item in world.language_evolution_history):
+        return None
+    sound = _apply_event_sound(world, record, resolved_language_key, cause_key)
+    innovation = apply_innovations(world, record, resolved_language_key)
+    return sound or innovation
+
+
+def _apply_event_sound(
+    world: Any, record: Any, resolved_language_key: str, cause_key: str,
+) -> LanguageEvolutionRecord | None:
     resolved_cause_key = cause_key or _cause_key_for_world_event(record)
     derived = derive_evolution_record(
         world.language_engine,
@@ -493,6 +508,8 @@ def maybe_evolve_languages_for_year(
     changed = False
     next_history = list(evolution_history)
     next_runtime_states = dict(runtime_states)
+    if next_history and next_history[-1].year > year:
+        return next_history, next_runtime_states, False
     for language in language_engine.language_definitions:
         interval = int(language.evolution_interval_years)
         origin = language_engine.evolution_origin_year(language.language_key, language_origin_year)
@@ -501,7 +518,7 @@ def maybe_evolve_languages_for_year(
         if (year - origin) % interval != 0:
             continue
         already_applied = any(
-            record.year == year and record.language_key == language.language_key
+            record.kind == "sound" and record.year == year and record.language_key == language.language_key
             for record in next_history
         )
         if already_applied:

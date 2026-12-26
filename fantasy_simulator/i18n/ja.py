@@ -333,6 +333,13 @@ TEXT_JA: Dict[str, str] = {
     'language_lexicon_label': '語彙例',
     'language_toponym_label': '地名例',
     'language_evolution_count_label': '変化イベント数',
+    'language.loan': '{year}年　「{root}」は {source} の {original} を借りて {form} になった。',
+    'language.syntax': '{year}年　語順・構文の {parameter} が {value} に変わった。',
+    'language.lexical': '{year}年　「{root}」の新しい呼び名は {form}。',
+    'language.morphology': '{year}年　形態素 {marker} が変化した。{value}',
+    'language.split': '{year}年　{parent} から分かれた。',
+    'language.road_loan': ('開通後の言葉　{year}年、{recipient} では「{meaning}」を {form} と呼ぶようになった。'
+                           '{source} の {original} に由来する。'),
     'load_language_prompt': '言語を選んでください',
     'language_set_ja': '表示言語を日本語に変更しました。',
     'family_tree_header': '家系図',

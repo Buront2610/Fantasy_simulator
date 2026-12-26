@@ -353,6 +353,13 @@ TEXT_EN: Dict[str, str] = {
     'language_lexicon_label': 'Lexicon',
     'language_toponym_label': 'Toponym',
     'language_evolution_count_label': 'Evolution events',
+    'language.loan': 'In {year}, “{root}” became {form}, borrowed from {source} {original}.',
+    'language.syntax': 'In {year}, the syntax parameter {parameter} changed to {value}.',
+    'language.lexical': 'In {year}, {form} became the new word for “{root}”.',
+    'language.morphology': 'In {year}, the morpheme {marker} changed. {value}',
+    'language.split': 'In {year}, this language branched from {parent}.',
+    'language.road_loan': ('After the road opened in {year}, {recipient} speakers began calling “{meaning}” '
+                           '{form}, from {source} {original}.'),
     'load_language_prompt': 'Choose a language',
     'language_set_ja': '表示言語を日本語に変更しました。',
     'family_tree_header': 'FAMILY TREE',
