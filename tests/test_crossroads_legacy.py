@@ -7,6 +7,7 @@ import pytest
 from fantasy_simulator.app import campaign
 from fantasy_simulator.app.archive_visits import archive_visits
 from fantasy_simulator.app.inscription_studies import study_inscription, study_options
+from fantasy_simulator.app.repair_outings import repair_outings
 from fantasy_simulator.app.watch import advance_until_watch
 from fantasy_simulator.app.writers import writer_history
 from fantasy_simulator.assets.models import AssetRef
@@ -14,6 +15,8 @@ from fantasy_simulator.i18n import get_locale, set_locale, tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.ui.screen_crossroads import start_crossroads
 from fantasy_simulator.ui.screen_studies import show_studies
+from fantasy_simulator.ui.screen_watch import show_watch
+from fantasy_simulator.world_history.repairs import repair_history
 from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_language.inscriptions import learned_words
 from tests.test_adventure_decisions import _ctx
@@ -121,3 +124,33 @@ def test_a_child_already_at_the_archive_can_recover_the_original_in_one_day():
         assert after.owner == before.owner == AssetRef("character", "ivo")
         assert after.custodian == AssetRef("character", local.student_id)
         assert "close" in learned_words(world, after, world.get_character_by_id(local.student_id))
+
+        study = _ctx("2")
+        assert show_studies(sim, study)
+        assert tr("study.repair_ready") in study.out.text
+        survey = world.get_events_by_kind("inscription_studied")[-1]
+        assert survey.primary_actor_id == local.student_id
+        closure = world.get_event_by_id(survey.render_params["survey"]["closure_event_id"])
+        assert closure.year == 1056 and closure.render_params["route_id"] == "route_007"
+        assert show_studies(sim, _ctx("4", "1", "1"))
+        assert sim.elapsed_days == day + 2
+        assert advance_until_watch(sim, 90)["days_advanced"] == 13
+        decision, = sim.get_pending_adventure_choices()
+        assert sim.resolve_adventure_choice(decision["adventure_id"])
+        assert advance_until_watch(sim, 90)["days_advanced"] == 2
+        row = repair_history(world)[-1]
+        assert row.survey == survey and not row.first_crossing
+        assert row.work.primary_actor_id == returns[2].student_id
+        assert advance_until_watch(sim, 90)["days_advanced"] == 12
+        outing = repair_outings(sim)[0]
+        assert outing.plan.leader_id == local.student_id and outing.plan.destination == "loc_ironvein_mine"
+        assert show_watch(sim, _ctx("8", "1", "1"))
+        assert advance_until_watch(sim, 90)["days_advanced"] == 13
+        row = repair_history(world)[-1]
+        assert row.first_crossing.primary_actor_id == local.student_id
+        assert row.first_crossing.render_params["days_saved"] == 12
+        assert row.loans[0].cause_event_id == row.reopening.record_id
+        history = _ctx()
+        assert not show_studies(sim, history)
+        for event in (survey, row.work, row.first_crossing):
+            assert render_event_record(event, world=world) in history.out.text

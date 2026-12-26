@@ -95,6 +95,7 @@ def test_crossroads_survey_can_change_the_actual_road_taken(game, locale):
         assert game.elapsed_days == 30 + 1 + 46
         assert silver(game) == 0
         assert notes(game, "ivo")[-1].render_params["survey"] == work.render_params["repair"]
+        assert notes(game, "ivo")[-1].record_id in work.cause_event_ids
         assert "Eastwatch Tower" in ctx.out.text and crossing.primary_actor_id == "ivo"
         assert work.render_params["repair"]["route_id"] == "route_009"
         assert not [c for c in game.world.language_evolution_history if c.kind == "borrowing"]

@@ -77,8 +77,11 @@ class AdventureObjective:
             result.pop("study_recovery")
         if self.cargo is None:
             result.pop("cargo")
-        elif self.cargo.repair is None:
-            result["cargo"].pop("repair")
+        else:
+            if self.cargo.repair is None:
+                result["cargo"].pop("repair")
+            if self.cargo.survey_id is None:
+                result["cargo"].pop("survey_id")
         return result
 
     @classmethod

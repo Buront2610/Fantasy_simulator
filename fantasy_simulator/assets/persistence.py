@@ -5,7 +5,7 @@ from copy import deepcopy
 from typing import Any
 
 from .models import Artifact, AssetRef, RESOURCES, identifier
-from .roadwork import validate_crossings, validate_repair_events, validate_repair_receipt
+from .roadwork import validate_repair_events, validate_repair_receipt, validate_road_history
 
 
 def hydrate_ledger(ledger: Any, data: dict[str, Any]) -> Any:
@@ -190,4 +190,4 @@ def validate_asset_references(world: Any, *, characters: bool = True) -> None:
             record = records.get(event_id)
             if record is None or key not in record.render_params.get("asset_operations", []):
                 raise ValueError("Asset history disagrees with its canonical event")
-    validate_crossings(world, records, paid_openings, characters=characters)
+    validate_road_history(world, records, paid_openings, characters=characters)

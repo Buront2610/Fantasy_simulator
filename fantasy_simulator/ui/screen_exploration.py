@@ -62,6 +62,12 @@ def request_exploration(sim: Simulator, ctx: UIContext) -> bool:
     return _send_explorer(sim, ctx, plan)
 
 
+def outing_effect(offer: RepairOuting) -> str:
+    if offer.outbound_days_saved is None:
+        return tr("search.only_route")
+    return tr("search.shortcut", days=offer.outbound_days_saved)
+
+
 def request_repair_outing(sim: Simulator, ctx: UIContext, outings: list[RepairOuting]) -> bool:
     ctx.out.print_dim(tr("search.crossing_terms"))
     world = sim.world
@@ -77,8 +83,7 @@ def request_repair_outing(sim: Simulator, ctx: UIContext, outings: list[RepairOu
                                      first=world.location_name(offer.leg_origin),
                                      second=world.location_name(offer.leg_destination)))
             last_opening = offer.reopening_id
-        effect = (tr("search.only_route") if offer.outbound_days_saved is None
-                  else tr("search.shortcut", days=offer.outbound_days_saved))
+        effect = outing_effect(offer)
         mode, risk = offer.lowest_hazard()
         ctx.out.print_wrapped(tr("search.crossing_offer", index=i, name=leader.name,
                                  start=world.location_name(plan.travel.route[0]),

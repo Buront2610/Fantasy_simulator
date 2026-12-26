@@ -72,6 +72,8 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
         params.update(repair=repair.to_dict(), other=world.location_name(repair.other_end))
         if repair.closure_event_id:
             params["cause_event_id"] = repair.closure_event_id
+        if cargo.survey_id:
+            params.update(survey_id=cargo.survey_id, cause_event_ids=[cargo.survey_id])
         return "events.repair_departure.summary", params
     if goal.sought_asset:
         params.update(resource_key=goal.sought_asset, resource=tr(f"assets.kind_{goal.sought_asset}"),
@@ -135,10 +137,11 @@ class AdventureStartMixin:
         return forecast_repair(self.world, carrier, repair, self._transport_interval(), self.elapsed_days + 1)
 
     def start_cargo_transport(self, carrier_id: str, destination: str, resource: str, quantity: int,
-                              *, source_kind: str = "character", repair: RepairOrder | None = None) -> AdventureRun:
+                              *, source_kind: str = "character", repair: RepairOrder | None = None,
+                              survey_id: str | None = None) -> AdventureRun:
         from .cargo_dispatch import start_transport
         return start_transport(self, carrier_id, destination, resource, quantity, source_kind=source_kind,
-                               repair=repair)
+                               repair=repair, survey_id=survey_id)
 
     @restore_start_rng_on_failure
     def _maybe_start_adventure(self, year_fraction: float = 1.0) -> None:

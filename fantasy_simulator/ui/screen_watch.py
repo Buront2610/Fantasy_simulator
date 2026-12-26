@@ -14,12 +14,12 @@ from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
 from ..world_language.studies import saved_reading
 from .inscription_presenter import lesson_word
-from .screen_exploration import request_exploration, request_repair_outing
+from .screen_exploration import outing_effect, request_exploration, request_repair_outing
 from .screen_input import _get_numeric_choice
 from .screen_simulation import _advance_auto, _simulation_date_label
 
 if TYPE_CHECKING:
-    from ..adventure import AdventureRun
+    from ..adventure import AdventureObjective, AdventureRun
     from ..character import Character
     from .screen_simulation import Simulator
     from ..world import World
@@ -62,18 +62,27 @@ def _related(world: World, target: WatchTarget) -> list[str]:
     return [other.name for key in sorted(related) if (other := world.get_character_by_id(key)) is not None]
 
 
+def _purpose(goal: AdventureObjective | None) -> str:
+    if not goal:
+        return tr("adventure.purpose_explore")
+    if goal.cargo and goal.cargo.repair:
+        return tr("watch.repair")
+    if goal.study_estate:
+        return tr("estate.purpose")
+    if goal.sought_asset:
+        return tr("search.goal", item=tr(f"assets.kind_{goal.sought_asset}"))
+    return tr(f"adventure.purpose_{goal.purpose}")
+
+
 def _journey(world: World, run: AdventureRun) -> str:
     goal = run.objective
-    purpose = tr(f"adventure.purpose_{goal.purpose}") if goal else tr("adventure.purpose_explore")
+    purpose = _purpose(goal)
     conditions = [tr("watch.member", name=member.name, condition=_condition(member))
                   for key in dict.fromkeys([run.character_id, *run.member_ids])
                   if (member := world.get_character_by_id(key)) is not None]
     outcome = tr(f"outcome_{run.outcome}") if run.outcome else tr(f"state_{run.state}")
     objective = tr(f"adventure.goal_{goal.status}") if goal else tr("combat_log_unknown")
-    if goal and goal.study_estate:
-        purpose = tr("estate.purpose")
     if goal and goal.sought_asset:
-        purpose = tr("search.goal", item=tr(f"assets.kind_{goal.sought_asset}"))
         if goal.reason == "depleted":
             objective = tr("search.depleted")
         elif run.loot_summary and not run.is_resolved:
@@ -99,19 +108,25 @@ def _dated(world: World, event: WorldEventRecord) -> str:
     return tr("watch.date", year=event.year, month=event.month, day=event.day, text=text)
 
 
-def _consequence(world: World, run: AdventureRun) -> WorldEventRecord | None:
-    if not run.objective:
-        return None
-    if run.objective.purpose == "study":
-        return next((e for key in reversed(run.related_event_ids) if (e := world.get_event_by_id(key))
-                     and e.kind in ("archive_consulted", "inscription_studied")), None)
-    if run.objective.cargo and run.objective.cargo.repair:
-        return next((row.first_crossing or row.work for row in repair_history(world)
-                     if row.work.render_params["adventure_id"] == run.adventure_id), None)
-    return None
+def _repair_news(sim: Simulator, run: AdventureRun, number: int | None) -> list[str]:
+    world = sim.world
+    row = next((r for r in repair_history(world) if r.work.render_params["adventure_id"] == run.adventure_id), None)
+    if not row:
+        return []
+    lines = [_dated(world, row.first_crossing or row.work)]
+    if number is not None and not row.first_crossing and row.status == "open":
+        offer = next((o for o in repair_outings(sim) if o.reopening_id == row.reopening.record_id), None)
+        if offer:
+            leader = world.get_character_by_id(offer.plan.leader_id)
+            if not leader:
+                raise ValueError("Missing traveler for the repaired road")
+            lines.append(tr("search.crossing_hint", number=number, name=leader.name, effect=outing_effect(offer),
+                            site=world.location_name(offer.plan.destination)))
+    return lines
 
 
-def _last_journey(world: World, run: AdventureRun) -> list[str]:
+def _last_journey(sim: Simulator, run: AdventureRun, number: int | None) -> list[str]:
+    world = sim.world
     lines = [tr("watch.result", journey=_journey(world, run))]
     goal = run.objective
     if goal and goal.sought_asset and goal.status == "completed":
@@ -123,13 +138,17 @@ def _last_journey(world: World, run: AdventureRun) -> list[str]:
             item = world.assets.artifacts.get(f"artifact:{run.destination}:lore")
             if item and item.custodian == owner and item.inscription_stage:
                 lines.append(tr("search.follow_up", action=tr("study.menu")))
-    consequence = _consequence(world, run)
-    if consequence:
-        lines.append(_dated(world, consequence))
+    if goal and goal.purpose == "study":
+        note = next((e for key in reversed(run.related_event_ids) if (e := world.get_event_by_id(key))
+                    and e.kind in ("archive_consulted", "inscription_studied")), None)
+        if note:
+            lines.append(_dated(world, note))
+    if goal and goal.cargo and goal.cargo.repair:
+        lines.extend(_repair_news(sim, run, number))
     return lines
 
 
-def watch_lines(sim: Simulator) -> list[str]:
+def watch_lines(sim: Simulator, *, number: int | None = None) -> list[str]:
     """Give the last choice, its outcome and the bookmark without consuming any updates."""
     world = sim.world
     info = watch_summary(sim)
@@ -140,7 +159,7 @@ def watch_lines(sim: Simulator) -> list[str]:
         lines.append(tr("watch.last", event=_dated(world, last)))
         run = world.get_adventure_by_id(last.render_params.get("adventure_id", ""))
         if run:
-            lines.extend(_last_journey(world, run))
+            lines.extend(_last_journey(sim, run, number))
             shown.add(run.adventure_id)
     active = [item for item in info["journeys"] if item["adventure_id"] not in shown]
     for item in active[:2]:
@@ -265,5 +284,5 @@ def show_watch_header(sim: Simulator, ctx: UIContext, number: int) -> None:
     ctx.out.print_dim(tr("watch.hint", date=date, number=number))
     if sim.elapsed_days == 0 and sim.adventure_steps_per_year > 0 and not sim.world.active_adventures:
         ctx.out.print_dim(tr("search.day_one", number=number))
-    for line in watch_lines(sim):
+    for line in watch_lines(sim, number=number):
         ctx.out.print_wrapped(line, indent=2)

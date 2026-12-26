@@ -14,7 +14,7 @@ from ..simulation.engine import Simulator
 from .campaign import campaign_world
 from .inscription_studies import StudyOption, _copy_on_arrival, study_options
 from .relief import rescue_calls, start_rescue
-from .transport_plans import RepairForecast, cargo_destinations, cargo_options
+from .transport_plans import RepairForecast, cargo_destinations, cargo_options, surveyed_orders
 
 # The two couriers still own their cargo after dropping it off. Only Mira has silver.
 JOURNEYS = (
@@ -89,17 +89,18 @@ def opening_repairs(sim: Simulator) -> list[RepairForecast]:
     _, eligible = cargo_destinations(world, carrier, "moon_silver", ROAD_SILVER)
     plans = [order for _, home, target in JOURNEYS
              for order in eligible if order.destination == home and order.other_end == target]
-    for note in world.get_events_by_kind("inscription_studied"):
-        if note.render_params.get("survey"):
-            order = RepairOrder.from_dict(note.render_params["survey"])
-            if order in eligible and order not in plans:
-                plans.append(order)
+    for order in surveyed_orders(world):
+        if order in eligible and order not in plans:
+            plans.append(order)
     return [sim.preview_road_repair(carrier, order) for order in plans]
 
 
 def send_mira(sim: Simulator, order: RepairOrder) -> AdventureRun:
+    home_road = any(order.destination == home and order.other_end == target for _, home, target in JOURNEYS)
+    report = None if home_road else surveyed_orders(sim.world).get(order)
     return sim.start_cargo_transport(
         "mira", order.destination, "moon_silver", ROAD_SILVER, source_kind="site", repair=order,
+        survey_id=report.record_id if report else None,
     )
 
 

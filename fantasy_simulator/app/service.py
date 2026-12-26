@@ -18,7 +18,7 @@ from .inscription_studies import study_inscription, study_options
 from .exploration import exploration_leaders, exploration_options, start_exploration
 from .relief import rescue_calls, start_rescue
 from .repair_outings import repair_outings
-from .transport_plans import cargo_destinations, cargo_options
+from .transport_plans import cargo_destinations, cargo_options, start_survey_repair, surveyed_repairs
 from ..world_event.watch import WatchTarget
 from .watch import advance_until_watch, watch_summary
 from .writers import follow_writer, writer_history
@@ -95,7 +95,8 @@ class FantasyAppService:
         if command_name in ("resolve_choice", "delegate_choice"):
             _apply_short_choice(self._simulator, command_name, command)
             return self._result(command_name, {"choices": self._simulator.get_pending_adventure_choices()})
-        if command_name in ("get_inscription_studies", "study_inscription", "consult_copy", "copy_estate"):
+        if command_name in ("get_inscription_studies", "study_inscription", "consult_copy", "copy_estate",
+                            "start_survey_repair"):
             return self._result(command_name, self._studies(command_name, command))
         if command_name in ("get_writer_history", "follow_writer"):
             return self._result(command_name, self._writer(command_name, command))
@@ -178,10 +179,19 @@ class FantasyAppService:
                 return {"record_id": result.record_id, "days_advanced": 1,
                         "choices": sim.get_pending_adventure_choices()}
             return {"adventure_id": result.adventure_id, "days_advanced": 0}
+        if name == "start_survey_repair":
+            if set(command) != {"command", "offer"}:
+                raise ValueError("Expected a single survey repair offer")
+            offer = next((v for v in surveyed_repairs(sim) if _matches_offer(v.to_dict(), command["offer"])), None)
+            if offer is None:
+                raise ValueError("Unknown or stale survey repair")
+            run = start_survey_repair(sim, offer)
+            return {"adventure_id": run.adventure_id, "days_advanced": 0}
         options = study_options(sim)
         if name == "get_inscription_studies":
             return {"notes": _study_records(sim), "options": [o.to_dict() for o in options], "cost_days": 1,
                     "estates": [v.to_dict() for v in estate_visits(sim)],
+                    "repairs": [v.to_dict() for v in surveyed_repairs(sim)],
                     "visits": [v.to_dict() for v in archive_visits(sim)], **_archive_history(sim)}
         if set(command) != {"command", "option"}:
             raise ValueError("Expected a single study option")

@@ -44,6 +44,7 @@ class RepairHistory:
     first_crossing: WorldEventRecord | None
     status: str
     loans: tuple[LanguageEvolutionRecord, ...]
+    survey: WorldEventRecord | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -51,6 +52,7 @@ class RepairHistory:
             "decision": self.decision.to_dict() if self.decision else None,
             "first_crossing": self.first_crossing.to_dict() if self.first_crossing else None,
             "loans": [loan.to_dict() for loan in self.loans],
+            "survey": self.survey.to_dict() if self.survey else None,
         }
 
 
@@ -86,8 +88,10 @@ def repair_history(world: World) -> list[RepairHistory]:
         for cause in opening.cause_event_ids:
             if cause in works:
                 work = works[cause]
+                survey_id = work.render_params.get("survey_id")
                 rows.append(RepairHistory(
                     work, opening, choices.get(work.render_params["adventure_id"]), witnesses.get(opening.record_id),
                     _road_status(world, opening, latest), tuple(loans.get(opening.record_id, ())),
+                    world.get_event_by_id(survey_id) if survey_id else None,
                 ))
     return rows

@@ -14,7 +14,7 @@ from .watch import WATCH_JA
 TEXT_JA: Dict[str, str] = {
     "event_type_adventure_cargo_delivered": "荷物の配達",
     "event_type_adventure_cargo_missing": "荷物不足による配達中止",
-    "event_type_adventure_cargo_returned": "配達後の帰還",
+    "event_type_adventure_cargo_returned": "輸送後の帰還",
     "cargo.trace": "{year}年、{name}による{destination}への運搬: {state}。",
     'adventure.purpose_transport': '運搬',
     'cargo.menu': '資源の運搬・道の修復',
@@ -34,7 +34,7 @@ TEXT_JA: Dict[str, str] = {
     'repair.return_plan': '復路は開通後の見積もりです。補給は工事が失敗しても戻れる分を積みます。',
     'repair.confirm': (
         '{name}の月銀{quantity}個を、{destination}と{other}を結ぶ道の修復時に消費します。'
-        '先に開通したら修復を中止。下の見積もりは現在の道で往復する場合です。'
+        '先に開通したら修復を中止し、月銀は使いません。'
     ),
     'repair.consent': '月銀の使用に同意して出発するなら1、取り消すには空欄で決定してください。 ',
     'repair.departure': '{name}が月銀{quantity}個を携え、{destination}から{other}への道を直しに出発した。',
@@ -82,6 +82,7 @@ TEXT_JA: Dict[str, str] = {
     'cargo.state_stranded': '配送中断（荷物の所在は資産台帳を参照）',
     'events.adventure_cargo_delivered.summary': '{name}が{destination}に{resource}を{quantity}個預けた。',
     'events.adventure_cargo_missing.summary': '{name}は荷物の不足で配達を断念した。',
+    'events.adventure_repair_returned.summary': '{name}が道の修復を終えて帰還した。',
     'events.adventure_cargo_returned.summary': '{name}が配達を終えて帰還した。',
     "assets.header": '資産と保管状況',
     "assets.unowned": '所有未確定',
@@ -180,6 +181,10 @@ TEXT_JA: Dict[str, str] = {
     "study.recorded": "{reader}が銘文の読みを記した。",
     "study.none": "今は新しい記録を残せません。断片の持ち主が落ち着ける場所で、年や読みが変わると読み直せます。",
     "study.cost": "調査、記録、伝授はどれも1日。その間も遠征は進みます。道を直すには別途、月銀の輸送が必要です。",
+    "study.repair_ready": "調査した道を直せる人がいます。次に「25」で見積もりを確認できます。月銀はまだ使いません。",
+    "study.repair_menu": "調査した道の修復を相談する（開通時に月銀{quantity}個）",
+    "study.repair_source": "{reader}の調査をもとに、{carrier}が自分の月銀（{source}）を運ぶ。最短で{day}日目に開通。",
+    "study.repair_pick": "誰に頼む？　番号で見積もりを確認、空欄で戻る > ",
     "study.prompt": "何をする？　番号で選択、空欄で戻る > ",
     "crossroads.inspect": "{name}が銘文を手掛かりに{site}でもう一つの道を探す。1日かかる。",
     "crossroads.title": "月銀三つ、帰り道は二つ",

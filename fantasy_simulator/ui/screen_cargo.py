@@ -6,7 +6,9 @@ from ..adventure.constants import CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY
 from ..adventure.roadwork import LAND_LINKS
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..i18n import tr
-from ..app.transport_plans import RepairForecast, cargo_destinations, cargo_options as _cargo_options
+from ..app.transport_plans import (
+    RepairForecast, SurveyRepair, cargo_destinations, cargo_options as _cargo_options, start_survey_repair,
+)
 from ..world_history.repairs import repair_history
 from .inscription_presenter import repair_history_lines
 from .screen_input import _get_numeric_choice
@@ -80,11 +82,36 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
     choice = _get_numeric_choice(tr("cargo.choose_load"), len(options), ctx=ctx)
     if choice is None:
         return False
-    carrier, resource, source_kind, available = options[choice]
+    carrier, resource, _, available = options[choice]
     target = _choose_destination(sim, ctx, carrier, resource, available)
     if target is None:
         return False
-    destination, order = target
+    return _confirm_transport(sim, ctx, options[choice], *target)
+
+
+def request_survey_repair(sim: Any, ctx: UIContext, offers: list[SurveyRepair]) -> bool:
+    for index, offer in enumerate(offers, 1):
+        title, *details = repair_lines(sim.world, offer.forecast)
+        ctx.out.print_wrapped(f"{index}. {title}")
+        ctx.out.print_wrapped(tr("study.repair_source", reader=offer.reader, carrier=offer.carrier,
+                                 source=tr(f"cargo.source_{offer.source_kind}"), day=offer.forecast.opening_day()),
+                              indent=4)
+        for line in details:
+            ctx.out.print_wrapped(line, indent=4)
+    selected = _get_numeric_choice(tr("study.repair_pick"), len(offers), ctx=ctx, retry=True)
+    if selected is None:
+        return False
+    offer = offers[selected]
+    order = offer.forecast.order
+    load = (sim.world.get_character_by_id(offer.carrier_id), "moon_silver", offer.source_kind, ROAD_SILVER)
+    return _confirm_transport(sim, ctx, load, order.destination, order, offer=offer)
+
+
+def _confirm_transport(
+    sim: Any, ctx: UIContext, load: tuple[Any, str, str, int], destination: str, order: RepairOrder | None,
+    *, offer: SurveyRepair | None = None,
+) -> bool:
+    carrier, resource, source_kind, available = load
     try:
         estimate = (sim.estimate_cargo_transport(carrier.char_id, destination) if order is None
                     else sim.preview_road_repair(carrier, order).transport)
@@ -114,8 +141,11 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
             return False
         quantity = ROAD_SILVER
     try:
-        run = sim.start_cargo_transport(carrier.char_id, destination, resource, quantity,
-                                        source_kind=source_kind, repair=order)
+        if offer:
+            run = start_survey_repair(sim, offer)
+        else:
+            run = sim.start_cargo_transport(carrier.char_id, destination, resource, quantity,
+                                            source_kind=source_kind, repair=order)
     except ValueError:
         ctx.out.print_warning(tr("cargo.unavailable"))
         return False

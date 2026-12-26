@@ -14,7 +14,7 @@ from .watch import WATCH_EN
 TEXT_EN: Dict[str, str] = {
     "event_type_adventure_cargo_delivered": "Cargo delivered",
     "event_type_adventure_cargo_missing": "Delivery abandoned: missing cargo",
-    "event_type_adventure_cargo_returned": "Carrier returned after delivery",
+    "event_type_adventure_cargo_returned": "Carrier returned",
     "cargo.trace": "Year {year}: {name}'s shipment to {destination}: {state}.",
     'adventure.purpose_transport': 'Transport',
     'cargo.menu': 'Transport resources or repair a road',
@@ -36,7 +36,7 @@ TEXT_EN: Dict[str, str] = {
     'repair.return_plan': 'The return estimate uses the repaired road network. Supplies cover a failed repair too.',
     'repair.confirm': (
         'Spend {quantity} of {name}’s moon silver to repair the road between {destination} and {other} on arrival. '
-        'If it reopens first, the order lapses. Estimates use current roads both ways.'
+        'If it reopens first, the work is canceled and the silver is kept.'
     ),
     'repair.consent': 'Enter 1 to authorize the expense and depart, or leave blank to cancel. ',
     'repair.departure': '{name} left with {quantity} moon silver to repair the road from {destination} to {other}.',
@@ -89,6 +89,7 @@ TEXT_EN: Dict[str, str] = {
     'cargo.state_stranded': 'Shipment interrupted (see ledger for custody)',
     'events.adventure_cargo_delivered.summary': '{name} stored {quantity} units of {resource} at {destination}.',
     'events.adventure_cargo_missing.summary': '{name} abandoned delivery because cargo was missing.',
+    'events.adventure_repair_returned.summary': '{name} returned after repairing the road.',
     'events.adventure_cargo_returned.summary': '{name} returned after completing delivery.',
     "assets.header": 'Assets and custody',
     "assets.unowned": 'Unclaimed',
@@ -189,6 +190,13 @@ TEXT_EN: Dict[str, str] = {
     "study.recorded": "{reader} wrote down a reading of the inscription.",
     "study.none": "No new notes available. A settled holder can read again in a new year or when the reading changes.",
     "study.cost": "Notes, lessons and surveys take a day. Trips continue. Repairs need a separate shipment.",
+    "study.repair_ready": "Someone can repair this road. Revisit 25 for an estimate. No silver has been spent.",
+    "study.repair_menu": "Plan repairs from a survey ({quantity} moon silver when the road opens)",
+    "study.repair_source": (
+        "{reader} surveyed this road. {carrier} can bring their own silver ({source}). "
+        "Earliest reopening on day {day}."
+    ),
+    "study.repair_pick": "Choose a carrier to see the estimate, or leave blank to return > ",
     "study.prompt": "Pick an action, or leave blank to return > ",
     "crossroads.inspect": "{name} follows the inscription to look for another road at {site}. Takes one day.",
     "crossroads.title": "Three pieces of moon silver, two roads home",

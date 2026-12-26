@@ -73,10 +73,12 @@ def repair_loan_lines(world: World, adventure_id: str) -> list[str]:
     return _loan_lines(world, row.loans) if row else []
 
 
-def repair_history_lines(world: World, row: RepairHistory) -> list[str]:
+def repair_history_lines(world: World, row: RepairHistory, *, include_survey: bool = True) -> list[str]:
     """Keep a past crossing and a later closure visible together."""
     work = render_event_record(row.work, world=world)
     lines = [tr("repair.history", year=row.work.year, work=work, status=tr(f"repair.status_{row.status}"))]
+    if include_survey and row.survey:
+        lines.insert(0, render_event_record(row.survey, world=world))
     if row.decision:
         lines.append(render_event_record(row.decision, world=world))
     if row.first_crossing:

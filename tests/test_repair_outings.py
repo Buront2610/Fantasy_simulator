@@ -14,7 +14,8 @@ from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.simulation.adventure_travel import estimate_transport
 from fantasy_simulator.simulation.roadwork import exploration_shortcut
 from fantasy_simulator.ui.screen_exploration import request_repair_outing
-from fantasy_simulator.ui.screen_watch import show_watch
+from fantasy_simulator.ui.screen_watch import show_watch, watch_lines
+from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_history.repairs import repair_history
 from tests.test_adventure_cargo import cargo_world, finish  # noqa: F401
 from tests.test_adventure_decisions import _ctx
@@ -41,6 +42,13 @@ def test_preview_does_not_send_a_party_or_claim_a_crossing(opened, locale):
         offer, = repair_outings(sim)
         assert offer.plan.leader_id == "rin" and offer.builder_id == "carrier"
         assert offer.outbound_days_saved == offer.leg_days_saved > 0
+        home, = sim.world.get_events_by_kind("adventure_cargo_returned")
+        expected = tr("events.adventure_repair_returned.summary", name="Carrier")
+        assert render_event_record(home, world=sim.world) == expected
+        hint = tr("search.crossing_hint", number=5, name="Rin", site=sim.world.location_name("destination"),
+                  effect=tr("search.shortcut", days=offer.outbound_days_saved))
+        lines = watch_lines(sim, number=5)
+        assert hint in lines and tr("watch.repair") in " ".join(lines)
         for answers in [("",), ("8", ""), ("8", "1", "")]:
             ctx = _ctx(*answers)
             assert not show_watch(sim, ctx)
@@ -62,6 +70,7 @@ def test_preview_does_not_send_a_party_or_claim_a_crossing(opened, locale):
         assert crossing.render_params["days_saved"] == offer.leg_days_saved
         assert crossing.render_params["reopening_id"] == offer.reopening_id
         assert not repair_outings(sim)
+        assert hint not in watch_lines(sim, number=5)
 
 
 def test_service_and_cli_use_the_same_checked_expedition(opened):
@@ -101,6 +110,7 @@ def test_no_credit_after_reclosure_or_an_unrelated_reopening(opened):
         ctx = _ctx("")
         assert not show_watch(sim, ctx)
         assert tr("search.crossing") not in ctx.out.text
+        assert "[8]" not in " ".join(watch_lines(sim, number=5))
 
 
 def test_an_earlier_arrival_and_lower_site_risk_are_separate_offers(opened):

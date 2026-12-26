@@ -92,6 +92,9 @@ def validate_repair_events(world: Any, key: str, receipt: dict[str, Any], record
             or work.render_params["quantity"] != ROAD_SILVER or work.absolute_day != receipt["tick"]
             or work.render_params.get("adventure_id") != key.removeprefix("cargo:").removesuffix(":deliver")):
         raise ValueError("Road repair disagrees with its authorization or receipt")
+    survey = start.render_params.get("survey_id")
+    if (work.render_params.get("survey_id") != survey or (survey and survey not in work.cause_event_ids)):
+        raise ValueError("Roadwork cites a different survey from the departure")
     return _validate_reopening(records, work, order)
 
 
@@ -116,7 +119,26 @@ def _validate_reopening(records: dict[str, Any], work: Any, order: RepairOrder) 
     return matched
 
 
-def validate_crossings(
+def require_survey(note: WorldEventRecord | None, order: RepairOrder, departure: int) -> None:
+    """Only a completed inspection of this closure can support a shipment."""
+    if (not note or note.kind != "inscription_studied" or note.absolute_day >= departure
+            or note.render_params.get("survey") != order.to_dict() or not order.closure_event_id
+            or order.closure_event_id not in note.cause_event_ids):
+        raise ValueError("Road repair requires the matching survey before departure")
+
+
+def _validate_survey_dispatch(
+    start: WorldEventRecord, records: dict[str, WorldEventRecord], current: dict[str, str],
+) -> None:
+    survey = identifier(start.render_params["survey_id"], "repair survey")
+    order = RepairOrder.from_dict(start.render_params.get("repair", {}))
+    if (survey not in start.cause_event_ids or order.closure_event_id not in start.cause_event_ids
+            or current.get(order.route_id) != order.closure_event_id):
+        raise ValueError("Departure has no current survey evidence")
+    require_survey(records.get(survey), order, start.absolute_day)
+
+
+def validate_road_history(
     world: Any, records: dict[str, WorldEventRecord], paid_openings: dict[str, WorldEventRecord], *, characters: bool,
 ) -> None:
     """Only the opening still in force at arrival can explain this journey."""
@@ -124,6 +146,8 @@ def validate_crossings(
     seen = set()
     for record in records.values():
         params = record.render_params
+        if record.kind == "adventure_started" and "survey_id" in params:
+            _validate_survey_dispatch(record, records, current)
         if record.kind in ("route_blocked", "route_reopened"):
             if isinstance(route := params.get("route_id"), str):
                 current[route] = record.record_id

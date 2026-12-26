@@ -52,6 +52,7 @@ def _validate_order(world: Any, run: Any, cargo: Any) -> None:
     record = recent_record(world.event_records, load["event_id"])
     order = cargo.repair
     if (record is None or record.kind != "adventure_started" or record.primary_actor_id != run.character_id
+            or record.render_params.get("survey_id") != cargo.survey_id
             or record.render_params.get("repair") != (order.to_dict() if order is not None else None)):
         raise ValueError("Shipment disagrees with its original authorization")
     if order is None:

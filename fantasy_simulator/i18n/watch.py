@@ -5,6 +5,8 @@ WATCH_JA = {
     "watch.no_reports": "救助要請なし",
     "search.open": "探索を頼む　道を直す月銀、または現地の史料を探す",
     "search.crossing": "直した道で誰をどこへ送れるか見る",
+    "search.crossing_hint": "[{number}] → [8]　この道を使えば、{name}は{site}を探索できます。{effect}。",
+    "watch.repair": "道の修復",
     "search.crossing_terms": (
         "開通後、まだ他の隊の通行記録がない道です。"
         "今の道で早く着く案と、あれば現地の危険が低い案を示します。道中の無事は保証されません。"
@@ -90,6 +92,8 @@ WATCH_EN = {
     "watch.no_reports": "No calls for help",
     "search.open": "Send an explorer for moon-silver to repair roads or a fragment of local history",
     "search.crossing": "See who could explore along a repaired road",
+    "search.crossing_hint": "[{number}] → [8]  {name} could take this road to explore {site}. {effect}",
+    "watch.repair": "Road repair",
     "search.crossing_terms": (
         "No other party has a recorded crossing since the repair. Compare an early arrival and, "
         "if available, a lower hazard risk at the site. The journey itself also carries risks."

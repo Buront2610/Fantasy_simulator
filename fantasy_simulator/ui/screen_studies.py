@@ -7,6 +7,8 @@ from .screen_simulation import Simulator
 from ..app.archive_visits import ArchiveVisit, archive_visits, consult_copy
 from ..app.estate_visits import EstateVisit, copy_estate, estate_visits
 from ..app.inscription_studies import StudyOption, study_inscription, study_options
+from ..app.transport_plans import surveyed_repairs
+from ..assets.roadwork import ROAD_SILVER
 from ..app.writers import MAX_FOLLOW_YEARS, WriterHistory, follow_writer, writer_history, writers
 from ..world import World
 from ..world_event.models import WorldEventRecord
@@ -15,7 +17,9 @@ from ..world_language.inscriptions import (
     FULL_TEXT_SCORE, InscriptionChange, InscriptionReading, compare_inscription, reading_for,
 )
 from ..world_language.studies import saved_reading
-from .inscription_presenter import lesson_word, survey_hint
+from ..world_history.repairs import repair_history
+from .inscription_presenter import lesson_word, repair_history_lines, survey_hint
+from .screen_cargo import request_survey_repair
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext
 
@@ -63,6 +67,7 @@ def _show_history(world: World, ctx: UIContext) -> None:
     lessons: dict[str, list[WorldEventRecord]] = {}
     for lesson in world.get_events_by_kind("archive_consulted"):
         lessons.setdefault(lesson.render_params["note_id"], []).append(lesson)
+    repairs = {row.survey.record_id: row for row in repair_history(world) if row.survey}
     for key, records in groups.items():
         item = world.assets.artifacts[key]
         ctx.out.print_heading(tr("study.source", site=world.location_name(item.origin_site_id),
@@ -76,6 +81,9 @@ def _show_history(world: World, ctx: UIContext) -> None:
             ctx.out.print_dim(tr("study.modern", year=world.year, text=modern))
         for record in records:
             _print_note(world, ctx, record)
+            if repair := repairs.get(record.record_id):
+                for line in repair_history_lines(world, repair, include_survey=False):
+                    ctx.out.print_wrapped(line, indent=2)
             for lesson in lessons.get(record.record_id, []):
                 _print_lesson(world, ctx, record, lesson)
 
@@ -280,7 +288,8 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     visits = archive_visits(sim)
     authors = list(writers(sim))
     estates = estate_visits(sim)
-    if not options and not visits and not estates:
+    repairs = surveyed_repairs(sim)
+    if not any((options, visits, estates, repairs)):
         out.print_dim(tr("study.none"))
         if not authors:
             return False
@@ -297,9 +306,14 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     estate_index = history_index + bool(authors)
     if estates:
         out.print_line(f"{estate_index + 1}. " + tr("estate.menu"))
-    selected = _get_numeric_choice(tr("study.prompt"), estate_index + bool(estates), ctx=ctx, retry=True)
+    repair_index = estate_index + bool(estates)
+    if repairs:
+        out.print_line(f"{repair_index + 1}. " + tr("study.repair_menu", quantity=ROAD_SILVER))
+    selected = _get_numeric_choice(tr("study.prompt"), repair_index + bool(repairs), ctx=ctx, retry=True)
     if selected is None:
         return False
+    if selected == repair_index:
+        return request_survey_repair(sim, ctx, repairs)
     if selected == estate_index:
         return _choose_estate(sim, ctx, estates)
     if selected == history_index:
@@ -308,4 +322,6 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
         return _choose_visit(sim, ctx, visits)
     note = study_inscription(sim, options[selected])
     _print_note(sim.world, ctx, note)
+    if note.render_params.get("survey") and any(item.survey_id == note.record_id for item in surveyed_repairs(sim)):
+        out.print_dim(tr("study.repair_ready"))
     return True
