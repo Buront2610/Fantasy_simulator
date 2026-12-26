@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Protocol, cast
 
 from ..world_event.models import WorldEventRecord
+from ..world_event.scores import world_score_changes
 from ..world_event.rendering import render_event_record
 from ..i18n import tr
 from ..world_location.state import clamp_state
@@ -274,21 +275,10 @@ def apply_era_pressure_to_locations(
 
 
 def _civilization_score_deltas(record: WorldEventRecord) -> dict[str, int]:
-    deltas: dict[str, int] = {}
-    score_changes = record.render_params.get("score_changes", ())
-    if isinstance(score_changes, list):
-        for score_change in score_changes:
-            if not isinstance(score_change, Mapping):
-                continue
-            attr = score_change.get("score_key")
-            old_value = score_change.get("old_value")
-            new_value = score_change.get("new_value")
-            if not isinstance(attr, str) or attr not in {"prosperity", "safety", "traffic", "mood"}:
-                continue
-            if not isinstance(old_value, int) or not isinstance(new_value, int):
-                continue
-            deltas[attr] = new_value - old_value
-    return deltas
+    return {
+        key: new - old for key, (old, new) in world_score_changes(record).items()
+        if old is not None and key in {"prosperity", "safety", "traffic", "mood"}
+    }
 
 
 def apply_civilization_pressure_to_locations(

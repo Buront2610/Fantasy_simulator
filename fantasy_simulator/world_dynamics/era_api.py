@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, MutableMapping, Opt
 
 from ..world_event.api import WorldChangeRecording
 from ..world_event.models import WorldEventRecord
+from ..world_event.scores import world_score_changes
 from ..world_core.ids import EraKey, EventRecordId
 from ..world_change import (
     DriftCivilizationPhaseCommand,
@@ -45,22 +46,9 @@ def _restore_world_scores(score_keys: Iterable[str], records: Iterable[WorldEven
     """
     scores = {str(key): 50 for key in score_keys}
     for record in records:
-        if record.kind != "civilization_phase_drifted":
-            continue
-        changes = record.render_params.get("score_changes")
-        if not isinstance(changes, list):
-            # Older impact-only records use the attribute as the score key.
-            changes = [
-                {"score_key": impact.get("attribute"), "new_value": impact.get("new_value")}
-                for impact in record.impacts
-                if impact.get("target_type") == "world" and impact.get("target_id") == "world_scores"
-            ]
-        for change in changes:
-            if not isinstance(change, dict):
-                continue
-            key, value = change.get("score_key"), change.get("new_value")
-            if isinstance(key, str) and key in scores and isinstance(value, int) and not isinstance(value, bool):
-                scores[key] = max(0, min(100, value))
+        for key, (_, value) in world_score_changes(record).items():
+            if key in scores:
+                scores[key] = value
     return scores
 
 

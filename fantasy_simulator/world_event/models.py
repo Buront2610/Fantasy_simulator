@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Any, Dict, List, Optional, Protocol
 
+from .scores import world_score_changes
+
 
 LOCATION_TAG_PREFIX = "location:"
 
@@ -196,8 +198,10 @@ class WorldEventRecord:
         self.cause_event_ids = _normalize_cause_event_ids_payload(self.cause_event_ids, self.render_params)
         self.tags = self._validate_string_list_payload(self.tags, "tags")
         self.impacts = self._validate_impacts_payload(self.impacts)
+        world_score_changes(self)
 
     def to_dict(self) -> Dict[str, Any]:
+        world_score_changes(self)
         payload = {
             "record_id": self.record_id,
             "kind": self.kind,
