@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
-from ..adventure.cargo_model import CARGO_CAPACITY
+from ..adventure.cargo_model import CARGO_CAPACITY, CargoLoad
+from ..adventure.constants import CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY
 from ..adventure.roadwork import available_repairs
 from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..character_model.life_stages import can_depart
+from ..simulation.cargo_dispatch import cargo_run
+from ..simulation.choice_estimates import first_work_estimate
 from ..simulation.transport_plans import RepairForecast
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
+    from ..character import Character
     from ..simulation.engine import Simulator
     from ..world import World
     from ..world_event.models import WorldEventRecord
@@ -53,6 +57,28 @@ def surveyed_orders(world: World) -> dict[RepairOrder, WorldEventRecord]:
 
 
 @dataclass(frozen=True)
+class WorkHazards:
+    uninterrupted: float | None
+    press_on: float | None
+    proceed_cautiously: float | None
+
+
+def _work_hazards(
+    sim: Simulator, carrier: Character, source: str, survey_id: str, forecast: RepairForecast,
+) -> WorkHazards:
+    destination = sim.world.get_location_by_id(forecast.order.destination)
+    if destination is None:
+        raise ValueError("Missing survey destination")
+    cargo = CargoLoad("moon_silver", ROAD_SILVER, source, repair=forecast.order, survey_id=survey_id)
+    run = cargo_run(carrier, destination, sim.world.year, cargo, adventure_id="preview")
+
+    def percent(option: str | None) -> float | None:
+        return first_work_estimate(sim.world, run, forecast.transport, sim.elapsed_days + 1, option).hazard_percent
+
+    return WorkHazards(percent(None), percent(CHOICE_PRESS_ON), percent(CHOICE_PROCEED_CAUTIOUSLY))
+
+
+@dataclass(frozen=True)
 class SurveyRepair:
     survey_id: str
     reader: str
@@ -61,9 +87,10 @@ class SurveyRepair:
     source_kind: str
     forecast: RepairForecast
     elapsed_days: int
+    hazard_percent: WorkHazards
 
     def to_dict(self) -> dict[str, Any]:
-        return {**vars(self), "forecast": self.forecast.to_dict()}
+        return {**vars(self), "forecast": self.forecast.to_dict(), "hazard_percent": asdict(self.hazard_percent)}
 
 
 def surveyed_repairs(sim: Simulator) -> list[SurveyRepair]:
@@ -80,9 +107,10 @@ def surveyed_repairs(sim: Simulator) -> list[SurveyRepair]:
         _, orders = cargo_destinations(sim.world, actor, resource, available)
         for order in orders:
             if note := reports.get(order):
+                forecast = sim.preview_road_repair(actor, order)
                 options.append(SurveyRepair(
                     note.record_id, note.render_params["reader"], actor.char_id, actor.name, source,
-                    sim.preview_road_repair(actor, order), sim.elapsed_days,
+                    forecast, sim.elapsed_days, _work_hazards(sim, actor, source, note.record_id, forecast),
                 ))
     return sorted(options, key=lambda item: item.forecast.opening_day())
 

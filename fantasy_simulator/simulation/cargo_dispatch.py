@@ -20,12 +20,16 @@ def start_transport(sim: Any, carrier_id: str, destination: str, resource: str, 
     if carrier is None or location is None:
         raise ValueError("Unknown carrier or delivery destination")
     cargo = CargoLoad(resource, quantity, source_kind, repair=repair, survey_id=survey_id)
-    cargo.validate()
-    goal = AdventureObjective(purpose="transport", cargo=cargo)
-    if repair is not None:
-        goal.evidence_event_id = repair.closure_event_id
-    run = AdventureRun(carrier.char_id, carrier.name, carrier.location_id, destination, sim.world.year,
-                       adventure_id=generate_adventure_id(sim.id_rng), danger_level=location.danger,
-                       objective=goal)
+    run = cargo_run(carrier, location, sim.world.year, cargo, adventure_id=generate_adventure_id(sim.id_rng))
     sim._commit_adventure_start(run, [carrier])
     return run
+
+
+def cargo_run(carrier: Any, location: Any, year: int, cargo: CargoLoad, *, adventure_id: str) -> AdventureRun:
+    """Capture the same site danger and carrier policy for an estimate and an actual shipment."""
+    cargo.validate()
+    goal = AdventureObjective(purpose="transport", cargo=cargo)
+    if cargo.repair is not None:
+        goal.evidence_event_id = cargo.repair.closure_event_id
+    return AdventureRun(carrier.char_id, carrier.name, carrier.location_id, location.id, year,
+                        adventure_id=adventure_id, danger_level=location.danger, objective=goal)

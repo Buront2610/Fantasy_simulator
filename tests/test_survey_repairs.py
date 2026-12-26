@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from fantasy_simulator.adventure.policy import AdventurePolicyEngine, hazard_threshold
 from fantasy_simulator.app import FantasyAppService
 from fantasy_simulator.app.crossroads import new_crossroads, opening_surveys
 from fantasy_simulator.app.inscription_studies import study_inscription
@@ -94,6 +95,10 @@ def test_no_charge_or_time_for_estimate_invalid_input_and_blank_consent(game, lo
             assert not show_studies(game, ctx)
             assert tr("study.repair_menu", quantity=3) in ctx.out.text
             assert "Mira" in ctx.out.text and "Eastwatch Tower" in ctx.out.text
+            assert tr("study.hazard_scope") in ctx.out.text
+            offer, = surveyed_repairs(game)
+            for risk in offer.to_dict()["hazard_percent"].values():
+                assert f"{risk:.1f}%" in ctx.out.text
             assert before == game.to_dict()
 
 
@@ -106,7 +111,7 @@ def test_offer_cannot_be_repriced_substituted_or_replayed_after_a_day(game):
     before = deepcopy(game.to_dict())
     for receipt in (dict(original, survey_id="other"), dict(original, carrier_id="ivo"),
                     dict(original, forecast=dict(forecast, quantity=3.0)), dict(original, elapsed_days=True),
-                    dict(original, resource="salt")):
+                    dict(original, resource="salt"), dict(original, hazard_percent={"uninterrupted": 0.0})):
         with pytest.raises(ValueError):
             api.handle_command(dict(command, offer=receipt))
     with pytest.raises(ValueError):
@@ -175,3 +180,37 @@ def test_no_substitution_after_dispatch_or_archiving(game, where):
         game.to_dict()
     with pytest.raises(ValueError):
         Simulator.from_dict(payload)
+
+
+@pytest.mark.parametrize("option", [None, "press_on", "proceed_cautiously"])
+def test_dispatched_carrier_matches_the_site_risk_with_or_without_a_decision(option):
+    game = new_crossroads()
+    study_inscription(game, opening_surveys(game)[0 if option else 1])
+    offer, = surveyed_repairs(game)
+    risk = offer.to_dict()["hazard_percent"]
+    assert risk["proceed_cautiously"] < risk["uninterrupted"] < risk["press_on"]
+    run = start_survey_repair(game, offer)
+    arrival = offer.forecast.transport.outbound + 1
+    assert game.advance_until_decision(arrival) == arrival
+    if option:
+        decision, = game.get_pending_adventure_choices()
+        assert decision["option_estimates"][option]["hazard_percent"] == risk[option]
+        assert game.resolve_adventure_choice(run.adventure_id, option)
+    else:
+        assert not game.get_pending_adventure_choices()
+    assert run.state == "exploring"
+    policy = AdventurePolicyEngine(run)
+    actual = hazard_threshold(policy.compute_injury_chance(policy.party_members(game.world)))
+    assert risk[option or "uninterrupted"] == round(100 * actual, 1)
+
+
+def test_a_changed_estimate_requires_fresh_consent(game):
+    offer, = surveyed_repairs(game)
+    site = game.world.get_location_by_id(offer.forecast.order.destination)
+    site.danger = 10 if site.danger > 50 else 90
+    updated, = surveyed_repairs(game)
+    assert updated.hazard_percent != offer.hazard_percent
+    before = deepcopy(game.to_dict())
+    with pytest.raises(ValueError, match="Stale"):
+        start_survey_repair(game, offer)
+    assert before == game.to_dict()

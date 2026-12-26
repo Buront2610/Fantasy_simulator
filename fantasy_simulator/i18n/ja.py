@@ -187,6 +187,14 @@ TEXT_JA: Dict[str, str] = {
     "study.repair_ready": "調査した道を直せる人がいます。次に「25」で見積もりを確認できます。月銀はまだ使いません。",
     "study.repair_menu": "調査した道の修復を相談する（開通時に月銀{quantity}個）",
     "study.repair_source": "{reader}の調査をもとに、{carrier}が自分の月銀（{source}）を運ぶ。最短で{day}日目に開通。",
+    "study.hazard_scope": (
+        "現地での作業中に危険に遭う確率です。無傷で切り抜けることもあります。"
+        "到着時に判断を求められた場合は、進み方で開通日と危険が変わります。"
+    ),
+    "study.hazard_plan": (
+        "そのまま作業 {normal}　判断が出た場合は「{fast}」{early}日目・{quick} ／ "
+        "「{safe}」{late}日目・{careful}"
+    ),
     "study.repair_pick": "誰に頼む？　番号で見積もりを確認、空欄で戻る > ",
     "study.prompt": "何をする？　番号で選択、空欄で戻る > ",
     "crossroads.inspect": "{name}が銘文を手掛かりに{site}でもう一つの道を探す。1日かかる。",

@@ -199,6 +199,14 @@ TEXT_EN: Dict[str, str] = {
         "{reader} surveyed this road. {carrier} can bring their own silver ({source}). "
         "Earliest reopening on day {day}."
     ),
+    "study.hazard_scope": (
+        "These are the chances of facing a hazard during the work. The carrier may escape unharmed. "
+        "If asked to decide on arrival, your approach changes the opening date and risk."
+    ),
+    "study.hazard_plan": (
+        "Uninterrupted work {normal}. If asked, “{fast}” means day {early} at {quick} risk, "
+        "“{safe}” means day {late} at {careful}."
+    ),
     "study.repair_pick": "Choose a carrier to see the estimate, or leave blank to return > ",
     "study.prompt": "Pick an action, or leave blank to return > ",
     "crossroads.inspect": "{name} follows the inscription to look for another road at {site}. Takes one day.",

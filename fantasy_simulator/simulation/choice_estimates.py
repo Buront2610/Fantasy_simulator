@@ -13,7 +13,7 @@ from ..adventure.rewards import search_targets
 from ..adventure.routing import capture_travel_network, leg_is_passable, shortest_itinerary
 from ..adventure.schedule import AdventureSchedule
 from ..i18n import tr
-from .adventure_travel import party_travel_days
+from .adventure_travel import TransportEstimate, party_travel_days
 
 if TYPE_CHECKING:
     from ..adventure import AdventureRun
@@ -43,8 +43,17 @@ def _return_days(world: World, run: AdventureRun, schedule: AdventureSchedule) -
     return party_travel_days(run, members, schedule.route_days, path)
 
 
+def first_work_estimate(
+    world: World, run: AdventureRun, travel: TransportEstimate, tick: int, option: str | None,
+) -> OptionEstimate:
+    """An uninterrupted arrival starts work that day. A decision takes the next tick."""
+    start = tick + travel.outbound + int(option is not None)
+    schedule = AdventureSchedule(start, tick, travel.handling, tick + travel.budget, travel.budget, travel.budget)
+    return estimate_option(world, run, schedule, option, start)
+
+
 def estimate_option(
-    world: World, run: AdventureRun, schedule: AdventureSchedule, option: str, tick: int,
+    world: World, run: AdventureRun, schedule: AdventureSchedule, option: str | None, tick: int,
 ) -> OptionEstimate:
     count = len(run.member_ids)
     limit = schedule.limit_at(tick, count)
@@ -54,7 +63,7 @@ def estimate_option(
             return OptionEstimate("wait", None, None, None, "route")
         return OptionEstimate("home", days, count * days, schedule.remaining_provisions(tick + days, count), limit)
 
-    scheduled = replace(schedule, segment_mode=segment_mode(option))
+    scheduled = replace(schedule, segment_mode=segment_mode(option) if option is not None else "standard")
     scheduled.plan_next("exploring", tick)
     due = scheduled.next_step_tick
     limit = scheduled.limit_at(due, count)

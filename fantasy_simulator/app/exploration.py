@@ -10,11 +10,10 @@ from ..adventure import (
 )
 from ..adventure.rewards import search_targets
 from ..adventure.routing import capture_travel_network, shortest_itinerary
-from ..adventure.schedule import AdventureSchedule
 from ..character_model.life_stages import can_depart, life_stages
 from ..simulation.adventure_transaction import restore_start_rng_on_failure
 from ..simulation.adventure_travel import TransportEstimate, estimate_transport
-from ..simulation.choice_estimates import OptionEstimate, estimate_option
+from ..simulation.choice_estimates import OptionEstimate, first_work_estimate
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -81,13 +80,10 @@ def _plan(
     # Both orders use the same skills. Preview the real arrival choices at today's conditions.
     run = exploration_run(leader, world, site, adventure_id="preview", sought_asset=targets[0])
     tick = sim.elapsed_days + 1
-    # Arrival is recorded at the end of a day. The player's order applies on the next tick.
-    decision = tick + travel.outbound + 1
-    schedule = AdventureSchedule(decision, tick, travel.handling, tick + travel.budget, travel.budget, travel.budget)
     return ExplorationPlan(
         leader.char_id, site.id, sim.elapsed_days, targets, language, leader.known_languages.get(language, 0), travel,
-        estimate_option(world, run, schedule, CHOICE_PRESS_ON, decision),
-        estimate_option(world, run, schedule, CHOICE_PROCEED_CAUTIOUSLY, decision),
+        first_work_estimate(world, run, travel, tick, CHOICE_PRESS_ON),
+        first_work_estimate(world, run, travel, tick, CHOICE_PROCEED_CAUTIOUSLY),
     )
 
 

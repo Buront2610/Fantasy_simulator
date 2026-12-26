@@ -15,7 +15,7 @@ from .screen_input import _get_numeric_choice
 from .ui_context import UIContext
 
 
-def repair_lines(world: Any, forecast: RepairForecast) -> list[str]:
+def repair_lines(world: Any, forecast: RepairForecast, *, include_opening: bool = True) -> list[str]:
     order = forecast.order
     effect = (tr("repair.reconnect", direct=forecast.direct) if forecast.detour is None
               else tr("repair.compare", direct=forecast.direct, detour=forecast.detour))
@@ -29,7 +29,9 @@ def repair_lines(world: Any, forecast: RepairForecast) -> list[str]:
         lines.append(tr("repair.waiting", name=party.name, site=world.location_name(party.site_id),
                         home=world.location_name(party.home_id), cutoff=cutoff,
                         outlook=tr("repair.in_time" if party.in_time else "repair.late")))
-        lines.append(tr("repair.opening", earliest=earliest, quick=quick, careful=careful))
+        if include_opening:
+            lines.append(tr("repair.opening", earliest=earliest, quick=quick, careful=careful))
+            include_opening = False
         if party.in_time:
             days = [party.home_day(day) for day in (earliest, quick, careful)]
             values = [tr("repair.arrival", day=day) if day else tr("repair.missed") for day in days]
@@ -89,13 +91,24 @@ def request_cargo_transport(sim: Any, ctx: UIContext) -> bool:
     return _confirm_transport(sim, ctx, options[choice], *target)
 
 
+def _percent(value: float | None) -> str:
+    return f"{value:.1f}%" if value is not None else "—"
+
+
 def request_survey_repair(sim: Any, ctx: UIContext, offers: list[SurveyRepair]) -> bool:
+    ctx.out.print_wrapped(tr("study.hazard_scope"))
     for index, offer in enumerate(offers, 1):
-        title, *details = repair_lines(sim.world, offer.forecast)
+        title, *details = repair_lines(sim.world, offer.forecast, include_opening=False)
         ctx.out.print_wrapped(f"{index}. {title}")
         ctx.out.print_wrapped(tr("study.repair_source", reader=offer.reader, carrier=offer.carrier,
                                  source=tr(f"cargo.source_{offer.source_kind}"), day=offer.forecast.opening_day()),
                               indent=4)
+        risk = offer.hazard_percent
+        ctx.out.print_wrapped(tr("study.hazard_plan", normal=_percent(risk.uninterrupted),
+                                 fast=tr("choice_press_on"), quick=_percent(risk.press_on),
+                                 early=offer.forecast.opening_day(CHOICE_PRESS_ON),
+                                 safe=tr("choice_proceed_cautiously"), careful=_percent(risk.proceed_cautiously),
+                                 late=offer.forecast.opening_day(CHOICE_PROCEED_CAUTIOUSLY)), indent=4)
         for line in details:
             ctx.out.print_wrapped(line, indent=4)
     selected = _get_numeric_choice(tr("study.repair_pick"), len(offers), ctx=ctx, retry=True)
