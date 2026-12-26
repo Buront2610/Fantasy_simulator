@@ -16,6 +16,7 @@ from fantasy_simulator.app.inscription_studies import study_inscription, study_o
 from fantasy_simulator.ui.screen_crossroads import play_opening
 from fantasy_simulator.ui.screen_results import _update_dirty_state_for_action
 from fantasy_simulator.ui.screen_studies import show_studies
+from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.world_history.retention import compact_world_history
 from fantasy_simulator.language.state import LanguageEvolutionRecord
 from fantasy_simulator.world_language.inscriptions import read_inscription, reading_for
@@ -332,6 +333,9 @@ def test_history_shows_the_attested_name_and_text_beside_the_present_day_forms(g
     row = FantasyAppService(sim).handle_command({"command": "get_inscription_studies"}).data["notes"][0]
     assert row["site_name_now"] == "New Summit" and row["site_name_at_study"] == name
     assert row["surface"] == text.surface != row["modern_surface"]
+    change = row["language_changes"][-1]
+    assert change["kind"] == "lexical" and change["year"] == sim.world.year
+    assert change["cause_event_id"] is None and change["after"] == row["modern_surface"]
     with use_locale(locale):
         ctx = _ctx("")
         assert not show_studies(sim, ctx)
@@ -369,3 +373,50 @@ def test_a_second_holding_cannot_use_the_receipt_for_the_first(game):
     report["render_params"]["custody_operation"] = notes(game)[0].render_params["custody_operation"]
     with pytest.raises(ValueError, match="custody"):
         Simulator.from_dict(data)
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_other_road_leaves_a_loan_in_the_same_year_as_the_original(game, locale):
+    def read(sim):
+        result = FantasyAppService(sim).handle_command({"command": "get_inscription_studies"})
+        return {row["reader_id"]: row for row in result.data["notes"]}
+
+    original = read(game)["tess"]
+    play_opening(game, _ctx("2", "4"))
+    sim = Simulator.from_dict(game.to_dict())
+    before = sim.to_dict()
+    records = read(sim)
+    note = records["tess"]
+    assert note["surface"] == original["surface"]
+    assert note["words"] == original["words"]
+    assert records["ivo"]["language_changes"] == []
+    changes = note["language_changes"]
+    assert changes[0]["before"] == original["surface"]
+    for older, newer in zip(changes, changes[1:]):
+        assert older["after"] == newer["before"]
+    loan = changes[-1]
+    assert loan["year"] == original["year"] and loan["kind"] == "borrowing"
+    assert loan["after"] == note["modern_surface"]
+    event = sim.world.get_event_by_id(loan["cause_event_id"])
+    assert event.kind == "route_reopened"
+    with use_locale(locale):
+        ctx = _ctx("")
+        assert not show_studies(sim, ctx)
+        assert tr("study.change.borrowing") in ctx.out.text
+        assert render_event_record(event, world=sim.world) in ctx.out.text
+        assert loan["before"] in ctx.out.text and loan["after"] in ctx.out.text
+    assert before == sim.to_dict()
+
+
+def test_comparison_ignores_unrelated_words_and_later_scheduled_sounds(game):
+    world = game.world
+    original = saved_reading(notes(game)[0]).text
+    api = FantasyAppService(game)
+    request = {"command": "get_inscription_studies"}
+    before = api.handle_command(request).data["notes"][0]
+    world.language_evolution_history.extend([
+        LanguageEvolutionRecord(world.year, original.language_key, kind="lexical",
+                                payload={"root_key": "merchant", "form": "nana"}),
+        LanguageEvolutionRecord(world.year + 1, original.language_key, source_token="a", target_token="e"),
+    ])
+    assert api.handle_command(request).data["notes"][0] == before

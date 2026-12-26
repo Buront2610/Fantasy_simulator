@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 from ..assets.roadwork import RepairOrder
 from ..simulation import Simulator
 from .archive_visits import archive_visits, consult_copy
-from ..world_language.inscriptions import modern_surface
+from ..world_language.inscriptions import InscriptionChange, compare_inscription
 from .inscription_studies import study_inscription, study_options
 from .exploration import exploration_leaders, exploration_options, start_exploration
 from .relief import rescue_calls, start_rescue
@@ -231,16 +231,18 @@ class FantasyAppService:
 
 def _study_records(sim: Simulator) -> list[dict[str, Any]]:
     notes = []
-    current: dict[str, str | None] = {}
+    current: dict[str, tuple[str | None, tuple[InscriptionChange, ...]]] = {}
     for note in sim.world.get_events_by_kind("inscription_studied"):
         params = note.render_params
         key = params["artifact_id"]
         if key not in current:
-            current[key] = modern_surface(sim.world, sim.world.assets.artifacts[key])
+            current[key] = compare_inscription(sim.world, sim.world.assets.artifacts[key])
+        modern, changes = current[key]
         notes.append({
             "site_name_at_study": params.get("site_name_at_study"),
             "site_name_now": sim.world.location_name(note.location_id or ""),
-            "modern_surface": current[key], "modern_year": sim.world.year,
+            "modern_surface": modern, "modern_year": sim.world.year,
+            "language_changes": [change.to_dict() for change in changes],
             "record_id": note.record_id, "reader_id": note.primary_actor_id, "site_id": note.location_id,
             "year": note.year, "month": note.month, "day": note.day, "artifact_id": params["artifact_id"],
             "surface": params["original"]["surface"], "words": list(params["words"]),

@@ -10,7 +10,7 @@ from ..app.writers import MAX_FOLLOW_YEARS, WriterHistory, follow_writer, writer
 from ..world import World
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
-from ..world_language.inscriptions import InscriptionReading, modern_surface, reading_for
+from ..world_language.inscriptions import InscriptionChange, InscriptionReading, compare_inscription, reading_for
 from ..world_language.studies import saved_reading
 from .inscription_presenter import lesson_word, survey_hint
 from .screen_input import _get_numeric_choice
@@ -43,6 +43,16 @@ def _print_note(world: World, ctx: UIContext, note: WorldEventRecord) -> None:
         ctx.out.print_line(tr("study.memory", word=meaning, name=note.render_params["pupil"]))
 
 
+def _print_change(world: World, ctx: UIContext, change: InscriptionChange) -> None:
+    kind = tr(f"study.change.{change.kind}")
+    if change.before == change.after:
+        ctx.out.print_dim(tr("study.reanalysis", year=change.year, kind=kind))
+    else:
+        ctx.out.print_dim(tr("study.change", year=change.year, kind=kind, before=change.before, after=change.after))
+    if change.cause_event_id and (cause := world.get_event_by_id(change.cause_event_id)):
+        ctx.out.print_dim("    " + render_event_record(cause, world=world))
+
+
 def _show_history(world: World, ctx: UIContext) -> None:
     groups: dict[str, list[WorldEventRecord]] = {}
     for note in world.get_events_by_kind("inscription_studied"):
@@ -54,7 +64,11 @@ def _show_history(world: World, ctx: UIContext) -> None:
         item = world.assets.artifacts[key]
         ctx.out.print_heading(tr("study.source", site=world.location_name(item.origin_site_id),
                                  year=item.creation_year, text=item.inscription))
-        modern = modern_surface(world, item)
+        modern, changes = compare_inscription(world, item)
+        if len(changes) > 3:
+            ctx.out.print_dim(tr("study.recent", count=len(changes)))
+        for change in changes[-3:]:
+            _print_change(world, ctx, change)
         if modern and modern != item.inscription:
             ctx.out.print_dim(tr("study.modern", year=world.year, text=modern))
         for record in records:

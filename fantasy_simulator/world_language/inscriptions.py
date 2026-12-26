@@ -163,6 +163,41 @@ def read_inscription(
     return _reading(grammar, original, known, world.year, remembered)
 
 
+@dataclass(frozen=True)
+class InscriptionChange:
+    year: int
+    kind: str
+    cause_event_id: str | None
+    before: str
+    after: str
+
+    def to_dict(self) -> dict[str, str | int | None]:
+        return {"year": self.year, "kind": self.kind, "cause_event_id": self.cause_event_id,
+                "before": self.before, "after": self.after}
+
+
+def compare_inscription(world: World, item: Artifact) -> tuple[str | None, tuple[InscriptionChange, ...]]:
+    """Replay only changes to this sentence, starting just after the original was written."""
+    grammar = grammar_for(world)
+    previous = _recover(grammar, item)
+    if previous is None:
+        return None, ()
+    changes = []
+    start = int(previous.stage_id.split(":")[1])
+    for index, event in enumerate(world.language_evolution_history[start:], start):
+        if event.year > world.year:
+            break
+        if event.language_key != previous.language_key:
+            continue
+        current = grammar.utterance(previous.language_key, previous.frame_key, year=event.year,
+                                    cursor=index + 1, bindings=previous.translation_params)
+        if current.surface != previous.surface or _construction(previous) != _construction(current):
+            changes.append(InscriptionChange(event.year, event.kind, event.cause_event_id or None,
+                                             previous.surface, current.surface))
+        previous = current
+    return previous.surface, tuple(changes)
+
+
 def modern_surface(world: World, item: Artifact) -> str | None:
     """A present-day rendering of the same frame. Never a replacement source."""
     grammar = grammar_for(world)
