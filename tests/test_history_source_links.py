@@ -86,6 +86,28 @@ def test_lowering_limit_evicts_oldest_optional_rows_and_archives_only_pruned_cau
     assert before.render_params["cause_event_id"] == "first"
 
 
+def test_overflow_preserves_site_only_links_in_order_while_refilling_the_tail():
+    world = World()
+    site = world.get_location_by_id("loc_thornwood")
+    world.MAX_EVENT_RECORDS = 13
+    for i in range(13):
+        row = event(str(i), kind="birth" if i == 0 else "meeting")
+        if i != 4:
+            row.location_id = site.id
+        world.record_event(row)
+        if i == 4:
+            # A compatibility caller can attach an entry directly to the live site.
+            site.recent_event_ids.append(row.record_id)
+    assert site.recent_event_ids == [str(i) for i in range(1, 13)]
+    world.record_event(event("other"))
+    expected = ["0", *[str(i) for i in range(2, 13)]]
+    assert site.recent_event_ids == expected
+
+    # Explicit reconstruction still uses only the canonical record locations.
+    world.rebuild_recent_event_ids()
+    assert site.recent_event_ids == [item for item in expected if item != "4"]
+
+
 def test_world_change_rollback_restores_trimmed_rows_and_rebuilds_stale_indexes():
     from random import Random
 

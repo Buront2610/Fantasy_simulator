@@ -164,7 +164,14 @@ def _trim_overflow(
     # An older protected record can become visible again when a newer one is evicted.
     affected = {site.id: site for site in grid.values() if not evicted.isdisjoint(site.recent_event_ids)}
     for key, ids in recent_ids_by_location(event_records, affected).items():
-        affected[key].recent_event_ids = ids
+        site = affected[key]
+        # Compatibility callers can link an event on the live site alone. Keep
+        # those links in report order until an explicit rebuild from records.
+        linked = surviving_ids.intersection(site.recent_event_ids)
+        if not linked.issubset(ids):
+            linked.update(ids)
+            ids = [row.record_id for row in event_records if row.record_id in linked][-RECENT_EVENT_LIMIT:]
+        site.recent_event_ids = ids
 
 
 def clone_default_event_impact_rules() -> Dict[str, Dict[str, int]]:
