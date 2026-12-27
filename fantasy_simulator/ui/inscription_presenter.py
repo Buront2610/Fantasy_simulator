@@ -8,6 +8,7 @@ from ..assets.models import Artifact, AssetRef
 from ..i18n import get_locale, tr
 from ..language.loan_history import loan_at
 from ..world_event.rendering import render_event_record
+from ..world_history.arrivals import journey_origin, recorded_approach
 from ..world_history.repairs import RepairHistory, repair_history, surviving_road_word
 from ..world_language.inscriptions import FULL_TEXT_SCORE, WORD_SCORE, InscriptionReading, grammar_for, reading_for
 from ..world_language.studies import saved_reading
@@ -25,13 +26,26 @@ def lesson_word(reading: InscriptionReading, root: str) -> str:
     raise ValueError("Missing lesson word")
 
 
-def survey_hint(world: World, reading: InscriptionReading, root: str, arrival_id: str | None) -> str:
+def survey_hint(
+    world: World, reading: InscriptionReading, root: str, arrival_id: str | None, closure_id: str | None = None,
+) -> str:
     word = lesson_word(reading, root)
-    if arrival_id is None:
+    if root == "road":
         return tr("study.road_clue", word=word)
-    arrival = world.get_event_by_id(arrival_id)
+    arrival = world.get_event_by_id(arrival_id) if arrival_id else None
     if arrival is None:
         raise ValueError("Missing witness for survey")
+    if root == "gate":
+        via = recorded_approach(arrival, world.event_records)
+        closure = world.get_event_by_id(closure_id) if closure_id else None
+        if not via or not closure:
+            raise ValueError("Missing approach or closure for gate survey")
+        return tr("study.gate_clue", word=word, via=world.location_name(via.origin),
+                  year=arrival.year, month=arrival.month, day=arrival.day,
+                  closed_year=closure.year, closed_month=closure.month, closed_day=closure.day)
+    if origin := journey_origin(arrival):
+        return tr("study.journey_clue", word=word, via=world.location_name(origin),
+                  year=arrival.year, month=arrival.month, day=arrival.day)
     return tr("study.local_clue", word=word, year=arrival.year, month=arrival.month, day=arrival.day)
 
 

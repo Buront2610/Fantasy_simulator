@@ -270,6 +270,7 @@ def _study_records(sim: Simulator) -> list[dict[str, Any]]:
             **({"rescue_event_id": params["rescue_event_id"]} if "rescue_event_id" in params else {}),
             "survey": dict(params["survey"]) if params["survey"] else None,
             "clue_root": params.get("clue_root"), "arrival_id": params.get("arrival_id"),
+            **({"approach_id": params["approach_id"]} if "approach_id" in params else {}),
             "causes": list(note.cause_event_ids),
             **({k: params[k] for k in ("estate_event_id", "keeper_id")} if "estate_event_id" in params else {}),
         })

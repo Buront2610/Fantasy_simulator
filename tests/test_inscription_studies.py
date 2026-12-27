@@ -565,3 +565,37 @@ def test_overflow_after_annual_retention_keeps_the_approach_a_reader_cited(game,
     assert save_simulation(game, path)
     loaded = load_simulation(path, restore_locale=False)
     assert loaded.to_dict() == game.to_dict()
+
+
+@pytest.mark.parametrize("origin,target,actor", [
+    ("loc_thornwood", None, "mira"),
+    (None, "local", "mira"),
+    ("local", "local", "mira"),
+    ("missing", "local", "mira"),
+    ("loc_thornwood", "loc_thornwood", "mira"),
+    ("loc_thornwood", "local", "ivo"),
+])
+def test_a_journey_needs_the_readers_own_two_distinct_known_endpoints(game, origin, target, actor):
+    tess, mira = _hand_fragment_to_mira(game)
+    site = tess.site_id
+    game._record_world_event("journey", kind="journey", location_id=site, primary_actor_id=actor, render_params={
+        "from_location_id": site if origin == "local" else origin,
+        "to_location_id": site if target == "local" else target,
+    })
+    assert not [o for o in study_options(game) if o.survey and o.reader_id == mira.char_id]
+
+
+def test_one_journey_report_proves_both_ends_and_bad_edits_cannot_be_saved(game):
+    tess, mira = _hand_fragment_to_mira(game)
+    trip = game._record_world_event(
+        "travel", kind="journey", location_id=tess.site_id, primary_actor_id=mira.char_id,
+        render_params={"from_location_id": "loc_thornwood", "to_location_id": tess.site_id},
+    )
+    survey = next(o for o in study_options(game) if o.survey and o.reader_id == mira.char_id)
+    assert survey.arrival_id == trip.record_id and "approach_id" not in survey.to_dict()
+    note = study_inscription(game, survey)
+    assert note.cause_event_ids.count(trip.record_id) == 1
+    assert Simulator.from_dict(game.to_dict()).to_dict() == game.to_dict()
+    trip.render_params["from_location_id"] = "missing"
+    with pytest.raises(ValueError, match="arrival|location|journey"):
+        game.to_dict()

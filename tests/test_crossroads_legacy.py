@@ -138,6 +138,11 @@ def test_a_child_already_at_the_archive_can_recover_the_original_in_one_day():
         assert tr("study.repair_ready") in study.out.text
         survey = world.get_events_by_kind("inscription_studied")[-1]
         assert survey.primary_actor_id == local.student_id
+        arrival = world.get_event_by_id(survey.render_params["arrival_id"])
+        assert arrival.kind == "journey" and arrival.year == 1064
+        assert arrival.render_params["from_location_id"] == "loc_eastwatch_tower"
+        assert arrival.location_id == local.destination and arrival.record_id in survey.cause_event_ids
+        assert world.location_name("loc_eastwatch_tower") in study.out.text
         closure = world.get_event_by_id(survey.render_params["survey"]["closure_event_id"])
         assert closure.year == 1056 and closure.render_params["route_id"] == "route_007"
         assert show_studies(sim, _ctx("4", "1", "1"))

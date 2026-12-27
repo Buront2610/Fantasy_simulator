@@ -226,6 +226,11 @@ TEXT_EN: Dict[str, str] = {
     "study.memory": "  {name} remembers “{word}” from this text.",
     "study.source": "Fragment from {site} · Original from year {year} · {text}",
     "study.road_clue": "The reader recognized “{word}” in the inscription.",
+    "study.gate_clue": "The inscription says “{word}”. Which road it stood on is unknown. "
+                       "The reader arrived via what is now called {via} on {year}/{month}/{day}. "
+                       "The closure was reported on {closed_year}/{closed_month}/{closed_day}.",
+    "study.journey_clue": "The reader recognized “{word}” and arrived here from what is now called {via} "
+                          "on {year}/{month}/{day}.",
     "study.local_clue": "The reader recognized “{word}” and remembers the approach from {year}/{month}/{day}.",
     "study.before_leaving": "{name} found a clue. Today only, use {action} to stay a day and check the road "
                             "to {destination}.",

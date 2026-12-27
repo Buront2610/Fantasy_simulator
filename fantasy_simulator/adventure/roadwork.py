@@ -52,6 +52,14 @@ def recorded_closures(world: Any, site_id: str) -> list[RepairOrder]:
     return orders
 
 
+def reported_closures(world: Any, site_id: str) -> Iterable[tuple[RepairOrder, Any]]:
+    """The dated, public subset a traveller can consult before opening a cache."""
+    for order in recorded_closures(world, site_id):
+        event = world.get_event_by_id(order.closure_event_id) if order.closure_event_id else None
+        if event and event.visibility == "public" and event.year > 0:
+            yield order, event
+
+
 def available_repairs(world: Any, destinations: Iterable[str]) -> list[RepairOrder]:
     reserved = {order.route_id for run in world.active_adventures if (order := assigned_repair(run))}
     return [request for site in sorted(destinations)

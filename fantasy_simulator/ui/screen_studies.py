@@ -46,7 +46,8 @@ def _print_note(world: World, ctx: UIContext, note: WorldEventRecord) -> None:
     if "rescue_event_id" not in note.render_params:
         ctx.out.print_dim(f"  {_gloss(reading)}")
     if root := note.render_params.get("clue_root"):
-        ctx.out.print_dim("  " + survey_hint(world, reading, root, note.render_params.get("arrival_id")))
+        closure_id = note.render_params["survey"]["closure_event_id"]
+        ctx.out.print_dim("  " + survey_hint(world, reading, root, note.render_params.get("arrival_id"), closure_id))
     if note.secondary_actor_ids:
         meaning = lesson_word(reading, note.render_params["taught_root"])
         ctx.out.print_line(tr("study.memory", word=meaning, name=note.render_params["pupil"]))
@@ -118,7 +119,8 @@ def _describe_option(world: World, option: StudyOption) -> str:
                   destination=world.location_name(option.survey.destination))
         if option.departure_id:
             plan += "  " + tr("study.delay")
-        return plan + "  " + survey_hint(world, option.reading, option.clue_root, option.arrival_id)
+        hint = survey_hint(world, option.reading, option.clue_root, option.arrival_id, option.survey.closure_event_id)
+        return plan + "  " + hint
     if option.pupil_id and option.taught_root:
         pupil = world.get_character_by_id(option.pupil_id)
         if pupil:

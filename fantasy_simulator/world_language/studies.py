@@ -10,6 +10,7 @@ from ..assets.models import Artifact, AssetRef, identifier
 from ..assets.roadwork import RepairOrder
 from ..language.utterance import GlossedUtterance
 from ..world_event.injury import death_subject, rescue_pair
+from ..world_history.arrivals import journey_origin, recorded_approach
 from .estates import validate_estate
 from .inscriptions import FULL_TEXT_SCORE, WORD_SCORE, InscriptionReading, _reference
 
@@ -78,30 +79,50 @@ def _source_holder(note: WorldEventRecord) -> str:
 
 def survey_root(reading: InscriptionReading) -> str | None:
     """Recognizing the guard alone gives no lead about a road."""
+    if reading.text.frame_key == "gate_closed":
+        return "gate" if "gate" in reading.words else None
     if reading.text.frame_key != "road_closed":
         return None
     return next((word for word in ("road", "close", "old") if word in reading.words), None)
 
 
 def _survey_evidence(
-    note: WorldEventRecord, reading: InscriptionReading, arrivals: dict[str, WorldEventRecord],
-) -> str | None:
+    world: Any, note: WorldEventRecord, reading: InscriptionReading, arrivals: dict[str, WorldEventRecord],
+) -> list[str]:
     params = note.render_params
-    if "clue_root" not in params and "arrival_id" not in params:
-        return None  # historic surveys only recorded the words and the closure
+    gate = reading.text.frame_key == "gate_closed" and params.get("survey") is not None
+    if not gate and "approach_id" in params:
+        raise ValueError("Unexpected approach outside a gate survey")
+    if not gate and "clue_root" not in params and "arrival_id" not in params:
+        return []  # historic road surveys only recorded the words and the closure
     root = survey_root(reading)
     if not params.get("survey") or not root or params.get("clue_root") != root:
         raise ValueError("Inscription survey requires an attested clue")
     if root == "road":
         if params.get("arrival_id") is not None:
             raise ValueError("Unexpected arrival for a direct road reading")
-        return None
+        return []
+    return _arrival_evidence(world, note, arrivals, gate=gate)
+
+
+def _arrival_evidence(
+    world: Any, note: WorldEventRecord, arrivals: dict[str, WorldEventRecord], *, gate: bool,
+) -> list[str]:
+    params = note.render_params
     key = identifier(params.get("arrival_id"), "survey arrival")
     arrival = arrivals.get(key)
     if (not arrival or arrival.location_id != note.location_id or arrival.primary_actor_id != note.primary_actor_id
             or arrival.absolute_day > note.absolute_day):
         raise ValueError("Inscription clue requires a previous arrival by the reader")
-    return key
+    if gate or arrival.kind == "journey":
+        approach = recorded_approach(arrival, world.event_records)
+        if not approach or world.get_location_by_id(approach.origin) is None:
+            raise ValueError("Missing approach location for inscription arrival")
+        if params.get("approach_id") != approach.predecessor_id:
+            raise ValueError("Inscription gate clue requires the reader's last approach")
+        if approach.predecessor_id:
+            return [key, approach.predecessor_id]
+    return [key]
 
 
 def _survey(note: WorldEventRecord, reading: InscriptionReading, item: Artifact,
@@ -111,11 +132,13 @@ def _survey(note: WorldEventRecord, reading: InscriptionReading, item: Artifact,
         return None
     order = RepairOrder.from_dict(raw)
     change = changes.get(order.route_id)
-    if (reading.text.frame_key != "road_closed" or not reading.words or note.secondary_actor_ids
+    if (reading.text.frame_key not in ("road_closed", "gate_closed") or not reading.words or note.secondary_actor_ids
             or note.location_id != item.origin_site_id or order.other_end != item.origin_site_id
             or change is None or change.kind != "route_blocked" or change.record_id != order.closure_event_id
             or change.absolute_day > note.absolute_day):
         raise ValueError("Inscription survey requires a local, current closure")
+    if reading.text.frame_key == "gate_closed" and (change.visibility != "public" or change.year <= 0):
+        raise ValueError("Gate survey requires a dated public closure")
     endpoints = (change.render_params.get("from_location_id"), change.render_params.get("to_location_id"))
     if order.destination not in endpoints or order.other_end not in endpoints:
         raise ValueError("Inscription survey refers to another crossing")
@@ -161,7 +184,7 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
     for note in records.values():
         if note.kind == "adventure_rescued" and (pair := rescue_pair(note)):
             rescues[pair] = note
-        if note.kind == "adventure_arrived":
+        if note.kind == "adventure_arrived" or journey_origin(note):
             arrivals[note.record_id] = note
         if note.kind in ("route_blocked", "route_reopened"):
             route_id = note.render_params.get("route_id")
@@ -176,8 +199,8 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
         previous = last.get(item.artifact_id)
         if previous and previous.absolute_day >= note.absolute_day:
             raise ValueError("Out of order inscription study")
-        arrival = _survey_evidence(note, reading, arrivals)
-        expected = [key for key in (acquisition, previous.record_id if previous else None, closure, arrival) if key]
+        expected = [key for key in (acquisition, previous.record_id if previous else None, closure) if key]
+        expected.extend(_survey_evidence(world, note, reading, arrivals))
         expected.extend(_access_evidence(note, rescues))
         if note.cause_event_ids != expected:
             raise ValueError("Inscription study disagrees with its evidence")

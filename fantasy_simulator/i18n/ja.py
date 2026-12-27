@@ -205,6 +205,10 @@ TEXT_JA: Dict[str, str] = {
     "study.memory": "  {name}がこの文から覚えた語は「{word}」。",
     "study.source": "{site}の断片　{year}年の原文　{text}",
     "study.road_clue": "手掛かりは、銘文から読み取れた「{word}」の一語。",
+    "study.gate_clue": "銘に「{word}」とあるが、どの道にあったかは不明。"
+                       "{year}年{month}月{day}日に{via}（現名）方面から到着。"
+                       "通行止めの記録は{closed_year}年{closed_month}月{closed_day}日。",
+    "study.journey_clue": "手掛かりは「{word}」の一語。{year}年{month}月{day}日に{via}（現名）からここへ来た。",
     "study.local_clue": "手掛かりは「{word}」の一語と、{year}年{month}月{day}日にここへ来たときの道の記憶。",
     "study.before_leaving": "{name}が見つけた銘文に道の手掛かり。今日なら{action}で帰りを1日遅らせ、"
                             "{destination}への道を調べられます。",
