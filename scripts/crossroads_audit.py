@@ -11,7 +11,10 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from fantasy_simulator.adventure.constants import CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY, CHOICE_RETREAT
-from fantasy_simulator.app.crossroads import OPENING_DAYS, new_crossroads, opening_repairs, opening_surveys, send_mira
+from fantasy_simulator.app.crossroads import (
+    OPENING_DAYS, new_crossroads, opening_repairs, opening_surveys, opening_work_orders, send_mira,
+)
+from fantasy_simulator.app.transport_plans import start_survey_repair
 from fantasy_simulator.app.inscription_studies import study_inscription
 from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.i18n import set_locale
@@ -71,7 +74,9 @@ def _outcome(sim: Simulator, start: int) -> dict[str, Any]:
     }
 
 
-def measure(sim: Simulator, route: str | None, policy: str | None) -> dict[str, Any]:
+def measure(
+    sim: Simulator, route: str | None, policy: str | None, *, cautious_work: bool = False,
+) -> dict[str, Any]:
     """Use one fresh or restored post-survey world, and replay the first pause independently."""
     start = sim.elapsed_days
     end = start + OPENING_DAYS
@@ -81,10 +86,19 @@ def measure(sim: Simulator, route: str | None, policy: str | None) -> dict[str, 
         "surveys": [e.primary_actor_id for e in notes], "clues": [e.render_params["clue_root"] for e in notes],
     }
     shipment = None
+    if route is None and cautious_work:
+        raise ValueError("A survey order needs a road")
     if route is not None:
-        plan, = [p for p in opening_repairs(sim) if p.order.route_id == route]
+        plans = opening_repairs(sim)
+        plan, = [p for p in plans if p.order.route_id == route]
         row["forecast"] = plan.to_dict()
-        shipment = send_mira(sim, plan.order).adventure_id
+        if cautious_work:
+            offer, = [o for o in opening_work_orders(sim, plans) if o.forecast.order == plan.order]
+            row["cautious_work"] = offer.cautious_work.to_dict(plan)
+            row["survey_id"] = offer.survey_id
+            shipment = start_survey_repair(sim, offer, cautious_work=True).adventure_id
+        else:
+            shipment = send_mira(sim, plan.order).adventure_id
     sim.advance_until_decision(OPENING_DAYS)
     saved = sim.to_dict()
     replay = Simulator.from_dict(deepcopy(saved))
@@ -102,15 +116,18 @@ def measure(sim: Simulator, route: str | None, policy: str | None) -> dict[str, 
 def trials(pilot: bool) -> Iterator[dict[str, Any]]:
     for readers in (SURVEYS[:3] if pilot else SURVEYS):
         initial = survey_path(readers)
-        routes = [p.order.route_id for p in opening_repairs(initial)]
+        plans = opening_repairs(initial)
+        selected = plans[-1:] if pilot else plans
+        orders = [(p.order.route_id, False) for p in selected]
+        orders.extend((o.forecast.order.route_id, True) for o in opening_work_orders(initial, selected))
         snapshot = initial.to_dict()
-        for route in (routes[-1:] if pilot else routes):
-            delegated = measure(Simulator.from_dict(deepcopy(snapshot)), route, None)
+        for route, cautious in orders:
+            delegated = measure(Simulator.from_dict(deepcopy(snapshot)), route, None, cautious_work=cautious)
             yield delegated
             # A journey may not offer a decision. Do not count three hypothetical choices.
             if not pilot and any(a["actor"] == "mira" for a in delegated["answers"]):
                 for policy in POLICIES:
-                    yield measure(Simulator.from_dict(deepcopy(snapshot)), route, policy)
+                    yield measure(Simulator.from_dict(deepcopy(snapshot)), route, policy, cautious_work=cautious)
         yield measure(initial, None, None)
 
 
@@ -125,6 +142,7 @@ def main() -> None:
         for row in trials(args.pilot):
             print(json.dumps(row, ensure_ascii=False), file=stream, flush=True)
             totals["runs"] += 1
+            totals["cautious_orders"] += int("cautious_work" in row)
             totals["matched"] += int(all(row[k] for k in ("roundtrip", "matched", "continued")))
             totals["repairs"] += len(row["repairs"])
             totals["witnessed"] += sum(bool(h["witness"]) for h in row["repairs"])

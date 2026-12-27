@@ -18,6 +18,17 @@ def test_survey_opens_an_alternate_plan_and_the_reader_actually_crosses_it():
     assert row["roundtrip"] and row["matched"] and row["continued"]
 
 
+def test_survey_orders_add_one_day_even_when_there_was_no_pause():
+    row = measure(survey_path(("ivo",)), "route_009", None, cautious_work=True)
+    plan = row["cautious_work"]
+    assert row["survey_id"] and not row["answers"]
+    assert plan["opening_day"] == row["forecast"]["opening_days"]["uninterrupted"] + 1
+    assert list(plan["home_days"].values()) == [53]
+    work, = row["repairs"]
+    assert work["day"] == plan["opening_day"] and work["witness"] == "ivo"
+    assert row["roundtrip"] and row["matched"] and row["continued"]
+
+
 def test_explicit_choice_is_replayed_from_the_paused_original_approach():
     row = measure(survey_path(()), "route_002", "proceed_cautiously")
     answer, = row["answers"]
