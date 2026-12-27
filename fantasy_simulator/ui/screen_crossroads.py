@@ -90,23 +90,26 @@ def _name(sim: Simulator, key: str) -> str:
     return actor.name
 
 
-def _show_plan(sim: Simulator, ctx: UIContext, number: int, plan: RepairForecast, risk: WorkHazards) -> None:
+def _show_plan(sim: Simulator, ctx: UIContext, number: int, plan: RepairForecast, risk: float | None,
+               opening: int) -> None:
     site = sim.world.location_name(plan.order.destination)
-    opening = plan.opening_day()
     if not plan.waiting:
         ctx.out.print_line(f"{number}. " + repair_lines(sim.world, plan)[0])
     for party in plan.waiting:
         home = party.home_day(opening)
         ctx.out.print_line(f"{number}. " + tr("crossroads.route", name=party.name, site=site,
-                                              risk=risk_percent(risk.uninterrupted)))
-        if party.days_left:
-            arrival = tr("repair.arrival", day=home) if home else tr("repair.missed")
-            ctx.out.print_dim("   " + tr("crossroads.days", due=party.days_left, opens=opening, home=arrival))
+                                              risk=risk_percent(risk)))
+        if not party.days_left:
+            line = tr("repair.today")
+        elif home is None:
+            line = tr("crossroads.too_late", due=party.days_left, opens=opening)
         else:
-            ctx.out.print_dim("   " + tr("repair.today"))
+            line = tr("crossroads.days", due=party.days_left, opens=opening, home=tr("repair.arrival", day=home))
+        ctx.out.print_dim("   " + line)
 
 
-def _compare(sim: Simulator, ctx: UIContext, plans: list[RepairForecast], risks: list[WorkHazards]) -> None:
+def _compare(sim: Simulator, ctx: UIContext, plans: list[RepairForecast], risks: list[WorkHazards],
+             careful: list[SurveyRepair]) -> None:
     """Stay in inspection mode until an explicit return. No input here buys a road."""
     while True:
         index = _get_numeric_choice(tr("crossroads.review", count=len(plans)), len(plans), ctx, retry=True)
@@ -115,10 +118,27 @@ def _compare(sim: Simulator, ctx: UIContext, plans: list[RepairForecast], risks:
         plan = plans[index]
         title, *details = repair_lines(sim.world, plan, include_opening=False)
         ctx.out.print_line(f"{index + 1}. {title}")
-        ctx.out.print_wrapped(tr("study.hazard_scope"))
-        ctx.out.print_wrapped(work_plan(plan, risks[index]))
+        ctx.out.print_line(tr("crossroads.risk_scope"))
+        ctx.out.print_line(work_plan(plan, risks[index]))
         for detail in details:
-            ctx.out.print_wrapped(detail)
+            ctx.out.print_line(detail)
+        for offer in careful:
+            if offer.forecast.order == plan.order:
+                work = offer.cautious_work
+                ctx.out.print_line(tr("crossroads.survey_estimate", day=work.transport.objective_day,
+                                      risk=risk_percent(work.hazard_percent)))
+
+
+def _show_work_orders(sim: Simulator, ctx: UIContext, offers: list[SurveyRepair], first: int) -> None:
+    if not offers:
+        return
+    ctx.out.print_dim(tr("crossroads.survey_order"))
+    for number, offer in enumerate(offers, first):
+        if offer.forecast.waiting:
+            work = offer.cautious_work
+            _show_plan(sim, ctx, number, offer.forecast, work.hazard_percent, work.transport.objective_day)
+        else:
+            show_cautious_work(sim, ctx, [offer], number)
 
 
 def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) -> int | SurveyRepair | None:
@@ -132,20 +152,20 @@ def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) ->
         out.print_heading(tr("crossroads.stock", name=_name(sim, "mira"), silver=ROAD_SILVER))
         out.print_dim(tr("crossroads.estimate"))
         for i, plan in enumerate(plans, 1):
-            _show_plan(sim, ctx, i, plan, risks[i - 1])
+            _show_plan(sim, ctx, i, plan, risks[i - 1].uninterrupted, plan.opening_day())
         out.print_line(f"{len(plans) + 1}. " + tr("crossroads.wait", days=OPENING_DAYS))
         for number, option in enumerate(surveys, len(plans) + 2):
             if option.clue_root:
                 word = lesson_word(option.reading, option.clue_root)
                 out.print_line(f"{number}. " + tr("crossroads.inspect", name=_name(sim, option.reader_id), word=word))
         out.print_line(f"{review}. " + tr("crossroads.details"))
-        show_cautious_work(sim, ctx, careful, review + 1)
+        _show_work_orders(sim, ctx, careful, review + 1)
         index = _get_numeric_choice(tr("crossroads.prompt"), review + len(careful), ctx, retry=True)
         if index is not None and index >= review:
             return careful[index - review]
         if index != review - 1:
             break
-        _compare(sim, ctx, plans, risks)
+        _compare(sim, ctx, plans, risks, careful)
     if index is not None and index > len(plans):
         study = study_inscription(sim, surveys[index - len(plans) - 1])
         out.print_line(render_event_record(study, world=sim.world))
