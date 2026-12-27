@@ -25,6 +25,11 @@ class AdventureObjective:
     sought_asset: str | None = None
     study_estate: str | None = None
 
+    @property
+    def work_pace(self) -> str:
+        """A survey can change how the crew works without slowing its travel."""
+        return "cautious" if self.cargo and self.cargo.cautious_work else self.pace
+
     def validate(self) -> None:
         if self.purpose not in ("explore", "rescue", "transport", "study") or self.pace not in PACE_DURATION:
             raise ValueError("Unknown adventure purpose or pace")
@@ -80,6 +85,8 @@ class AdventureObjective:
         else:
             if self.cargo.repair is None:
                 result["cargo"].pop("repair")
+            if not self.cargo.cautious_work:
+                result["cargo"].pop("cautious_work")
             if self.cargo.survey_id is None:
                 result["cargo"].pop("survey_id")
         return result

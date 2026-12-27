@@ -11,15 +11,16 @@ from .screen_simulation import Simulator
 from ..app.archive_visits import archive_visits
 from ..app.crossroads import (
     JOURNEYS, LEGACY_YEARS, OPENING_DAYS,
-    crossroads_legacy, new_crossroads, opening_hazards, opening_repairs, opening_surveys, send_mira,
+    crossroads_legacy, new_crossroads, opening_hazards, opening_repairs, opening_surveys,
+    opening_work_orders, send_mira,
 )
 from ..app.inscription_studies import study_inscription
-from ..app.transport_plans import RepairForecast, WorkHazards
+from ..app.transport_plans import RepairForecast, SurveyRepair, WorkHazards, start_survey_repair
 from ..app.writers import writer_history
 from ..world_event.rendering import render_event_record
 from .inscription_presenter import inscription_lines, lesson_word, repair_loan_lines, survey_hint
 from .screen_adventures import prompt_adventure_option
-from .screen_cargo import repair_lines, risk_percent, work_plan
+from .screen_cargo import repair_lines, risk_percent, show_cautious_work, work_plan
 from .screen_input import _get_numeric_choice
 from .screen_studies import print_writer_history
 from .ui_context import UIContext
@@ -120,9 +121,10 @@ def _compare(sim: Simulator, ctx: UIContext, plans: list[RepairForecast], risks:
             ctx.out.print_wrapped(detail)
 
 
-def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) -> int | None:
+def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) -> int | SurveyRepair | None:
     out = ctx.out
     surveys = opening_surveys(sim)
+    careful = opening_work_orders(sim, plans)
     risks = [opening_hazards(sim, plan) for plan in plans]
     review = len(plans) + 2 + len(surveys)
     while True:
@@ -137,7 +139,10 @@ def _pick_action(sim: Simulator, ctx: UIContext, plans: list[RepairForecast]) ->
                 word = lesson_word(option.reading, option.clue_root)
                 out.print_line(f"{number}. " + tr("crossroads.inspect", name=_name(sim, option.reader_id), word=word))
         out.print_line(f"{review}. " + tr("crossroads.details"))
-        index = _get_numeric_choice(tr("crossroads.prompt"), review, ctx, retry=True)
+        show_cautious_work(sim, ctx, careful, review + 1)
+        index = _get_numeric_choice(tr("crossroads.prompt"), review + len(careful), ctx, retry=True)
+        if index is not None and index >= review:
+            return careful[index - review]
         if index != review - 1:
             break
         _compare(sim, ctx, plans, risks)
@@ -174,13 +179,15 @@ def play_opening(sim: Simulator, ctx: UIContext) -> None:
         index = _pick_action(sim, ctx, plans)
         if index is None:
             return
-        if index <= len(plans):
+        if isinstance(index, SurveyRepair) or index <= len(plans):
             break
     else:
         return
     start, first_event = sim.elapsed_days, len(sim.world.event_records)
     shipment = None
-    if index < len(plans):
+    if isinstance(index, SurveyRepair):
+        shipment = start_survey_repair(sim, index, cautious_work=True).adventure_id
+    elif index < len(plans):
         order = plans[index].order
         shipment = send_mira(sim, order).adventure_id
     _follow_days(sim, ctx, OPENING_DAYS)

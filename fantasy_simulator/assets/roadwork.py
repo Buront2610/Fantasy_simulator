@@ -130,7 +130,9 @@ def require_survey(note: WorldEventRecord | None, order: RepairOrder, departure:
 def _validate_survey_dispatch(
     start: WorldEventRecord, records: dict[str, WorldEventRecord], current: dict[str, str],
 ) -> None:
-    survey = identifier(start.render_params["survey_id"], "repair survey")
+    if "cautious_work" in start.render_params and start.render_params["cautious_work"] is not True:
+        raise ValueError("Invalid survey work instruction")
+    survey = identifier(start.render_params.get("survey_id"), "repair survey")
     order = RepairOrder.from_dict(start.render_params.get("repair", {}))
     if (survey not in start.cause_event_ids or order.closure_event_id not in start.cause_event_ids
             or current.get(order.route_id) != order.closure_event_id):
@@ -146,7 +148,7 @@ def validate_road_history(
     seen = set()
     for record in records.values():
         params = record.render_params
-        if record.kind == "adventure_started" and "survey_id" in params:
+        if record.kind == "adventure_started" and ("survey_id" in params or "cautious_work" in params):
             _validate_survey_dispatch(record, records, current)
         if record.kind in ("route_blocked", "route_reopened"):
             if isinstance(route := params.get("route_id"), str):

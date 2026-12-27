@@ -84,6 +84,8 @@ def _cargo_manifest(world: World, run: Any) -> str:
     else:
         state = tr(f"cargo.state_{cargo.state}")
     if cargo.repair is not None:
+        if cargo.cautious_work:
+            state += tr("repair.cautious_work")
         return tr("repair.manifest", quantity=cargo.quantity, state=state,
                   destination=world.location_name(run.destination), other=world.location_name(cargo.repair.other_end))
     return tr("cargo.manifest", resource=tr(f"assets.kind_{cargo.resource}"), quantity=cargo.quantity, state=state)

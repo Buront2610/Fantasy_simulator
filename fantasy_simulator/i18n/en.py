@@ -261,7 +261,19 @@ TEXT_EN: Dict[str, str] = {
         "Uninterrupted work {normal}. If asked, “{fast}” means day {early} at {quick} risk, "
         "“{safe}” means day {late} at {careful}."
     ),
-    "study.repair_pick": "Choose a carrier to see the estimate, or leave blank to return > ",
+    "study.careful_benefit": "With a survey you can request extra care when you commission repairs.",
+    "study.careful_hint": (
+        "Use the survey to spend one more day on the work. Travel speed and silver cost stay the same. "
+        "If the crew asks for a decision on site, you can change the plan or let them proceed cautiously."
+    ),
+    "study.careful_option": (
+        "{carrier} ({source}) at {place} toward {other}. Without a stop for orders, opens day {day}, risk {risk}."
+    ),
+    "study.careful_home": "Expected return for {name} — {when}",
+    "study.careful_confirm": "Extra care requested. Without a stop for orders, opens day {day}, risk {risk}.",
+    "study.repair_pick": "Choose a worker and plan for an estimate, or leave blank to return > ",
+    "repair.cautious_work": " · extra care requested at dispatch",
+    "choice.basis_survey": "The survey led to orders to take extra care on site",
     "study.prompt": "Pick an action, or leave blank to return > ",
     "crossroads.inspect": "{name} follows “{word}” to scout a new road (1 day)",
     "crossroads.title": "Three pieces of moon silver, two roads home",

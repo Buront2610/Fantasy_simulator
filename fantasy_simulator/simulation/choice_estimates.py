@@ -50,6 +50,8 @@ def first_work_estimate(
     """An uninterrupted arrival starts work that day. A decision takes the next tick."""
     start = tick + travel.approach_days + int(option is not None)
     schedule = AdventureSchedule(start, tick, travel.handling, tick + travel.budget, travel.budget, travel.budget)
+    if run.objective is not None:
+        schedule.segment_mode = run.objective.work_pace
     return estimate_option(world, run, schedule, option, start)
 
 
@@ -65,7 +67,7 @@ def estimate_option(
         action = "cleanup" if is_local_repair(run) else "home"
         return OptionEstimate(action, days, count * days, schedule.remaining_provisions(tick + days, count), limit)
 
-    scheduled = replace(schedule, segment_mode=segment_mode(option) if option is not None else "standard")
+    scheduled = replace(schedule, segment_mode=segment_mode(option) if option is not None else schedule.segment_mode)
     scheduled.plan_next("exploring", tick)
     due = scheduled.next_step_tick
     limit = scheduled.limit_at(due, count)

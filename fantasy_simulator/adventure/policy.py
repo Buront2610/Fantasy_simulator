@@ -163,7 +163,9 @@ class AdventurePolicyEngine:
     def default_option_for_context(self, context: str) -> str:
         if self.run.objective is not None:
             if context == "approach":
-                return (CHOICE_PROCEED_CAUTIOUSLY if self.run.objective.pace == "cautious" else CHOICE_PRESS_ON)
+                if self.run.objective.work_pace == "cautious":
+                    return CHOICE_PROCEED_CAUTIOUSLY
+                return CHOICE_PRESS_ON
             return CHOICE_WITHDRAW
         if context == "approach":
             defaults = {

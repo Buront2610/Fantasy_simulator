@@ -109,6 +109,24 @@ def risk_percent(value: float | None) -> str:
     return f"{value:.1f}%" if value is not None else "—"
 
 
+def show_cautious_work(sim: Any, ctx: UIContext, offers: list[SurveyRepair], first: int) -> None:
+    if not offers:
+        return
+    ctx.out.print_wrapped(tr("study.careful_hint"))
+    for index, offer in enumerate(offers, first):
+        plan = offer.cautious_work
+        order = offer.forecast.order
+        day = plan.transport.objective_day
+        label = tr("study.careful_option", carrier=offer.carrier, place=sim.world.location_name(order.destination),
+                   other=sim.world.location_name(order.other_end), source=tr(f"cargo.source_{offer.source_kind}"),
+                   day=day, risk=risk_percent(plan.hazard_percent))
+        ctx.out.print_wrapped(f"{index}. {label}")
+        for party in offer.forecast.waiting:
+            home = party.home_day(day)
+            when = tr("repair.arrival", day=home) if home else tr("repair.missed")
+            ctx.out.print_wrapped(tr("study.careful_home", name=party.name, when=when), indent=4)
+
+
 def request_survey_repair(sim: Any, ctx: UIContext, offers: list[SurveyRepair]) -> bool:
     ctx.out.print_wrapped(tr("study.hazard_scope"))
     for index, offer in enumerate(offers, 1):
@@ -121,18 +139,20 @@ def request_survey_repair(sim: Any, ctx: UIContext, offers: list[SurveyRepair]) 
         ctx.out.print_wrapped(work_plan(offer.forecast, offer.hazard_percent), indent=4)
         for line in details:
             ctx.out.print_wrapped(line, indent=4)
-    selected = _get_numeric_choice(tr("study.repair_pick"), len(offers), ctx=ctx, retry=True)
+    show_cautious_work(sim, ctx, offers, len(offers) + 1)
+    selected = _get_numeric_choice(tr("study.repair_pick"), 2 * len(offers), ctx=ctx, retry=True)
     if selected is None:
         return False
-    offer = offers[selected]
+    cautious = selected >= len(offers)
+    offer = offers[selected % len(offers)]
     order = offer.forecast.order
     load = (sim.world.get_character_by_id(offer.carrier_id), "moon_silver", offer.source_kind, ROAD_SILVER)
-    return _confirm_transport(sim, ctx, load, order.destination, order, offer=offer)
+    return _confirm_transport(sim, ctx, load, order.destination, order, offer=offer, cautious_work=cautious)
 
 
 def _confirm_transport(
     sim: Any, ctx: UIContext, load: tuple[Any, str, str, int], destination: str, order: RepairOrder | None,
-    *, offer: SurveyRepair | None = None,
+    *, offer: SurveyRepair | None = None, cautious_work: bool = False,
 ) -> bool:
     carrier, resource, source_kind, available = load
     try:
@@ -151,6 +171,10 @@ def _confirm_transport(
         if forecast and not offer:
             ctx.out.print_line(tr("study.hazard_scope"))
             ctx.out.print_line(work_plan(forecast, repair_hazards(sim, carrier, source_kind, forecast)))
+    if offer and cautious_work:
+        estimate = offer.cautious_work.transport
+        ctx.out.print_wrapped(tr("study.careful_confirm", day=estimate.objective_day,
+                                 risk=risk_percent(offer.cautious_work.hazard_percent)))
     if estimate.on_site:
         ctx.out.print_line(tr("repair.local_estimate", place=sim.world.location_name(destination),
                               day=estimate.objective_day, done=estimate.completion_day, budget=estimate.budget))
@@ -173,7 +197,7 @@ def _confirm_transport(
         quantity = ROAD_SILVER
     try:
         if offer:
-            run = start_survey_repair(sim, offer)
+            run = start_survey_repair(sim, offer, cautious_work=cautious_work)
         else:
             run = sim.start_cargo_transport(carrier.char_id, destination, resource, quantity,
                                             source_kind=source_kind, repair=order)

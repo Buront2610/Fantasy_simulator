@@ -120,7 +120,7 @@ def _describe_option(world: World, option: StudyOption) -> str:
         if option.departure_id:
             plan += "  " + tr("study.delay")
         hint = survey_hint(world, option.reading, option.clue_root, option.arrival_id, option.survey.closure_event_id)
-        return plan + "  " + hint
+        return plan + "  " + hint + "  " + tr("study.careful_benefit")
     if option.pupil_id and option.taught_root:
         pupil = world.get_character_by_id(option.pupil_id)
         if pupil:

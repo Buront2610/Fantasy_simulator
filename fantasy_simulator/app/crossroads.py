@@ -15,7 +15,8 @@ from .campaign import campaign_world
 from .inscription_studies import StudyOption, _copy_on_arrival, study_options
 from .relief import rescue_calls, start_rescue
 from .transport_plans import (
-    RepairForecast, WorkHazards, cargo_destinations, cargo_options, repair_hazards, surveyed_orders,
+    RepairForecast, SurveyRepair, WorkHazards, cargo_destinations, cargo_options, repair_hazards, surveyed_orders,
+    surveyed_repairs,
 )
 
 # The two couriers still own their cargo after dropping it off. Only Mira has silver.
@@ -116,6 +117,14 @@ def _survey_id(sim: Simulator, order: RepairOrder) -> str | None:
     home_road = any(order.destination == home and order.other_end == target for _, home, target in JOURNEYS)
     report = None if home_road else surveyed_orders(sim.world).get(order)
     return report.record_id if report else None
+
+
+def opening_work_orders(sim: Simulator, plans: list[RepairForecast]) -> list[SurveyRepair]:
+    """Only quote the surveyed alternatives Mira can fund from her own depot stock."""
+    available = {offer.forecast.order: offer for offer in surveyed_repairs(sim)
+                 if offer.carrier_id == "mira" and offer.source_kind == "site"}
+    return [available[plan.order] for plan in plans if plan.order in available
+            and _survey_id(sim, plan.order) == available[plan.order].survey_id]
 
 
 def opening_hazards(sim: Simulator, plan: RepairForecast) -> WorkHazards:

@@ -74,6 +74,8 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
             params["cause_event_id"] = repair.closure_event_id
         if cargo.survey_id:
             params.update(survey_id=cargo.survey_id, cause_event_ids=[cargo.survey_id])
+            if cargo.cautious_work:
+                params["cautious_work"] = True
         if is_local_repair(run):
             return "events.local_repair_departure.summary", params
         return "events.repair_departure.summary", params
@@ -140,10 +142,10 @@ class AdventureStartMixin:
 
     def start_cargo_transport(self, carrier_id: str, destination: str, resource: str, quantity: int,
                               *, source_kind: str = "character", repair: RepairOrder | None = None,
-                              survey_id: str | None = None) -> AdventureRun:
+                              survey_id: str | None = None, cautious_work: bool = False) -> AdventureRun:
         from .cargo_dispatch import start_transport
         return start_transport(self, carrier_id, destination, resource, quantity, source_kind=source_kind,
-                               repair=repair, survey_id=survey_id)
+                               repair=repair, survey_id=survey_id, cautious_work=cautious_work)
 
     @restore_start_rng_on_failure
     def _maybe_start_adventure(self, year_fraction: float = 1.0) -> None:
@@ -234,7 +236,7 @@ class AdventureStartMixin:
             )
             run.schedule = AdventureSchedule.begin(self.elapsed_days + 1, work_days, len(members),
                                                    route_days=route_days)
-            run.schedule.segment_mode = objective.pace
+            run.schedule.segment_mode = objective.work_pace
             initialize_itinerary(self.world, run, self.elapsed_days + 1)
             asset_operations = load_cargo(self.world, run, self.elapsed_days + 1)
             for member in members:

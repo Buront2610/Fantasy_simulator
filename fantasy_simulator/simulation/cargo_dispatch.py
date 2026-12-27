@@ -12,14 +12,15 @@ from .adventure_transaction import restore_start_rng_on_failure
 @restore_start_rng_on_failure
 def start_transport(sim: Any, carrier_id: str, destination: str, resource: str, quantity: int,
                     *, source_kind: str = "character", repair: RepairOrder | None = None,
-                    survey_id: str | None = None) -> AdventureRun:
+                    survey_id: str | None = None, cautious_work: bool = False) -> AdventureRun:
     if sim.adventure_steps_per_year <= 0:
         raise ValueError("Adventure progression is disabled")
     carrier = sim.world.get_character_by_id(carrier_id)
     location = sim.world.get_location_by_id(destination)
     if carrier is None or location is None:
         raise ValueError("Unknown carrier or delivery destination")
-    cargo = CargoLoad(resource, quantity, source_kind, repair=repair, survey_id=survey_id)
+    cargo = CargoLoad(resource, quantity, source_kind, repair=repair, survey_id=survey_id,
+                      cautious_work=cautious_work)
     run = cargo_run(carrier, location, sim.world.year, cargo, adventure_id=generate_adventure_id(sim.id_rng))
     sim._commit_adventure_start(run, [carrier])
     return run

@@ -36,6 +36,8 @@ def default_reason_key(run: AdventureRunLike) -> str:
         return f"policy_{run.policy}"
     if pending.context == "depth":
         return "choice.basis_depth"
+    if run.objective.cargo and run.objective.cargo.cautious_work:
+        return "choice.basis_survey"
     return f"choice.basis_{run.objective.pace}"
 
 

@@ -182,12 +182,12 @@ class FantasyAppService:
                         "choices": sim.get_pending_adventure_choices()}
             return {"adventure_id": result.adventure_id, "days_advanced": 0}
         if name == "start_survey_repair":
-            if set(command) != {"command", "offer"}:
+            if set(command) - {"cautious_work"} != {"command", "offer"}:
                 raise ValueError("Expected a single survey repair offer")
             offer = next((v for v in surveyed_repairs(sim) if _matches_offer(v.to_dict(), command["offer"])), None)
             if offer is None:
                 raise ValueError("Unknown or stale survey repair")
-            run = start_survey_repair(sim, offer)
+            run = start_survey_repair(sim, offer, cautious_work=command.get("cautious_work", False))
             return {"adventure_id": run.adventure_id, "days_advanced": 0}
         options = study_options(sim)
         if name == "get_inscription_studies":

@@ -1,10 +1,13 @@
 """Save-boundary checks tying each shipment to actual ledger transfers."""
 
+from dataclasses import replace
 from typing import Any
 
 from ..assets.models import AssetRef
-from ..world_event.queries import recent_record
+from ..world_event.queries import recent_record, recent_records
 from .cargo import return_holder
+from .choices import segment_mode
+from .constants import CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY
 from .roadwork import assigned_repair
 
 
@@ -35,6 +38,8 @@ def validate_cargo_shipment(world: Any, run: Any) -> None:
     source = owner if cargo.source_kind == "character" else AssetRef("site", run.origin)
     _require_transfer(world, run, "load", owner, source, owner)
     _validate_order(world, run, cargo)
+    if cargo.cautious_work and run.state in ("traveling", "waiting_for_choice", "exploring"):
+        _validate_survey_schedule(world, run)
     delivery = world.assets.operations.get(f"cargo:{run.adventure_id}:deliver")
     if cargo.state == "delivered":
         if cargo.repair is None:
@@ -48,12 +53,41 @@ def validate_cargo_shipment(world: Any, run: Any) -> None:
         _require_transfer(world, run, "return", owner, owner, return_holder(run, owner))
 
 
+def _validate_survey_schedule(world: Any, run: Any) -> None:
+    """Only the carrier's recorded approach decision may supersede the signed order."""
+    schedule = run.schedule
+    expected = run.objective.work_pace
+    if run.state == "waiting_for_choice":
+        prompt = run.pending_choice
+        if prompt is None or prompt.context != "approach" or prompt.default_option != CHOICE_PROCEED_CAUTIOUSLY:
+            raise ValueError("Pending work decision disagrees with survey orders")
+    if run.state == "exploring":
+        for record in recent_records(world.event_records, run.related_event_ids):
+            if record.kind != "adventure_choice":
+                continue
+            params = record.render_params
+            chosen = params.get("selected_option")
+            if (params.get("adventure_id") != run.adventure_id or params.get("choice_context") != "approach"
+                    or params.get("default_option") != CHOICE_PROCEED_CAUTIOUSLY
+                    or chosen not in (CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY)):
+                raise ValueError("Invalid decision on surveyed work")
+            expected = segment_mode(chosen)
+    if schedule is None or schedule.segment_mode != expected:
+        raise ValueError("Work pace disagrees with survey orders")
+    if run.state != "traveling":
+        planned = replace(schedule)
+        planned.plan_next(run.state, schedule.last_tick)
+        if schedule.next_step_tick != planned.next_step_tick:
+            raise ValueError("Working time disagrees with survey orders")
+
+
 def _validate_order(world: Any, run: Any, cargo: Any) -> None:
     load = world.assets.operations[f"cargo:{run.adventure_id}:load"]
     record = recent_record(world.event_records, load["event_id"])
     order = cargo.repair
     if (record is None or record.kind != "adventure_started" or record.primary_actor_id != run.character_id
             or record.location_id != run.origin or record.render_params.get("survey_id") != cargo.survey_id
+            or record.render_params.get("cautious_work", False) is not cargo.cautious_work
             or record.render_params.get("repair") != (order.to_dict() if order is not None else None)):
         raise ValueError("Shipment disagrees with its original authorization")
     if order is None:

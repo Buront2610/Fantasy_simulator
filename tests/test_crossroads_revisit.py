@@ -126,3 +126,36 @@ def test_report_survives_the_carrier_leaving_the_depot_during_the_survey(locale,
         assert tr("crossroads.unavailable") in ctx.out.text
         assert ctx.out.text.count(tr("crossroads.details")) == 1
         assert ctx.inp.read_line() == "1"
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_use_ivos_report_to_plan_an_extra_day_of_work_without_delaying_travel(locale):
+    with use_locale(locale):
+        fast, careful = new_crossroads(), new_crossroads()
+        play_opening(fast, _ctx("5", "3"))
+        ctx = _ctx("5", "7")
+        play_opening(careful, ctx)
+        assert tr("study.careful_hint") in ctx.out.text
+        assert "7. " in ctx.out.text and "Eastwatch Tower" in ctx.out.text
+        assert "11.3%" in ctx.out.text
+        for game, day, home in ((fast, 23, 52), (careful, 24, 53)):
+            repair, = game.world.get_events_by_kind("adventure_road_repaired")
+            assert repair.absolute_day == 31 + day
+            assert repair.render_params["survey_id"] in repair.cause_event_ids
+            assert repair.render_params["quantity"] == 3
+            if game.elapsed_days < 31 + home:
+                game.advance_days(31 + home - game.elapsed_days)
+            ivo, = (trip for trip in game.world.completed_adventures if trip.character_id == "ivo")
+            assert ivo.outcome == "safe_return" and ivo.schedule.last_tick == 31 + home
+        assert tr("study.careful_home", name=tr("crossroads.ivo"),
+                  when=tr("repair.arrival", day=53)) in ctx.out.text
+
+
+def test_compare_or_cancel_after_a_survey_without_authorizing_work():
+    game = new_crossroads()
+    play_opening(game, _ctx("5", ""))
+    before = deepcopy(game.to_dict())
+    ctx = _ctx("6", "3", "", "")
+    play_opening(game, ctx)
+    assert tr("study.careful_hint") in ctx.out.text
+    assert before == game.to_dict()

@@ -11,6 +11,7 @@ from ..adventure.roadwork import available_repairs
 from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER, RepairOrder
 from ..character_model.life_stages import can_depart
+from ..simulation.adventure_travel import TransportEstimate
 from ..simulation.cargo_dispatch import cargo_run
 from ..simulation.choice_estimates import first_work_estimate
 from ..simulation.transport_plans import RepairForecast
@@ -65,19 +66,52 @@ class WorkHazards:
     proceed_cautiously: float | None
 
 
-def repair_hazards(
-    sim: Simulator, carrier: Character, source: str, forecast: RepairForecast, *, survey_id: str | None = None,
-) -> WorkHazards:
+def _preview_run(
+    sim: Simulator, carrier: Character, source: str, forecast: RepairForecast, survey_id: str | None,
+    *, cautious_work: bool = False,
+) -> AdventureRun:
     destination = sim.world.get_location_by_id(forecast.order.destination)
     if destination is None:
         raise ValueError("Missing repair destination")
-    cargo = CargoLoad("moon_silver", ROAD_SILVER, source, repair=forecast.order, survey_id=survey_id)
-    run = cargo_run(carrier, destination, sim.world.year, cargo, adventure_id="preview")
+    cargo = CargoLoad("moon_silver", ROAD_SILVER, source, repair=forecast.order, survey_id=survey_id,
+                      cautious_work=cautious_work)
+    return cargo_run(carrier, destination, sim.world.year, cargo, adventure_id="preview")
+
+
+def repair_hazards(
+    sim: Simulator, carrier: Character, source: str, forecast: RepairForecast, *, survey_id: str | None = None,
+) -> WorkHazards:
+    run = _preview_run(sim, carrier, source, forecast, survey_id)
 
     def percent(option: str | None) -> float | None:
         return first_work_estimate(sim.world, run, forecast.transport, sim.elapsed_days + 1, option).hazard_percent
 
     return WorkHazards(percent(None), percent(CHOICE_PRESS_ON), percent(CHOICE_PROCEED_CAUTIOUSLY))
+
+
+@dataclass(frozen=True)
+class PlannedWork:
+    transport: TransportEstimate
+    hazard_percent: float | None
+
+    def to_dict(self, forecast: RepairForecast) -> dict[str, Any]:
+        opening = self.transport.objective_day
+        return {
+            "handling": self.transport.handling, "hazard_percent": self.hazard_percent,
+            "opening_day": opening, "completion_day": self.transport.completion_day,
+            "home_days": {party.adventure_id: party.home_day(opening) for party in forecast.waiting},
+        }
+
+
+def _cautious_work(
+    sim: Simulator, carrier: Character, source: str, forecast: RepairForecast, survey_id: str,
+) -> PlannedWork:
+    run = _preview_run(sim, carrier, source, forecast, survey_id, cautious_work=True)
+    travel = forecast.transport
+    work = first_work_estimate(sim.world, run, travel, sim.elapsed_days + 1, None)
+    if work.action != "work" or work.days is None:
+        raise ValueError("Missing work schedule for surveyed repair")
+    return PlannedWork(travel._replace(handling=work.days), work.hazard_percent)
 
 
 @dataclass(frozen=True)
@@ -90,9 +124,13 @@ class SurveyRepair:
     forecast: RepairForecast
     elapsed_days: int
     hazard_percent: WorkHazards
+    cautious_work: PlannedWork
 
     def to_dict(self) -> dict[str, Any]:
-        return {**vars(self), "forecast": self.forecast.to_dict(), "hazard_percent": asdict(self.hazard_percent)}
+        return {
+            **vars(self), "forecast": self.forecast.to_dict(), "hazard_percent": asdict(self.hazard_percent),
+            "cautious_work": self.cautious_work.to_dict(self.forecast),
+        }
 
 
 def surveyed_repairs(sim: Simulator) -> list[SurveyRepair]:
@@ -113,13 +151,15 @@ def surveyed_repairs(sim: Simulator) -> list[SurveyRepair]:
                 options.append(SurveyRepair(
                     note.record_id, note.render_params["reader"], actor.char_id, actor.name, source,
                     forecast, sim.elapsed_days, repair_hazards(sim, actor, source, forecast, survey_id=note.record_id),
+                    _cautious_work(sim, actor, source, forecast, note.record_id),
                 ))
     return sorted(options, key=lambda item: item.forecast.opening_day())
 
 
-def start_survey_repair(sim: Simulator, offer: SurveyRepair) -> AdventureRun:
+def start_survey_repair(sim: Simulator, offer: SurveyRepair, *, cautious_work: bool = False) -> AdventureRun:
     if offer not in surveyed_repairs(sim):
         raise ValueError("Stale survey repair")
     order = offer.forecast.order
     return sim.start_cargo_transport(offer.carrier_id, order.destination, "moon_silver", ROAD_SILVER,
-                                     source_kind=offer.source_kind, repair=order, survey_id=offer.survey_id)
+                                     source_kind=offer.source_kind, repair=order, survey_id=offer.survey_id,
+                                     cautious_work=cautious_work)

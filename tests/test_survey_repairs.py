@@ -116,6 +116,8 @@ def test_offer_cannot_be_repriced_substituted_or_replayed_after_a_day(game):
     before = deepcopy(game.to_dict())
     for receipt in (dict(original, survey_id="other"), dict(original, carrier_id="ivo"),
                     dict(original, forecast=dict(forecast, quantity=3.0)), dict(original, elapsed_days=True),
+                    dict(original, cautious_work=dict(original["cautious_work"], handling=2.0)),
+                    dict(original, cautious_work=True),
                     dict(original, resource="salt"), dict(original, hazard_percent={"uninterrupted": 0.0})):
         with pytest.raises(ValueError):
             api.handle_command(dict(command, offer=receipt))
@@ -235,9 +237,7 @@ def _assert_worksite_reports(world, run, facts):
     assert all("withdrew" not in line and "引き返" not in line for line in run.detail_log)
 
 
-@pytest.mark.parametrize("seed, state, wound", [(1, "delivered", "none"), (3, "returned", "injured"),
-                                                (0, "stranded", "dying")])
-def test_survey_can_be_used_by_a_local_worker_instead_of_a_courier(game, seed, state, wound):
+def _add_local_worker(game, seed):
     distant, = surveyed_repairs(game)
     site_id = distant.forecast.order.destination
     worker = Character("Nia", 24, "Female", "Human", "Warrior", char_id="nia", location_id=site_id)
@@ -248,6 +248,14 @@ def test_survey_can_be_used_by_a_local_worker_instead_of_a_courier(game, seed, s
     world.assets.transfer_stock("moon_silver", site, site, owner, site, 3,
                                 operation_id="local-supply", tick=game.elapsed_days)
     game.rng.seed(seed)
+    return distant, worker, owner, site
+
+
+@pytest.mark.parametrize("seed, state, wound", [(1, "delivered", "none"), (3, "returned", "injured"),
+                                                (0, "stranded", "dying")])
+def test_survey_can_be_used_by_a_local_worker_instead_of_a_courier(game, seed, state, wound):
+    distant, worker, owner, site = _add_local_worker(game, seed)
+    world = game.world
     ui = Simulator.from_dict(deepcopy(game.to_dict()))
     api = FantasyAppService(game)
     local, far = api.handle_command({"command": "get_inscription_studies"}).data["repairs"]
@@ -280,3 +288,151 @@ def test_survey_can_be_used_by_a_local_worker_instead_of_a_courier(game, seed, s
         assert not loaded.assets.stocks.get(("moon_silver", owner, site))
     else:
         assert not repair_history(loaded) and loaded.assets.stocks["moon_silver", owner, site] == 3
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_plan_cautious_work_before_an_uninterrupted_trip(game, locale):
+    with use_locale(locale):
+        other = Simulator.from_dict(deepcopy(game.to_dict()))
+        api = FantasyAppService(game)
+        before = deepcopy(game.to_dict())
+        offer, = api.handle_command({"command": "get_inscription_studies"}).data["repairs"]
+        forecast = offer["forecast"]
+        plan = offer["cautious_work"]
+        assert plan["opening_day"] == forecast["opening_days"]["uninterrupted"] + 1
+        assert plan["hazard_percent"] < offer["hazard_percent"]["uninterrupted"]
+        ctx = _ctx("5", "2", "")
+        assert not show_studies(game, ctx) and before == game.to_dict()
+        assert tr("study.careful_hint") in ctx.out.text
+        assert f"{plan['hazard_percent']:.1f}%" in ctx.out.text
+        result = api.handle_command({"command": "start_survey_repair", "offer": offer, "cautious_work": True})
+        assert result.data["days_advanced"] == 0
+        assert show_studies(other, _ctx("5", "2", "1")) and other.to_dict() == game.to_dict()
+        run = game.world.get_adventure_by_id(result.data["adventure_id"])
+        assert run.objective.cargo.cautious_work and run.objective.pace == "standard"
+        assert tr("repair.cautious_work") in _cargo_manifest(game.world, run)
+        assert game.world.get_event_by_id(run.related_event_ids[0]).render_params["cautious_work"] is True
+        game.advance_days(forecast["transport"]["outbound"] + 1)
+        assert not game.get_pending_adventure_choices()
+        assert run.state == "exploring" and run.schedule.segment_mode == "cautious"
+        policy = AdventurePolicyEngine(run)
+        actual = hazard_threshold(policy.compute_injury_chance(policy.party_members(game.world)))
+        assert round(actual * 100, 1) == plan["hazard_percent"]
+        assert run.schedule.next_step_tick == offer["elapsed_days"] + plan["opening_day"]
+        resumed = Simulator.from_dict(json.loads(json.dumps(game.to_dict())))
+        game.advance_days(1)
+        assert run.objective.cargo.state == "in_transit"
+        game.advance_days(60)
+        resumed.advance_days(61)
+        assert game.to_dict() == resumed.to_dict() and run.is_resolved
+        assert run.objective.cargo.state == "delivered"
+        history, = repair_history(game.world)
+        assert history.reopening.absolute_day == offer["elapsed_days"] + plan["opening_day"]
+        assert run.schedule.last_tick == offer["elapsed_days"] + plan["completion_day"]
+
+
+@pytest.mark.parametrize("choice, mode", [(None, "cautious"), ("press_on", "swift"), ("retreat", "standard")])
+def test_change_or_follow_survey_orders_on_arrival(game, choice, mode):
+    game.rng.seed(4)
+    offer, = surveyed_repairs(game)
+    run = start_survey_repair(game, offer, cautious_work=True)
+    game.advance_days(1 + offer.forecast.transport.outbound)
+    assert run.pending_choice.default_option == "proceed_cautiously"
+    assert game.resolve_adventure_choice(run.adventure_id, choice)
+    assert run.schedule.segment_mode == mode
+    if choice == "retreat":
+        assert run.state == "returning"
+    else:
+        assert run.state == "exploring"
+    resumed = Simulator.from_dict(deepcopy(game.to_dict()))
+    game.advance_days(60)
+    resumed.advance_days(60)
+    assert game.to_dict() == resumed.to_dict()
+    if choice == "retreat":
+        assert run.objective.cargo.state == "returned" and silver(game) == 3
+
+
+def test_only_a_verified_survey_can_prearrange_caution(game):
+    before = deepcopy(game.to_dict())
+    offer, = surveyed_repairs(game)
+    order = offer.forecast.order
+    api = FantasyAppService(game)
+    command = {"command": "start_survey_repair", "offer": offer.to_dict()}
+    for flag in (0, 1, None, "yes"):
+        with pytest.raises(ValueError):
+            api.handle_command(dict(command, cautious_work=flag))
+    with pytest.raises(ValueError):
+        game.start_cargo_transport(offer.carrier_id, order.destination, "moon_silver", 3,
+                                   source_kind=offer.source_kind, repair=order, cautious_work=True)
+    assert before == game.to_dict()
+    run = start_survey_repair(game, offer, cautious_work=True)
+    record = game.world.get_event_by_id(run.related_event_ids[0])
+    assert record.render_params.pop("cautious_work") is True
+    with pytest.raises(ValueError):
+        game.to_dict()
+
+
+@pytest.mark.parametrize("caution, outcome", [(False, "safe_return"), (True, "stranded")])
+def test_survey_can_buy_safety_at_the_price_of_missing_the_last_day(game, caution, outcome):
+    game.rng.seed(2)
+    game.advance_days(5)
+    day = game.elapsed_days
+    offer, = surveyed_repairs(game)
+    party, = offer.forecast.waiting
+    assert party.days_left == offer.forecast.opening_day() == 23
+    assert party.home_day(23) == 52
+    assert offer.cautious_work.to_dict(offer.forecast)["home_days"] == {party.adventure_id: None}
+    run = start_survey_repair(game, offer, cautious_work=caution)
+    game.advance_days(55)
+    assert run.objective.cargo.state == "delivered"
+    history, = repair_history(game.world)
+    assert history.reopening.absolute_day == day + (24 if caution else 23)
+    ivo = game.world.get_adventure_by_id(party.adventure_id)
+    assert ivo.outcome == outcome
+    assert ivo.schedule.last_tick == day + (24 if caution else 52)
+
+
+def test_local_worker_can_use_the_report_and_never_takes_a_trip(game):
+    _add_local_worker(game, 1)
+    near, far = surveyed_repairs(game)
+    plan = near.cautious_work
+    assert plan.transport.on_site and plan.transport.objective_day == 4
+    assert near.carrier_id == "nia" and far.carrier_id == "mira"
+    ctx = _ctx("5", "3", "1")
+    assert show_studies(game, ctx)
+    run = game.world.active_adventures[-1]
+    assert run.character_id == "nia" and run.objective.cargo.cautious_work
+    game.advance_days(3)
+    assert run.state == "exploring" and run.schedule.segment_mode == "cautious"
+    resume = Simulator.from_dict(deepcopy(game.to_dict()))
+    game.advance_days(2)
+    resume.advance_days(2)
+    assert game.to_dict() == resume.to_dict() and run.is_resolved
+    assert silver(game) == 3 and run.objective.cargo.state == "delivered"
+    history, = repair_history(game.world)
+    assert history.reopening.absolute_day == near.elapsed_days + plan.transport.objective_day
+    assert run.schedule.last_tick == near.elapsed_days + plan.transport.completion_day
+    assert all(game.world.get_event_by_id(key).kind != "adventure_travel" for key in run.related_event_ids)
+
+
+@pytest.mark.parametrize("phase", ["traveling", "waiting_for_choice", "exploring", "press_on", "duration"])
+def test_saved_work_must_follow_the_survey_or_the_actual_override(game, phase):
+    if phase in ("waiting_for_choice", "press_on"):
+        game.rng.seed(4)
+    offer, = surveyed_repairs(game)
+    run = start_survey_repair(game, offer, cautious_work=True)
+    if phase != "traveling":
+        game.advance_days(1 + offer.forecast.transport.outbound)
+    if phase == "press_on":
+        assert game.resolve_adventure_choice(run.adventure_id, phase)
+    assert run.state == ("exploring" if phase in ("press_on", "duration") else phase)
+    data = deepcopy(game.to_dict())
+    saved, = (r for r in data["world"]["active_adventures"] if r["adventure_id"] == run.adventure_id)
+    if phase == "waiting_for_choice":
+        saved["pending_choice"]["default_option"] = "press_on"
+    elif phase == "duration":
+        saved["schedule"]["next_step_tick"] -= 1
+    else:
+        saved["schedule"]["segment_mode"] = "cautious" if phase == "press_on" else "swift"
+    with pytest.raises(ValueError):
+        Simulator.from_dict(data)

@@ -236,7 +236,17 @@ TEXT_JA: Dict[str, str] = {
         "そのまま作業 {normal}　判断が出た場合は「{fast}」{early}日目・{quick} ／ "
         "「{safe}」{late}日目・{careful}"
     ),
-    "study.repair_pick": "誰に頼む？　番号で見積もりを確認、空欄で戻る > ",
+    "study.careful_benefit": "調べておくと、修復を頼むときに慎重な工事を指定できます。",
+    "study.careful_hint": (
+        "調査票を使い、作業にもう一日かける案です。往復の速さと月銀の量は同じです。"
+        "現地で判断を求められたら、任せると慎重に進めます。指示の変更もできます。"
+    ),
+    "study.careful_option": "{carrier}（{source}）　{place}から{other}へ。判断なしなら{day}日目に開通、危険は{risk}。",
+    "study.careful_home": "その場合の{name}の帰着見込み　{when}",
+    "study.careful_confirm": "作業は慎重に。判断なしなら開通は{day}日目、危険は{risk}です。",
+    "study.repair_pick": "誰にどう頼む？　番号で見積もりを確認、空欄で戻る > ",
+    "repair.cautious_work": "・当初の指示は慎重に作業",
+    "choice.basis_survey": "調査票をもとに慎重に作業すると決めていた",
     "study.prompt": "何をする？　番号で選択、空欄で戻る > ",
     "crossroads.inspect": "{name}が「{word}」を頼りに別の道を探す（1日）",
     "crossroads.title": "月銀三つ、帰り道は二つ",
