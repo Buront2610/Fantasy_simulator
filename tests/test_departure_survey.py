@@ -15,6 +15,7 @@ from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.ui.screen_simulation import _build_default_world
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.ui.screen_watch import show_watch, watch_lines
+from tests.support.study_day import FAILURES, verify_reading_retry
 from tests.test_adventure_decisions import _ctx
 
 
@@ -160,3 +161,9 @@ def test_paid_delay_is_explicit_in_service_and_cannot_be_replayed(sim):
     with pytest.raises(ValueError, match="study option"):
         api.handle_command(command)
     assert after == sim.to_dict()
+
+
+@pytest.mark.parametrize("method", FAILURES)
+def test_interrupted_reading_can_be_retried(sim, method, monkeypatch):
+    option, = departure_surveys(sim)
+    verify_reading_retry(sim, lambda g: study_inscription(g, option), method, monkeypatch)

@@ -14,9 +14,9 @@ from ..adventure.objective import AdventureObjective
 from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..character_model.life_stages import can_depart, can_participate
 from ..i18n import tr
-from ..world_event.api import WorldEventRecorderPort
+from ..simulation.study_day import study_day
 from ..world_language.inscriptions import ReadingSession
-from ..simulation.adventure_transaction import restore_rng, restore_start_rng_on_failure, snapshot_rng
+from ..simulation.adventure_transaction import restore_start_rng_on_failure
 from ..simulation.adventure_travel import TransportEstimate, estimate_transport
 
 if TYPE_CHECKING:
@@ -134,11 +134,7 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str | None) -> Adven
         ledger = deepcopy(world.assets)
         recover_original(ledger, params, visit.student_id, visit.destination, sim.elapsed_days + 1)
     key = "events.archive_consulted.summary" if word else "events.archive_revisited.summary"
-    recorder = WorldEventRecorderPort(world)
-    snapshot = recorder.snapshot(include_index=False)
-    notifications = list(sim.pending_notifications)
-    state = snapshot_rng(sim.id_rng)
-    try:
+    with study_day(sim):
         record = sim._record_world_event(
             tr(key, **params), kind="archive_consulted", location_id=visit.destination,
             primary_actor_id=visit.student_id, cause_event_ids=[visit.note_id], summary_key=key, render_params=params,
@@ -146,12 +142,6 @@ def consult_copy(sim: Simulator, visit: ArchiveVisit, word: str | None) -> Adven
         if ledger is not None:
             ledger.bind_event(params.get("asset_operations", []), record.record_id)
             world.assets = ledger
-    except Exception:
-        recorder.restore(snapshot)
-        restore_rng(sim.id_rng, state)
-        sim.pending_notifications[:] = notifications
-        raise
-    sim.advance_until_decision(1)
     return record
 
 

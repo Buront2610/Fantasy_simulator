@@ -23,6 +23,7 @@ from fantasy_simulator.world_history.retention import compact_world_history
 from fantasy_simulator.language.state import LanguageEvolutionRecord
 from fantasy_simulator.world_language.inscriptions import read_inscription, reading_for
 from fantasy_simulator.world_language.studies import saved_reading
+from tests.support.study_day import FAILURES, verify_reading_retry
 from tests.test_adventure_decisions import _ctx
 from tests.test_crossroads import silver
 
@@ -241,14 +242,18 @@ def test_incomplete_clues_need_a_personal_arrival_but_road_itself_is_sufficient(
     assert Simulator.from_dict(game.to_dict()).to_dict() == game.to_dict()
 
 
-def test_local_work_is_not_evidence_of_an_approach_to_another_closed_road(game):
-    tess, mira = _hand_fragment_to_mira(game)
-    site = AssetRef("site", tess.site_id)
-    owner = AssetRef("character", mira.char_id)
+def _start_summit_work(game, site_id, mira):
+    site, owner = AssetRef("site", site_id), AssetRef("character", mira.char_id)
     game.world.assets.transfer_stock("moon_silver", site, site, owner, site, 3,
                                      operation_id="local-supply", tick=game.elapsed_days)
-    order, other = available_repairs(game.world, [tess.site_id])
-    job = game.start_cargo_transport(mira.char_id, tess.site_id, "moon_silver", 3, source_kind="site", repair=order)
+    order, other = available_repairs(game.world, [site_id])
+    job = game.start_cargo_transport(mira.char_id, site_id, "moon_silver", 3, source_kind="site", repair=order)
+    return job, other
+
+
+def test_local_work_is_not_evidence_of_an_approach_to_another_closed_road(game):
+    tess, mira = _hand_fragment_to_mira(game)
+    job, other = _start_summit_work(game, tess.site_id, mira)
     game.advance_days(6)
     assert job.objective.cargo.state == "delivered"
     loaded = Simulator.from_dict(game.to_dict())
@@ -511,3 +516,31 @@ def test_author_can_recall_a_whole_translation_after_grammar_drift_but_another_r
     author.known_languages.clear()
     assert reading_for(world, item, author).proficiency < 75
     assert reading_for(world, item, author).words == option.reading.words
+
+
+@pytest.mark.parametrize("method", FAILURES)
+def test_interrupted_reading_can_be_retried(game, method, monkeypatch):
+    option = opening_surveys(game)[1]
+    verify_reading_retry(game, lambda g: study_inscription(g, option), method, monkeypatch)
+
+
+def test_no_free_notes_when_time_cannot_move(game, monkeypatch):
+    option = opening_surveys(game)[0]
+    before = deepcopy(game.to_dict())
+    monkeypatch.setattr(game, "advance_until_decision", lambda count: 0)
+    with pytest.raises(ValueError, match="exactly one day"):
+        study_inscription(game, option)
+    assert game.to_dict() == before
+
+
+def test_another_workers_road_opens_and_consumes_silver_just_once_after_retry(game, monkeypatch):
+    tess, _ = opening_surveys(game)
+    mira = game.world.get_character_by_id("mira")
+    mira.location_id = tess.site_id
+    job, other = _start_summit_work(game, tess.site_id, mira)
+    game.advance_days(2)
+    assert job.objective.cargo.state == "in_transit"
+    option = next(o for o in study_options(game) if o.reader_id == "ivo")
+    verify_reading_retry(game, lambda g: study_inscription(g, option), "_run_adventure_phase", monkeypatch)
+    assert job.objective.cargo.state == "delivered"
+    assert available_repairs(game.world, [tess.site_id]) == [other]

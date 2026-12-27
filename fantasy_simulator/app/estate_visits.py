@@ -9,6 +9,7 @@ from ..adventure.estate import estate_reference
 from ..adventure.objective import AdventureObjective
 from ..adventure.routing import capture_travel_network
 from ..i18n import tr
+from ..simulation.study_day import study_day
 from ..world_event.injury import death_subject
 from ..world_language.estates import estate_page
 from ..world_language.inscriptions import ReadingSession
@@ -103,10 +104,10 @@ def copy_estate(sim: Simulator, visit: EstateVisit) -> AdventureRun | WorldEvent
         raise ValueError("No legible original here")
     params, causes = page
     key = "events.estate_recorded.summary"
-    note = sim._record_world_event(
-        tr(key, **params), kind="inscription_studied", location_id=visit.destination,
-        primary_actor_id=visit.reader_id, cause_event_ids=list(causes), summary_key=key,
-        render_params=dict(params, player_action=True),
-    )
-    sim.advance_until_decision(1)
+    with study_day(sim):
+        note = sim._record_world_event(
+            tr(key, **params), kind="inscription_studied", location_id=visit.destination,
+            primary_actor_id=visit.reader_id, cause_event_ids=list(causes), summary_key=key,
+            render_params=dict(params, player_action=True),
+        )
     return note

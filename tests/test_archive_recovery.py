@@ -20,6 +20,7 @@ from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.ui.screen_watch import watch_lines
 from fantasy_simulator.world_history.retention import compact_world_history
 from fantasy_simulator.world_language.inscriptions import learned_words
+from tests.support.study_day import FAILURES, verify_reading_retry
 from tests.test_adventure_decisions import _ctx
 from tests.test_adventure_routes import advance_due
 
@@ -298,3 +299,9 @@ def test_battle_death_proves_loss_only_for_the_defeated_writer(lost, writer_lost
     loaded = Simulator.from_dict(sim.to_dict())
     assert battle.record_id in {e.record_id for e in writer_history(loaded, "ivo").events}
     assert _item(loaded).custodian == AssetRef("character", "mira")
+
+
+@pytest.mark.parametrize("method", FAILURES)
+def test_interrupted_reading_can_be_retried(family, method, monkeypatch):
+    visit = _offer(family, local=True)
+    verify_reading_retry(family, lambda g: consult_copy(g, visit, "close"), method, monkeypatch)

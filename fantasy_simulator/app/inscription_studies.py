@@ -11,6 +11,7 @@ from ..assets.roadwork import RepairOrder
 from ..character import Character
 from ..character_model.life_stages import can_participate
 from ..i18n import tr
+from ..simulation.study_day import study_day
 from ..world_event.injury import rescue_pair
 from ..world_language.inscriptions import InscriptionReading, ReadingSession
 from ..world_language.studies import survey_root
@@ -299,13 +300,13 @@ def study_inscription(sim: Simulator, option: StudyOption) -> WorldEventRecord:
     if option not in study_options(sim):
         raise ValueError("Inscription study is no longer available")
     run = sim.world.get_adventure_by_id(option.departure_id) if option.departure_id else None
-    note = _write_note(sim, option, requested=True)
-    if run and run.itinerary and run.schedule:
-        # Spend the day here. The usual travel step charges provisions and replans against tomorrow's roads.
-        trip = run.itinerary
-        trip.active_leg = None
-        trip.remaining_legs = []
-        trip.departure_tick = trip.arrival_tick = None
-        run.schedule.next_step_tick = sim.elapsed_days + 1
-    sim.advance_until_decision(1)
+    with study_day(sim):
+        note = _write_note(sim, option, requested=True)
+        if run and run.itinerary and run.schedule:
+            # Spend the day here. The usual travel step charges provisions and replans against tomorrow's roads.
+            trip = run.itinerary
+            trip.active_leg = None
+            trip.remaining_legs = []
+            trip.departure_tick = trip.arrival_tick = None
+            run.schedule.next_step_tick = sim.elapsed_days + 1
     return note

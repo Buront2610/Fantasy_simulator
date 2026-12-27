@@ -16,6 +16,7 @@ from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.ui.screen_simulation import _build_default_world
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.world_history.retention import compact_world_history
+from tests.support.study_day import FAILURES, verify_reading_retry
 from tests.test_adventure_decisions import _ctx
 
 
@@ -254,3 +255,19 @@ def test_the_dead_can_leave_a_source_but_cannot_be_its_next_reader(found, duel):
     note["render_params"]["reader"] = deceased.name
     with pytest.raises(ValueError, match="after death"):
         Simulator.from_dict(state)
+
+
+@pytest.mark.parametrize("method", FAILURES)
+def test_interrupted_reading_can_be_retried(found, method, monkeypatch):
+    sim, _, reader, _ = _estate(found)
+    plan = next(v for v in estate_visits(sim) if v.reader_id == reader.char_id)
+    verify_reading_retry(sim, lambda g: copy_estate(g, plan), method, monkeypatch)
+
+
+def test_reading_can_be_retried_across_a_year_end(found, monkeypatch):
+    sim, _, reader, _ = _estate(found)
+    year = sim.world.year
+    sim.advance_days(sim.world.days_per_year - sim.elapsed_days - 1)
+    plan = next(v for v in estate_visits(sim) if v.reader_id == reader.char_id)
+    verify_reading_retry(sim, lambda g: copy_estate(g, plan), "advance_until_decision", monkeypatch)
+    assert (sim.world.year, sim.current_month, sim.current_day) == (year + 1, 1, 1)
