@@ -200,3 +200,22 @@ def test_overflow_protects_new_receipt_even_when_all_older_records_are_required(
     assert [row.record_id for row in world.event_records] == ["old", "new", "last"]
     assert world.get_event_by_id("optional") is None
     assert world._event_index.record_ids == {"old", "new", "last"}
+
+
+def test_emergency_overflow_refills_each_affected_location_just_like_reload():
+    world = World()
+    world.MAX_EVENT_RECORDS = 13
+    sites = list(world.grid.values())[:2]
+    for i in range(13):
+        world.record_event(WorldEventRecord(
+            record_id=f"m{i}", kind="era_shifted" if i == 0 else "meeting", year=1000,
+            location_id=sites[0].id, render_params={"endpoint_location_ids": [site.id for site in sites]},
+        ))
+    assert all(site.recent_event_ids == [f"m{i}" for i in range(1, 13)] for site in sites)
+    # The oldest is required. Evict the second, which is still visible in both lists.
+    world.record_event(WorldEventRecord(record_id="other", kind="meeting", year=1001))
+    assert world.get_event_by_id("m1") is None
+    expected = ["m0", *[f"m{i}" for i in range(2, 13)]]
+    assert all(site.recent_event_ids == expected for site in sites)
+    world.rebuild_recent_event_ids()
+    assert all(site.recent_event_ids == expected for site in sites)

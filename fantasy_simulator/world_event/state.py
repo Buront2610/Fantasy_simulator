@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Callable, Dict, List, Mapping, Optional, Protocol, Set
 
 from .models import WorldEventRecord
-from .index import location_ids_for_record
+from .index import RECENT_EVENT_LIMIT, location_ids_for_record, recent_ids_by_location
 from .record_updates import (
     archive_pruned_causes,
     event_record_with_normalized_location_references,
@@ -111,7 +111,7 @@ def append_canonical_event_record(
         if location is None:
             continue
         location.recent_event_ids.append(stored_record.record_id)
-        location.recent_event_ids = location.recent_event_ids[-12:]
+        location.recent_event_ids = location.recent_event_ids[-RECENT_EVENT_LIMIT:]
 
     if len(event_records) <= max_event_records:
         return stored_record
@@ -161,13 +161,10 @@ def _trim_overflow(
     surviving_ids = {row.record_id for row in event_records}
     if existing_record_ids is not None:
         existing_record_ids.intersection_update(surviving_ids)
-    for location in grid.values():
-        if location.recent_event_ids:
-            location.recent_event_ids = [
-                record_id
-                for record_id in location.recent_event_ids
-                if record_id in surviving_ids
-            ]
+    # An older protected record can become visible again when a newer one is evicted.
+    affected = {site.id: site for site in grid.values() if not evicted.isdisjoint(site.recent_event_ids)}
+    for key, ids in recent_ids_by_location(event_records, affected).items():
+        affected[key].recent_event_ids = ids
 
 
 def clone_default_event_impact_rules() -> Dict[str, Dict[str, int]]:

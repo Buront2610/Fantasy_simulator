@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Callable, Iterable, List, Mapping, MutableSequence, Protocol, Sequence
 
 from ..world_event.models import WorldEventRecord
-from ..world_event.index import location_ids_for_record
+from ..world_event.index import RECENT_EVENT_LIMIT, recent_ids_by_location
 from ..world_event.record_updates import event_record_with_normalized_location_references
 
 
@@ -33,7 +33,7 @@ def rebuild_recent_event_ids(
     locations: Iterable[SupportsRecentEvents],
     location_index: Mapping[str, SupportsRecentEvents],
     event_records: MutableSequence[WorldEventRecord],
-    max_recent_event_ids: int = 12,
+    max_recent_event_ids: int = RECENT_EVENT_LIMIT,
 ) -> None:
     """Rebuild derived per-location recent event IDs from canonical records.
 
@@ -54,14 +54,9 @@ def rebuild_recent_event_ids(
         record = event_record_with_normalized_location_references(record, normalize_indexed_location_id)
         if record != original_record:
             event_records[index] = record
-        for attached_location_id in location_ids_for_record(record):
-            attached_location = location_index.get(attached_location_id)
-            if attached_location is None:
-                continue
-            attached_location.recent_event_ids.append(record.record_id)
 
-    for location in locations:
-        location.recent_event_ids = location.recent_event_ids[-max_recent_event_ids:]
+    for key, ids in recent_ids_by_location(event_records, location_index, max_recent_event_ids).items():
+        location_index[key].recent_event_ids = ids
 
 
 def normalize_after_load(

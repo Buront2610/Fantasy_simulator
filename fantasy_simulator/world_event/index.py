@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, Iterable, List, Sequence, Set, Tuple
 
 from .models import LOCATION_TAG_PREFIX, WorldEventRecord
 
@@ -34,6 +34,28 @@ def location_ids_for_record(record: WorldEventRecord) -> List[str]:
             add_location_id(impact.get("target_id"))
 
     return location_ids
+
+
+RECENT_EVENT_LIMIT = 12
+
+
+def recent_ids_by_location(
+    records: Sequence[WorldEventRecord], location_ids: Iterable[str], limit: int = RECENT_EVENT_LIMIT,
+) -> dict[str, list[str]]:
+    """Return the tail of each requested site's surviving records in report order."""
+    result: dict[str, list[str]] = {key: [] for key in location_ids}
+    pending = set(result)
+    for record in reversed(records):
+        if not pending:
+            break
+        for key in location_ids_for_record(record):
+            if key in pending:
+                result[key].append(record.record_id)
+                if len(result[key]) == limit:
+                    pending.remove(key)
+    for ids in result.values():
+        ids.reverse()
+    return result
 
 
 def _event_signature(records: List[WorldEventRecord]) -> Tuple[Tuple[int, str], ...]:
