@@ -219,7 +219,7 @@ def resolve_journey_event(
         old_location=world.location_name(old_location_id),
         destination=destination.name,
         region_type=tr_term(destination.region_type),
-        road_event=road_event,
+        road_event=tr(road_event_params["road_event_key"]) if "road_event_key" in road_event_params else road_event,
     )
     char.add_history(tr(
         "history_travelled",

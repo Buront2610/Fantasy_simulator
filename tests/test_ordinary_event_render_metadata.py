@@ -3,11 +3,12 @@ import random
 import pytest
 
 from fantasy_simulator.character import Character
+from fantasy_simulator.content.world_data import JOURNEY_EVENTS
 from fantasy_simulator.world_event.models import WorldEventRecord
 from fantasy_simulator.world_event.rendering import render_event_record
 from fantasy_simulator.events import EventSystem
 from fantasy_simulator.events.activity import resolve_journey_event
-from fantasy_simulator.i18n import get_locale, set_locale
+from fantasy_simulator.i18n import get_locale, set_locale, tr, use_locale
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.world import World
@@ -134,6 +135,25 @@ def test_journey_event_renders_from_stable_ids_after_cross_locale_save_load(tmp_
         set_locale(previous_locale)
 
 
+@pytest.mark.parametrize("locale", ["ja", "en"])
+@pytest.mark.parametrize("index", range(len(JOURNEY_EVENTS)))
+def test_journey_uses_the_same_language_on_the_road_and_in_the_record(locale, index):
+    class RoadChoice(_FixedRng):
+        def choice(self, values):
+            return values[index] if list(values) == JOURNEY_EVENTS else super().choice(values)
+
+    with use_locale(locale):
+        world = World()
+        char = _make_char("Alice")
+        world.add_character(char)
+        result = EventSystem().event_journey(char, world, rng=RoadChoice())
+        key = f"journey_road_event_{index}"
+        assert result.metadata["render_params"]["road_event_key"] == key
+        assert tr(key) in result.description
+        record = Simulator(world, seed=0)._record_event(result, location_id=char.location_id)
+        assert tr(key) in render_event_record(record, locale=locale, world=world, strict=True)
+
+
 def test_journey_custom_road_event_uses_raw_fallback_without_blank_render(tmp_path):
     previous_locale = get_locale()
     set_locale("ja")
@@ -152,6 +172,7 @@ def test_journey_custom_road_event_uses_raw_fallback_without_blank_render(tmp_pa
         record, rendered = _save_load_record(result, world, tmp_path, location_id=char.location_id)
 
         assert record.summary_key == "events.journey.summary"
+        assert "crossed a haunted bridge" in result.description
         assert "road_event_key" not in record.render_params
         assert record.render_params["road_event"] == "crossed a haunted bridge"
         assert "crossed a haunted bridge" in rendered
