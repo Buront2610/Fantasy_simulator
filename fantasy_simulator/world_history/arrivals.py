@@ -53,5 +53,6 @@ def _consecutive_stops(prior: WorldEventRecord, arrival: WorldEventRecord) -> bo
         previous = prior.render_params.get("step", 0)
         return prior.kind == "adventure_started" and type(previous) is int and previous == 0
     previous = prior.render_params.get("step")
-    return (prior.kind in ("adventure_travel", "adventure_route_blocked")
+    # A verified crossing is recorded after the travel report at the same stop and step.
+    return (prior.kind in ("adventure_travel", "adventure_route_blocked", "adventure_repaired_crossing")
             and type(previous) is int and previous == step - 1)

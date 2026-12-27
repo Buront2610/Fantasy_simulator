@@ -155,6 +155,8 @@ def _arrival_witness(world: World, base: StudyOption, clue: str) -> StudyOption 
     for event in reversed(history):
         if event.location_id != base.site_id or event.primary_actor_id != base.reader_id:
             continue
+        if base.departure_id and event.render_params.get("adventure_id") != base.departure_id:
+            continue
         approach = recorded_approach(event, history)
         if approach and world.get_location_by_id(approach.origin) is not None:
             return replace(base, arrival_id=event.record_id,

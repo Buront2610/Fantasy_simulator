@@ -88,6 +88,7 @@ def survey_root(reading: InscriptionReading) -> str | None:
 
 def _survey_evidence(
     world: Any, note: WorldEventRecord, reading: InscriptionReading, arrivals: dict[str, WorldEventRecord],
+    source: WorldEventRecord | None,
 ) -> list[str]:
     params = note.render_params
     gate = reading.text.frame_key == "gate_closed" and params.get("survey") is not None
@@ -102,11 +103,12 @@ def _survey_evidence(
         if params.get("arrival_id") is not None:
             raise ValueError("Unexpected arrival for a direct road reading")
         return []
-    return _arrival_evidence(world, note, arrivals, gate=gate)
+    return _arrival_evidence(world, note, arrivals, gate=gate, source=source)
 
 
 def _arrival_evidence(
     world: Any, note: WorldEventRecord, arrivals: dict[str, WorldEventRecord], *, gate: bool,
+    source: WorldEventRecord | None,
 ) -> list[str]:
     params = note.render_params
     key = identifier(params.get("arrival_id"), "survey arrival")
@@ -114,6 +116,12 @@ def _arrival_evidence(
     if (not arrival or arrival.location_id != note.location_id or arrival.primary_actor_id != note.primary_actor_id
             or arrival.absolute_day > note.absolute_day):
         raise ValueError("Inscription clue requires a previous arrival by the reader")
+    # A survey on the first day after discovery delays this very expedition.
+    # The same reader may subsequently return and inspect the gate on a different trip.
+    if (gate and source and source.kind == "adventure_discovery" and note.absolute_day == source.absolute_day + 1
+            and (arrival.kind != "adventure_arrived" or arrival.absolute_day > source.absolute_day
+                 or arrival.render_params.get("adventure_id") != source.render_params.get("adventure_id"))):
+        raise ValueError("Gate approach disagrees with the expedition that found the inscription")
     if gate or arrival.kind == "journey":
         approach = recorded_approach(arrival, world.event_records)
         if not approach or world.get_location_by_id(approach.origin) is None:
@@ -186,10 +194,9 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
             rescues[pair] = note
         if note.kind == "adventure_arrived" or journey_origin(note):
             arrivals[note.record_id] = note
-        if note.kind in ("route_blocked", "route_reopened"):
-            route_id = note.render_params.get("route_id")
-            if isinstance(route_id, str):
-                changes[route_id] = note
+        if (note.kind in ("route_blocked", "route_reopened")
+                and isinstance(route_id := note.render_params.get("route_id"), str)):
+            changes[route_id] = note
         if note.kind != "inscription_studied":
             continue
         reading = saved_reading(note)
@@ -200,7 +207,8 @@ def validate_studies(world: Any, records: dict[str, WorldEventRecord], *, charac
         if previous and previous.absolute_day >= note.absolute_day:
             raise ValueError("Out of order inscription study")
         expected = [key for key in (acquisition, previous.record_id if previous else None, closure) if key]
-        expected.extend(_survey_evidence(world, note, reading, arrivals))
+        source = records.get(acquisition) if acquisition else None
+        expected.extend(_survey_evidence(world, note, reading, arrivals, source))
         expected.extend(_access_evidence(note, rescues))
         if note.cause_event_ids != expected:
             raise ValueError("Inscription study disagrees with its evidence")

@@ -6,10 +6,12 @@ from random import Random
 import pytest
 
 from fantasy_simulator.adventure import CHOICE_PROCEED_CAUTIOUSLY
+from fantasy_simulator.adventure.roadwork import available_repairs
 from fantasy_simulator.app import FantasyAppService
 from fantasy_simulator.app.exploration import exploration_leaders, exploration_options, start_exploration
 from fantasy_simulator.app.inscription_studies import departure_surveys, study_inscription, study_options
 from fantasy_simulator.app.watch import advance_until_watch
+from fantasy_simulator.assets.models import AssetRef
 from fantasy_simulator.events import EventSystem
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.simulation import Simulator
@@ -17,13 +19,17 @@ from fantasy_simulator.ui.inscription_presenter import lesson_word
 from fantasy_simulator.ui.screen_simulation import _build_default_world
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.world_history.retention import compact_world_history
-from fantasy_simulator.world_language.inscriptions import reading_for
+from fantasy_simulator.world_language.inscriptions import inscribe_new_caches, reading_for
 from tests.test_adventure_decisions import _ctx
 
 
 def _find(road, rank):
     sim = Simulator(_build_default_world(12, 1), seed=1003, world_changes_per_year=1)
     sim.world.apply_route_blocked_change(road, True, recording=sim._world_change_recording())
+    return _to_pass(sim, rank)
+
+
+def _to_pass(sim, rank):
     plan = [p for a in exploration_leaders(sim) for p in exploration_options(sim, a.char_id)
             if p.destination == "loc_the_grey_pass"][rank]
     run = start_exploration(sim, plan, "lore_fragment")
@@ -81,6 +87,38 @@ def test_the_old_gate_the_last_hop_and_todays_closure_are_three_distinct_claims(
         assert expected in ctx.out.text
 
 
+def test_the_first_verified_crossing_is_still_the_readers_last_stop():
+    sim = Simulator(_build_default_world(12, 1), seed=1005, world_changes_per_year=1)
+    world = sim.world
+    for road in ("route_001", "route_010"):
+        world.apply_route_blocked_change(road, True, recording=sim._world_change_recording())
+    worker = world.get_character_by_id("dc2574bd")
+    worker.location_id = "loc_ashenvale"
+    site = AssetRef("site", worker.location_id)
+    draft = deepcopy(world.assets)
+    draft.seed_site(worker.location_id)
+    inscribe_new_caches(world, draft)
+    world.assets = draft
+    world.assets.transfer_stock("moon_silver", site, site, AssetRef("character", worker.char_id), site, 3,
+                                operation_id="local-share", tick=sim.elapsed_days)
+    order, = available_repairs(world, [worker.location_id])
+    job = sim.start_cargo_transport(worker.char_id, worker.location_id, "moon_silver", 3, source_kind="site",
+                                    repair=order)
+    sim.advance_days(8)
+    assert job.objective.cargo.state == "delivered"
+    _to_pass(sim, 0)
+    option, = departure_surveys(sim)
+    via = world.get_event_by_id(option.approach_id)
+    assert via.kind == "adventure_repaired_crossing" and via.location_id == "loc_ashenvale"
+    assert via.render_params["route_id"] == "route_010" and option.survey.route_id == "route_001"
+    note = study_inscription(sim, option)
+    sim.advance_days(120)
+    compact_world_history(world, max_completed_adventures=0, max_event_records=1, recent_years=-1)
+    loaded = Simulator.from_dict(sim.to_dict())
+    assert loaded.world.get_event_by_id(note.record_id).cause_event_ids[-1] == via.record_id
+    assert loaded.to_dict() == sim.to_dict()
+
+
 def test_direct_approach_and_public_command_both_require_the_same_origin():
     game = _find("route_003", -1)
     app = FantasyAppService(game)
@@ -107,7 +145,7 @@ def test_recognizing_only_close_does_not_turn_a_gate_into_a_road():
     assert not departure_surveys(game)
 
 
-@pytest.mark.parametrize("change", ["private", "missing_cause", "earlier_leg", "reopened"])
+@pytest.mark.parametrize("change", ["private", "missing_cause", "earlier_leg", "other_trip", "reopened"])
 def test_the_gate_is_not_a_shortcut_around_missing_evidence(sim, change):
     world = sim.world
     option, = departure_surveys(sim)
@@ -118,6 +156,9 @@ def test_the_gate_is_not_a_shortcut_around_missing_evidence(sim, change):
         arrival.cause_event_ids.clear()
     elif change == "earlier_leg":
         arrival.cause_event_ids[:] = world.get_event_by_id(option.approach_id).cause_event_ids
+    elif change == "other_trip":
+        for record in (arrival, world.get_event_by_id(option.approach_id)):
+            record.render_params["adventure_id"] = "an earlier expedition by the same reader"
     else:
         world.apply_route_blocked_change(option.survey.route_id, False, recording=sim._world_change_recording())
     assert not departure_surveys(sim)
@@ -129,7 +170,7 @@ def test_the_gate_is_not_a_shortcut_around_missing_evidence(sim, change):
 
 @pytest.mark.parametrize("change", [
     "other_trip", "other_reader", "later", "wrong_step", "same_place", "wrong_id", "stripped",
-    "no_clue", "no_gate", "extra_cause", "late_report", "private",
+    "no_clue", "no_gate", "extra_cause", "late_report", "private", "wrong_expedition",
 ])
 def test_loaded_surveys_must_still_prove_the_gate_the_approach_and_the_closure(sim, change):
     option, = departure_surveys(sim)
@@ -142,6 +183,8 @@ def test_loaded_surveys_must_still_prove_the_gate_the_approach_and_the_closure(s
     params = stored["render_params"]
     if change == "other_trip":
         via["render_params"]["adventure_id"] = "another"
+    elif change == "wrong_expedition":
+        via["render_params"]["adventure_id"] = arrival["render_params"]["adventure_id"] = "an older visit"
     elif change == "other_reader":
         via["primary_actor_id"] = next(c.char_id for c in sim.world.characters if c.char_id != option.reader_id)
     elif change == "later":
