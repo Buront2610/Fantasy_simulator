@@ -206,8 +206,9 @@ to investigate a letter costs a day and may reveal a different road.
 - `--legacy` replays a particular rescue and 65 years of this world. Allow
   time for simulation. **25 → 2 → 1 → 1** lets Elmis read Ivo's copy.
   Use **25 → 2 → 2 → 1** instead to take custody of the original as well.
-  Then **25 → 2** combines one word with a visit twenty years earlier to
-  investigate the road to Ironvein Mine. **25 → 4 → 1 → 1** asks her
+  Then **25 → 2** lets her use one word and her own trip from Eastwatch
+  Tower in 1064 to investigate the road to Ironvein Mine.
+  **25 → 4 → 1 → 1** asks her
   brother Queloon to take his own silver to the site. Press Enter to return.
   Use **5 → 1** to reach his decision and **18** to resolve it. Once he is
   home, **5 → 8** lets Elmis take the road herself. On arrival, open
@@ -229,6 +230,12 @@ closed roads by sites with local texts. If a finder can read a road clue,
 use **25** on the day of discovery to delay the return by one day and survey
 the site. When someone can supply three moon silver, compare the opening
 dates and chances of encountering a hazard under **25**. A hazard can leave the builder unhurt.
+
+At The Grey Pass the inscription says someone closed an old gate. Which
+road was it on? Compare the reader's last stop with the dated closure
+report. Recognizing “gate” lets you spend a day investigating a road that
+is still closed. You can leave the pass without spending the day. A repair
+takes a separate order. [Play through an example in Japanese](docs/review_2026-12-26.md#門を見つけた人はどこから来たか).
 
 In **24**, look for **On-site** next to an owner with three moon silver.
 If the road starts where they are, they can work from that side even when
