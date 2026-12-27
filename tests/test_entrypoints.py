@@ -67,6 +67,24 @@ class TestEntrypointSmoke:
         result = self._run_entrypoint(["main.py"])
         assert "____|           |                      ___| _)" in result.stdout
 
+    def test_language_switch_then_exit_does_not_load_the_simulation(self) -> None:
+        # Exercise the real menu in a fresh interpreter, independent of pytest collection order.
+        probe = (
+            "import sys\n"
+            "from fantasy_simulator.__main__ import main\n"
+            "from fantasy_simulator.i18n import get_locale\n"
+            "try:\n"
+            "    main()\n"
+            "finally:\n"
+            "    print(get_locale(), 'fantasy_simulator.simulation.engine' in sys.modules)\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", probe], input="5\n2\n6\n", capture_output=True,
+            text=True, encoding="utf-8", errors="replace", cwd=_PROJECT_ROOT, timeout=10,
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.rstrip().endswith("en False")
+
     def test_package_importable(self) -> None:
         """``import fantasy_simulator`` must succeed without side-effects."""
         result = subprocess.run(

@@ -11,14 +11,7 @@ from __future__ import annotations
 import sys
 
 from .i18n import set_locale, tr
-from .ui.screens import (
-    _load_simulation_snapshot,
-    _select_language,
-    _show_results,
-    screen_custom_simulation,
-    screen_new_simulation,
-    screen_world_lore,
-)
+from .ui.screen_language import _select_language
 from .ui.title_screen import render_title_screen
 from .ui.ui_context import UIContext, _default_ctx
 
@@ -38,6 +31,7 @@ def main(ctx: UIContext | None = None) -> None:
     set_locale("ja")
     if sys.argv[1:2] == ["--crossroads"]:
         from .ui.screen_crossroads import start_crossroads
+        from .ui.screen_results import _show_results
 
         _show_results(start_crossroads(sys.argv[2:], ctx), ctx=ctx)
     else:
@@ -62,14 +56,23 @@ def main(ctx: UIContext | None = None) -> None:
         )
 
         if choice == "start_new_sim":
+            from .ui.screen_setup import screen_new_simulation
+
             screen_new_simulation(ctx=ctx)
         elif choice == "create_custom_sim":
+            from .ui.screen_setup import screen_custom_simulation
+
             screen_custom_simulation(ctx=ctx)
         elif choice == "load_saved_sim":
+            from .ui.screen_persistence import _load_simulation_snapshot
+            from .ui.screen_results import _show_results
+
             sim = _load_simulation_snapshot(ctx=ctx)
             if sim is not None:
                 _show_results(sim, ctx=ctx, has_unsaved_changes=False)
         elif choice == "read_world_lore":
+            from .ui.screen_lore import screen_world_lore
+
             screen_world_lore(ctx=ctx)
         elif choice == "language_menu":
             _select_language(ctx=ctx)
