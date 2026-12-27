@@ -234,9 +234,21 @@ object key order can change. A boolean or a float cannot replace an integer.
    each work choice. Send the whole selected object as `offer` to
    `start_survey_repair`. The forecasts use current conditions. Acceptance
    reserves the silver in transit and does not advance the clock.
+   The `cautious_work` object inside each offer describes the alternative
+   if the carrier works carefully without a new decision on arrival. It
+   includes `handling` (days on site), `hazard_percent`, `opening_day`,
+   `completion_day` and `home_days` (waiting adventure ID to day or
+   null if too late). Days count from dispatch, starting at one.
+   To request it, pass `cautious_work: true` **alongside** the unchanged
+   `offer` in `start_survey_repair`. Omitting the flag selects ordinary work.
+   A later decision at the site can change the plan.
 4. The optional `cargo.survey_id` links an authorized repair to the actual
    survey for this closure. A direct cargo order never acquires this
    credit retroactively. Reclosing the road invalidates the old authority.
+   Only a surveyed repair can set `cargo.cautious_work` to true. The
+   field is omitted for ordinary work, including older saves. When set,
+   the instruction must agree with the departure record and the active
+   work schedule, taking any later decision into account.
    Inspect `get_road_history.repairs` for the survey, work, reopening and
    first independent crossing. The crossing records the benefit on that
    segment. A new trip offered by `get_exploration_options.repair_outings`

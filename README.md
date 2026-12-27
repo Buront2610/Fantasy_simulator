@@ -195,6 +195,10 @@ to investigate a letter costs a day and may reveal a different road.
 - Try **5 → 6 → 2 → 3** to compare two approaches for Ivo. Going by
   Eastwatch Tower lowers the risk but brings Ivo home two weeks later.
   Press Enter and then **3** to take that road.
+  From a fresh start, **5 → 3** sends Mira there for one day of work.
+  **5 → 7** asks her to spend two days on the repair. Without a stop,
+  the hazard estimate falls from 16.2% to 11.3% and the road opens
+  on day 24 instead of day 23. Check the waiting person's deadline first.
 - Try **1 → 4** to repair Tess's road and delegate the choice on the journey.
   In the results menu, **5 → 6 → 2** sends Tess to help Ivo. Use **5 → 1**
   for the next update, then repeat to see who comes home.
