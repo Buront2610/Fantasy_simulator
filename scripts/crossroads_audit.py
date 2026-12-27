@@ -74,6 +74,27 @@ def _outcome(sim: Simulator, start: int) -> dict[str, Any]:
     }
 
 
+def _opening_trips(
+    sim: Simulator, start: int, dispatched: dict[str, str], handoff: dict[str, str],
+) -> dict[str, dict[str, Any]]:
+    """Follow the same assignments past the handoff, even if a courier takes another job."""
+    outcomes = {trip.adventure_id: trip.outcome for trip in sim.world.completed_adventures}
+    returns = {
+        event.render_params.get("adventure_id"): event.absolute_day - start
+        for event in sim.world.get_events_by_kind("adventure_cargo_returned")
+        if event.absolute_day > start
+    }
+    return {
+        key: {
+            "character_id": leader,
+            "pending_at_handoff": key in handoff,
+            "outcome_after_year": outcomes.get(key),
+            "cargo_return_day": returns.get(key),
+        }
+        for key, leader in dispatched.items()
+    }
+
+
 def measure(
     sim: Simulator, route: str | None, policy: str | None, *, cautious_work: bool = False,
 ) -> dict[str, Any]:
@@ -99,6 +120,7 @@ def measure(
             shipment = start_survey_repair(sim, offer, cautious_work=True).adventure_id
         else:
             shipment = send_mira(sim, plan.order).adventure_id
+    dispatched = {trip.adventure_id: trip.character_id for trip in sim.world.active_adventures}
     sim.advance_until_decision(OPENING_DAYS)
     saved = sim.to_dict()
     replay = Simulator.from_dict(deepcopy(saved))
@@ -106,10 +128,13 @@ def measure(
     row["answers"] = _finish(sim, end, shipment, policy)
     _finish(replay, end, shipment, policy)
     row.update(_outcome(sim, start))
+    handoff = {trip.adventure_id: trip.character_id for trip in sim.world.active_adventures}
+    row["later_trips_at_handoff"] = {key: leader for key, leader in handoff.items() if key not in dispatched}
     row["matched"] = sim.to_dict() == replay.to_dict()
     sim.advance_days(360)
     replay.advance_days(360)
     row["continued"] = sim.to_dict() == replay.to_dict()
+    row["opening_trips"] = _opening_trips(sim, start, dispatched, handoff)
     return row
 
 
