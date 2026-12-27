@@ -36,7 +36,13 @@ def reciprocal_rescues(
 
 def witness_event_ids(world: Any) -> set[str]:
     records = getattr(world, "event_records", ())
-    authors = {e.primary_actor_id for e in records if e.kind == "inscription_studied" and e.primary_actor_id}
-    if not authors:
-        return set()
-    return {e.record_id for e in records if not authors.isdisjoint(witness_acts(e))}
+    authors, sources = set(), set()
+    for entry in records:
+        if entry.kind == "inscription_studied" and entry.primary_actor_id:
+            authors.add(entry.primary_actor_id)
+            # A study requires its exact sources even after the expedition has expired.
+            # Emergency overflow, unlike annual compaction, may discard generic causes.
+            sources.update(entry.cause_event_ids)
+    if authors:
+        sources.update(e.record_id for e in records if not authors.isdisjoint(witness_acts(e)))
+    return sources

@@ -544,3 +544,24 @@ def test_another_workers_road_opens_and_consumes_silver_just_once_after_retry(ga
     verify_reading_retry(game, lambda g: study_inscription(g, option), "_run_adventure_phase", monkeypatch)
     assert job.objective.cargo.state == "delivered"
     assert available_repairs(game.world, [tess.site_id]) == [other]
+
+
+def test_overflow_after_annual_retention_keeps_the_approach_a_reader_cited(game, tmp_path):
+    option = opening_surveys(game)[0]
+    assert option.arrival_id
+    note = study_inscription(game, option)
+    game.advance_days(50)
+    world = game.world
+    compact_world_history(world, max_completed_adventures=0, max_event_records=1, recent_years=-1)
+    assert not world.completed_adventures
+    assert Simulator.from_dict(game.to_dict()).to_dict() == game.to_dict()
+    world.MAX_EVENT_RECORDS = 1
+    noise = game._record_world_event("news", kind="meeting")
+    game._record_world_event("more news", kind="meeting")
+    assert world.get_event_by_id(noise.record_id) is None
+    assert world.get_event_by_id(option.arrival_id) is not None
+    assert world.get_event_by_id(note.record_id).cause_event_ids == note.cause_event_ids
+    path = str(tmp_path / "after-overflow.json")
+    assert save_simulation(game, path)
+    loaded = load_simulation(path, restore_locale=False)
+    assert loaded.to_dict() == game.to_dict()
