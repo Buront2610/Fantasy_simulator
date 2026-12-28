@@ -7,7 +7,6 @@ import argparse
 from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER
 from ..i18n import set_locale, tr
-from .screen_simulation import Simulator
 from ..app.archive_visits import archive_visits
 from ..app.crossroads import (
     JOURNEYS, LEGACY_YEARS, OPENING_DAYS,
@@ -17,7 +16,6 @@ from ..app.crossroads import (
 from ..app.inscription_studies import study_inscription
 from ..app.transport_plans import RepairForecast, SurveyRepair, WorkHazards, start_survey_repair
 from ..app.writers import writer_history
-from ..persistence.save_load import load_simulation
 from ..world_event.rendering import render_event_record
 from .chronicle_eras import FOLLOW_YEARS, advance_to_year
 from .inscription_presenter import inscription_lines, lesson_word, repair_loan_lines, survey_hint
@@ -25,6 +23,7 @@ from .screen_adventures import prompt_adventure_option
 from .screen_cargo import repair_lines, risk_percent, show_cautious_work, work_plan
 from .screen_chronicles import show_chronicles
 from .screen_input import _get_numeric_choice
+from .screen_simulation import Simulator, read_snapshot
 from .screen_studies import print_writer_history
 from .ui_context import UIContext
 
@@ -259,9 +258,12 @@ def start_crossroads(argv: list[str], ctx: UIContext) -> Simulator:
     args = parser.parse_args(argv)
     if args.chronicles is not None:
         path = args.chronicles
-        game = load_simulation(path, restore_locale=False) if path else _centuries(ctx)
-        if game is None:
-            parser.error(tr("chronicle.failed"))
+        if path:
+            game, error = read_snapshot(path, restore_locale=False)
+            if game is None:
+                parser.error(error)
+        else:
+            game = _centuries(ctx)
         ctx.out.print_dim(tr("chronicle.opening"))
         show_chronicles(game, ctx)
         return game

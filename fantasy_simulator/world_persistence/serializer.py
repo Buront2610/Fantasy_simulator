@@ -69,9 +69,9 @@ def serialize_world_state(world: Any, *, validate_characters: bool = False) -> D
     """Build the serialized payload for a world instance."""
     world._ensure_unique_event_record_ids()
     events = [record.to_dict() for record in world.event_records]
-    validate_world_evidence(world, characters=validate_characters)
     saved_integer(world.year, "world.year")
     saved_integer(world.language_origin_year, "language_origin_year")
+    validate_world_evidence(world, characters=validate_characters)
     validate_world_language_history(world, world._setting_bundle.world_definition)
     if not world.language_evolution_history:
         validate_cached_languages(world._setting_bundle.world_definition, world._language_runtime_states)

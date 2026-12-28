@@ -128,6 +128,15 @@ def test_crossroads_opens_a_saved_world_in_the_requested_language_and_can_return
         assert tr("chronicle.title", year=1300) in ctx.out.text
 
 
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_chronicles_cli_explains_missing_saves_in_requested_language(tmp_path, capsys, locale):
+    with use_locale("en" if locale == "ja" else "ja"):
+        with pytest.raises(SystemExit) as exc:
+            start_crossroads(["--chronicles", str(tmp_path / "missing.json"), "--lang", locale], _ctx())
+        assert exc.value.code == 2 and get_locale() == locale
+        assert tr("load_failed", error=tr("load_error_missing")) in capsys.readouterr().err
+
+
 def test_section_numbers_persist_and_a_neutral_account_cannot_supply_a_victor():
     sim, battle, a, b = _game()
     sim.world.year = battle.year

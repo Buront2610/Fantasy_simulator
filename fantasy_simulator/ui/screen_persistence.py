@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..i18n import tr
+from .screen_simulation import read_snapshot
 from .ui_context import UIContext, _default_ctx
 
 
@@ -55,10 +56,9 @@ def _load_simulation_snapshot(ctx: UIContext | None = None) -> Optional[Any]:
     out.print_separator("=")
     default_name = "simulation_snapshot.json"
     path = ctx.inp.read_line(f"  {tr('load_path_prompt', default_name=default_name)}").strip() or default_name
-    load = import_module("fantasy_simulator.persistence.save_load").load_simulation_with_reason
-    sim, reason = load(path)
+    sim, error = read_snapshot(path)
     if sim is None:
-        out.print_error(f"  {tr('load_failed', error=tr(f'load_error_{reason}'))}")
+        out.print_error(f"  {error}")
         ctx.inp.pause()
         return None
 

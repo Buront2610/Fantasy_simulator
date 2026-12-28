@@ -8,6 +8,7 @@ from typing import Any
 from ..app.campaign import campaign_world
 from ..adventure.detail_projection import adventure_status, local_worksite
 from ..i18n import tr
+from ..persistence import load_simulation_with_reason
 from ..simulation import Simulator as Simulator
 from ..world import World
 from .event_log_presenter import render_live_event_lines
@@ -15,6 +16,13 @@ from .ui_context import UIContext, _default_ctx
 
 
 LIVE_LOG_DELAY_SECONDS = 0.08
+
+
+def read_snapshot(path: str, *, restore_locale: bool = True) -> tuple[Simulator | None, str]:
+    """Keep CLI language overrides and normal in-game loading on the same error path."""
+    sim, reason = load_simulation_with_reason(path, restore_locale=restore_locale)
+    error = tr("load_failed", error=tr(f"load_error_{reason}")) if reason else ""
+    return sim, error
 
 
 def _build_default_world(num_characters: int = 12, seed: int | None = None) -> World:
