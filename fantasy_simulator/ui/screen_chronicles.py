@@ -5,12 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..app.watch import advance_until_watch
+from ..chronicles.accounts import is_publication
 from ..chronicles.archive import BURIAL_YEARS, Archive, Key
 from ..chronicles.grammar import read_text, scribal_grammar
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from .chronicle_actions import choose, read_rubbing, request_dig
-from .chronicle_eras import follow_into_future, show_scribes
+from .chronicle_eras import follow_into_future, read_lineage, show_scribes
 from .chronicle_presenter import dictionary, heading, show_page, status, thread_title
 from .screen_adventures import _resolve_pending_adventure_choice
 
@@ -130,6 +131,8 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         choices.append("fresh")
     if any(not item.buried_long_enough(world.year) for item in archive.originals.values()):
         choices.append("future")
+    if any(is_publication(archive.originals[key].event) for key in archive.published):
+        choices.append("lineage")
     return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
 
 
@@ -144,6 +147,8 @@ def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
             changed |= _watch(sim, ctx)
         elif section == "fresh":
             _new_tablets(sim, ctx, archive)
+        elif section == "lineage":
+            changed |= _browse(sim, ctx, read_lineage(sim, ctx, archive))
         elif section == "future":
             advanced, key = follow_into_future(sim, ctx, archive)
             changed |= advanced

@@ -8,10 +8,11 @@ from fantasy_simulator.app.archaeology import excavation_options, excavate, prev
 from fantasy_simulator.app.crossroads import new_crossroads
 from fantasy_simulator.chronicles.archive import Archive, Key, citation
 from fantasy_simulator.chronicles.grammar import read_text, scribal_grammar
-from fantasy_simulator.chronicles.threads import follow, milestones
+from fantasy_simulator.chronicles.threads import follow, milestones, transmission
 from fantasy_simulator.i18n import get_locale, tr, use_locale
 from fantasy_simulator.language.state import LanguageEvolutionRecord
 from fantasy_simulator.persistence.save_load import save_simulation
+from fantasy_simulator.ui.chronicle_actions import choose
 from fantasy_simulator.ui.chronicle_presenter import dictionary, show_page, status
 from fantasy_simulator.ui.screen_chronicles import show_chronicles
 from fantasy_simulator.ui.screen_crossroads import start_crossroads
@@ -159,6 +160,7 @@ def test_a_foreign_reader_becomes_another_generations_subject_with_a_link_to_the
     commemoration, = (t for t in follow(archive, key) if t.reason == "interpreter")
     later, = commemoration.copies
     assert later.site_id == tablet.site_id
+    assert transmission(archive) == []
     assert status(sim.world, archive, later) == tr("chronicle.young", year=1450)
     with pytest.raises(ValueError):
         follow(archive, later)
@@ -184,6 +186,25 @@ def test_a_foreign_reader_becomes_another_generations_subject_with_a_link_to_the
     link = follow(archive, later)[0]
     assert link.reason == "source" and link.copies == (key,)
     assert archive.originals[link.copies[0]].tablet == battle.tablets[0]
+    assert transmission(archive) == [(key, later)]
+    before = deepcopy(sim.to_dict())
+    ctx = _ctx("7", "1", "1", "", "")
+    assert not show_chronicles(sim, ctx)
+    assert "1000 → 1300 → 1450" in ctx.out.text
+    assert tablet.surface in ctx.out.text and battle.tablets[0].surface in ctx.out.text
+    assert final.tablets[0].surface not in ctx.out.text
+    assert a.name in ctx.out.text and b.name in ctx.out.text
+    assert before == sim.to_dict()
+
+
+def test_archive_filters_only_on_visible_labels_and_preserves_the_selected_identity():
+    entries = [(i, f"{i + 1000} Oak") for i in range(20)]
+    ctx = _ctx("11", "OAK", "10", "12", "1019", "1")
+    assert choose(ctx, "years", entries) == 19
+    ctx = _ctx("11", "none", "11", "1019", "2", "", "10", "11", "1")
+    assert choose(ctx, "years", entries) == 0
+    assert tr("chronicle.empty") in ctx.out.text
+    assert tr("invalid_input") not in ctx.out.text
 
 
 def test_watching_the_scribes_is_free_but_will_not_publish_anything_or_expose_yesteryears_tablets():

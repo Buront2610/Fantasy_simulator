@@ -102,6 +102,33 @@ def follow(archive: Archive, key: Key) -> list[Thread]:
     return sorted(links, key=lambda t: (priority.get(t.reason, 4), t.event.year, t.event.month, t.event.day))
 
 
+def transmission(archive: Archive) -> list[tuple[Key, ...]]:
+    """Join the exact tablets that successive researchers read, earliest first.
+
+    A new reading can itself become the subject of an inscription. Unlike a
+    dictionary citation or a parallel account, only this relationship continues
+    a chain. Each parent was published before its child's excavation.
+    """
+    parents = {}
+    for key in archive.published:
+        record = archive.originals[key].event
+        if is_publication(record):
+            parent = citation(record)
+            if parent not in archive.published or archive.published[parent].record_id != record.record_id:
+                raise ValueError("Broken record of a reading")
+            parents[key] = parent
+    extended = set(parents.values())
+    chains = []
+    for key in parents:
+        if key in extended:
+            continue
+        lineage = [key]
+        while lineage[-1] in parents:
+            lineage.append(parents[lineage[-1]])
+        chains.append(tuple(reversed(lineage)))
+    return sorted(chains, key=lambda c: (-len(c), archive.originals[c[0]].event.year))
+
+
 def milestones(links: list[Thread]) -> list[Thread]:
     """A compact first look. Leave the complete chronology available for browsing."""
     result = []

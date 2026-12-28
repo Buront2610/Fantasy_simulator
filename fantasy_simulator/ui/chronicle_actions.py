@@ -24,22 +24,31 @@ T = TypeVar("T")
 PAGE_SIZE = 9
 
 
+def _navigation(start: int, count: int, filterable: bool) -> list[str]:
+    controls = []
+    if start + PAGE_SIZE < count:
+        controls.append("more")
+    if start:
+        controls.append("prev")
+    if filterable:
+        controls.append("filter")
+    return controls
+
+
 def choose(ctx: UIContext, title: str, entries: list[tuple[T, str]]) -> T | None:
     if not entries:
         ctx.out.print_dim(tr("chronicle.empty"))
         return None
     start = 0
+    all_entries = entries
     while True:
         page = entries[start:start + PAGE_SIZE]
         stop = start + len(page)
         ctx.out.print_heading(title)
         if len(entries) > PAGE_SIZE:
             ctx.out.print_dim(tr("chronicle.page", start=start + 1, end=stop, count=len(entries)))
-        labels = [label for _, label in page]
-        if stop < len(entries):
-            labels.append(tr("chronicle.more"))
-        if start:
-            labels.append(tr("chronicle.prev"))
+        navigation = _navigation(start, len(entries), len(all_entries) > PAGE_SIZE)
+        labels = [label for _, label in page] + [tr("chronicle." + name) for name in navigation]
         for i, label in enumerate(labels, 1):
             ctx.out.print_line(f"  {i}. {label}")
         pick = _get_numeric_choice(tr("chronicle.select"), len(labels), ctx, retry=True)
@@ -47,7 +56,17 @@ def choose(ctx: UIContext, title: str, entries: list[tuple[T, str]]) -> T | None
             return None
         if pick < len(page):
             return page[pick][0]
-        start += PAGE_SIZE if pick == len(page) and stop < len(entries) else -PAGE_SIZE
+        control = navigation[pick - len(page)]
+        if control == "filter":
+            # Search only what the viewer could read by turning the pages.
+            query = ctx.inp.read_line(tr("chronicle.query")).strip().casefold()
+            matches = [row for row in all_entries if query in row[1].casefold()]
+            if matches:
+                entries, start = matches, 0
+            else:
+                ctx.out.print_dim(tr("chronicle.empty"))
+        else:
+            start += PAGE_SIZE if control == "more" else -PAGE_SIZE
 
 
 def travel_label(plan: Excavation) -> str:

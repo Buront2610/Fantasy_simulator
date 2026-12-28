@@ -6,10 +6,12 @@ from typing import TYPE_CHECKING
 
 from ..app.watch import tracked_journeys
 from ..chronicles.archive import BURIAL_YEARS, Archive, Key
-from ..i18n import tr
+from ..chronicles.grammar import read_text, scribal_grammar
+from ..chronicles.threads import transmission
+from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from .chronicle_actions import choose
-from .chronicle_presenter import heading, status
+from .chronicle_presenter import culture, heading, status
 
 if TYPE_CHECKING:
     from ..world_event.models import WorldEventRecord
@@ -40,6 +42,37 @@ def _recent_event(sim: Simulator, ctx: UIContext) -> WorldEventRecord | None:
         if event.tablets and world.year - event.year < BURIAL_YEARS
     ]
     return choose(ctx, tr("chronicle.future"), rows)
+
+
+def read_lineage(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | None:
+    """Read a sequence of recovered originals, not a retrospective omniscient narration."""
+    world = sim.world
+    grammar = scribal_grammar(world)
+
+    def translation(key: Key) -> str:
+        original = archive.originals[key]
+        return read_text(grammar, original.tablet, original.event.year).translation(get_locale())
+
+    rows = []
+    for chain in transmission(archive):
+        years = [archive.originals[chain[0]].event.year, *(archive.published[k].year for k in chain)]
+        rows.append((chain, tr("chronicle.span", dates=" → ".join(map(str, years)), text=translation(chain[0]))))
+    chosen = choose(ctx, tr("chronicle.lineage"), rows)
+    if not chosen:
+        return None
+    entries = []
+    for key in chosen:
+        find, reading = archive.finds[key], archive.published[key]
+        title = heading(world, archive, key)
+        entries.append((key, title))
+        ctx.out.print_heading(title)
+        ctx.out.print_line(tr("chronicle.inscribed", surface=archive.originals[key].tablet.surface))
+        ctx.out.print_success(tr("chronicle.translated", text=translation(key)))
+        ctx.out.print_line(tr("chronicle.recovered", year=find.year, name=find.render_params["name"],
+                              culture=culture(world, find.render_params["chronicle"]["culture"])))
+        ctx.out.print_line(tr("chronicle.interpreted", year=reading.year, name=reading.render_params["name"],
+                              culture=culture(world, reading.render_params["chronicle"]["culture"])))
+    return choose(ctx, tr("chronicle.inspect"), entries)
 
 
 def follow_into_future(

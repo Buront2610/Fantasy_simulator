@@ -1,6 +1,13 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.lineage": "解読者のことも後世に伝わった記録を読む",
+    "chronicle.span": "{dates}年　{text}",
+    "chronicle.recovered": "　{year}年　発掘　{name}（{culture}）",
+    "chronicle.interpreted": "　{year}年　解読　{name}（{culture}）",
+    "chronicle.inspect": "どの時代の記録を詳しく見る？",
+    "chronicle.filter": "一覧を絞り込む",
+    "chronicle.query": "一覧にある名前や年を入力　空欄で絞り込みを解除 > ",
     "chronicle.future": "近年の出来事を選び、300年後まで追う",
     "chronicle.finish_trip": "旅先の判断や見守っている遠征を終えると、後世へ進めます。",
     "chronicle.future_risk": "ここから{years}年間、住民に判断を任せます。人は年を取り、世代が交代します。戻るには進める前のセーブが必要です。",
@@ -139,6 +146,13 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.lineage": "Trace records whose interpreters were themselves remembered",
+    "chronicle.span": "{dates}  ·  {text}",
+    "chronicle.recovered": "  {year}  ·  Excavated by {name} ({culture})",
+    "chronicle.interpreted": "  {year}  ·  Deciphered by {name} ({culture})",
+    "chronicle.inspect": "Inspect an original from this history",
+    "chronicle.filter": "Filter this list",
+    "chronicle.query": "Enter a name, year or phrase in the list. Leave blank to reset > ",
     "chronicle.future": "Follow an event to its 300th anniversary",
     "chronicle.finish_trip": "Resolve pending decisions and finish watched journeys before advancing.",
     "chronicle.future_risk": (
