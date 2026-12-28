@@ -12,6 +12,7 @@ from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from .chronicle_actions import choose, read_rubbing, request_dig
 from .chronicle_eras import follow_into_future, read_lineage, show_scribes
+from .chronicle_inquiries import choose_inquiry, has_inquiries
 from .chronicle_presenter import dictionary, heading, show_page, status, thread_title
 from .screen_adventures import _resolve_pending_adventure_choice
 
@@ -107,7 +108,7 @@ def _watch(sim: Simulator, ctx: UIContext) -> bool:
     return bool(advance["days_advanced"])
 
 
-def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
+def _show_summary(sim: Simulator, ctx: UIContext, archive: Archive) -> None:
     world, out = sim.world, ctx.out
     buried = sum(1 for _ in archive.buried(world.year))
     out.print_separator()
@@ -119,6 +120,11 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         if first > world.year:
             out.print_dim(tr("chronicle.wait", age=BURIAL_YEARS, year=first))
     out.print_dim(tr("chronicle.rule"))
+
+
+def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
+    _show_summary(sim, ctx, archive)
+    world, out = sim.world, ctx.out
     choices = ["dig", "open", "read", "words"]
     missions = [run for run in world.active_adventures if run.objective and run.objective.excavation_id]
     for run in missions:
@@ -133,6 +139,8 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         choices.append("future")
     if any(is_publication(archive.originals[key].event) for key in archive.published):
         choices.append("lineage")
+    if has_inquiries(archive, world.year):
+        choices.append("inquiries")
     return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
 
 
@@ -147,6 +155,8 @@ def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
             changed |= _watch(sim, ctx)
         elif section == "fresh":
             _new_tablets(sim, ctx, archive)
+        elif section == "inquiries":
+            changed |= _browse(sim, ctx, choose_inquiry(sim, ctx, archive))
         elif section == "lineage":
             changed |= _browse(sim, ctx, read_lineage(sim, ctx, archive))
         elif section == "future":

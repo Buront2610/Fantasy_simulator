@@ -70,6 +70,35 @@ def test_local_expedition_keeps_untouched_accounts_sealed_and_allows_comparison(
         assert winner.surface in ctx.out.text or loser.surface in ctx.out.text
 
 
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_public_battle_lead_earns_the_first_account_without_hinting_at_a_winner(locale):
+    sim, battle, *_ = _game()
+    with use_locale(locale):
+        menu = _ctx("")
+        assert not show_chronicles(sim, menu)
+        row, = (line for line in menu.out.text.splitlines() if tr("chronicle.inquiries") in line)
+        option = row.partition(".")[0].strip()
+        before = deepcopy(sim.to_dict())
+        ctx = _ctx(option, "1", "", "")
+        assert not show_chronicles(sim, ctx) and sim.to_dict() == before
+        assert tr("chronicle.ask.battle") in ctx.out.text
+        assert all(t.surface not in ctx.out.text for t in battle.tablets)
+        assert all(tr("chronicle.text." + t.frame_key.removeprefix("annals_"), **dict(t.names)) not in ctx.out.text
+                   for t in battle.tablets)
+        assert "Ignore this unreliable tale" not in ctx.out.text
+
+        # Local deposits first, in site order, independent of who won.
+        first = min(t.site_id for t in battle.tablets[:2])
+        ctx = _ctx(option, "1", "1", "1", "1", "", "")
+        assert show_chronicles(sim, ctx) and sim.elapsed_days == 1
+        key, = Archive.current(sim.world).unread()
+        assert key == Key(battle.record_id, first)
+        assert all((t.surface in ctx.out.text) == (t.site_id == first) for t in battle.tablets)
+        sim, *_ = _game(years=149)
+        menu = _ctx("")
+        assert not show_chronicles(sim, menu) and tr("chronicle.inquiries") not in menu.out.text
+
+
 def test_distant_expedition_can_be_completed_from_the_archive():
     sim, battle, *_ = _game(local=False)
     ctx = _ctx("1", "1", "1", "1", "1", "5", "")

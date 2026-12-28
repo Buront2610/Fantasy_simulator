@@ -1,6 +1,16 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.inquiries": "各地の証言を探す　事件の謎から選ぶ",
+    "chronicle.lead_list": "どの謎を追う？　今の地名と、訳せた証言の数を表示",
+    "chronicle.inquiry": "{year}年　{site}　{question}　{read}/{total}点",
+    "chronicle.nearby": "{text}　現地に調査員あり",
+    "chronicle.ask.rescue": "誰が誰を救った？",
+    "chronicle.ask.battle": "誰が勝った？　戦場ではどう伝えた？",
+    "chronicle.ask.war": "どちらが戦を仕掛けた？",
+    "chronicle.ask.transfer": "この土地は誰から誰の手に渡った？",
+    "chronicle.ask.couple": "二つの家を結んだのは誰？",
+    "chronicle.ask.road": "道の両端で何が語られた？",
     "chronicle.rejected_name": "「{guess}」とする読みを退けた",
     "chronicle.lineage": "解読者のことも後世に伝わった記録を読む",
     "chronicle.span": "{dates}年　{text}",
@@ -147,6 +157,16 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.inquiries": "Follow a mystery across languages",
+    "chronicle.lead_list": "Which mystery? Places use today's map. Counts show translated accounts.",
+    "chronicle.inquiry": "{year}  ·  {site}  ·  {question}  ·  {read}/{total}",
+    "chronicle.nearby": "{text}  ·  Researcher on site",
+    "chronicle.ask.rescue": "Who rescued whom?",
+    "chronicle.ask.battle": "Who won? What did the town record?",
+    "chronicle.ask.war": "Who declared war on whom?",
+    "chronicle.ask.transfer": "Who gained this land and who lost it?",
+    "chronicle.ask.couple": "Whose marriage joined the two families?",
+    "chronicle.ask.road": "What happened at either end of the road?",
     "chronicle.rejected_name": "Ruled out the reading “{guess}”",
     "chronicle.lineage": "Trace records whose interpreters were themselves remembered",
     "chronicle.span": "{dates}  ·  {text}",
