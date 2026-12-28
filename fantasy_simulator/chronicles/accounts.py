@@ -160,7 +160,25 @@ def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]
     yield Account(site, normal, dict(first=x, second=y, place=place))
 
 
+PUBLICATION_KINDS = {"tablet_studied", "discovery"}
+
+
+def is_publication(event: WorldEventRecord) -> bool:
+    note = event.render_params.get("chronicle")
+    return (event.kind in PUBLICATION_KINDS and isinstance(note, dict)
+            and note.get("action") == "study" and note.get("published") is True)
+
+
+def _reading(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    """An interpreter's own community remembers their reading, not a copy of the source event."""
+    if event.primary_actor_id and is_publication(event):
+        home = _kin_seat(world, event.primary_actor_id, site)
+        findspot = event.render_params["chronicle"]["site_id"]
+        yield Account(home, "reading", dict(person=_value(event, "name"), findspot=_place(world, findspot)))
+
+
 WRITERS = {
+    **dict.fromkeys(PUBLICATION_KINDS, _reading),
     **dict.fromkeys(_WARS, _war),
     **dict.fromkeys((*DEATH_KINDS, "birth"), _life),
     **dict.fromkeys(("marriage", "adventure_rescued", "dying_rescued"), _pair),

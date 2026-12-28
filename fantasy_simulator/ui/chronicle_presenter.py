@@ -95,6 +95,10 @@ def thread_title(world: World, thread: Thread) -> str:
     if thread.reason == "same":
         return tr("chronicle.same")
     event = thread.event
+    if thread.reason == "source":
+        return tr("chronicle.origin", year=event.year, site=world.location_name(thread.copies[0].site_id))
+    if thread.reason == "interpreter":
+        return tr("chronicle.interpreter", year=event.year, name=event.render_params["name"])
     text = (tr("chronicle.war_marker") if event.kind == "war_battle"
             else render_event_record(event, world=world))
     if thread.reason == "reversed":

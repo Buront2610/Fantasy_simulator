@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from ..character_model.culture import local_culture
 from ..language.lexeme import DeletedRoot
-from .accounts import WRITERS, Account
+from .accounts import PUBLICATION_KINDS, WRITERS, Account, is_publication
 from .evidence import validate_research
 from .grammar import FRAMES, proposed_grammar, read_text, scribal_grammar
 from .model import Tablet
@@ -28,6 +28,7 @@ _FACTS = frozenset({
     "winner_faction_id", "loser_faction_id", "aggressor_faction_id", "target_faction_id",
     "new_faction_id", "old_faction_id", "old_name", "new_name", "from_location_id", "to_location_id",
     "route_id", "repair", "name", "target", "target_id", "child_id", "child", "name1", "name2", "rescuer", "loser",
+    "chronicle",
 })
 
 
@@ -68,6 +69,8 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
     writer = WRITERS.get(event.kind)
     if writer is None or event.visibility != "public" or not event.location_id:
         return event
+    if event.kind in PUBLICATION_KINDS and not is_publication(event):
+        return event
     if event.year != world.year or not world._setting_bundle.world_definition.culture_rules:
         return event
     place = world.get_location_by_id(event.location_id)
@@ -87,6 +90,10 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
 def _verify(
     definition: WorldDefinition, grammar: LanguageGrammar, event: WorldEventRecord, tablet: Tablet,
 ) -> None:
+    if event.kind in PUBLICATION_KINDS:
+        if (not is_publication(event) or tablet.frame_key != "annals_reading"
+                or tablet.culture_key != event.render_params["chronicle"].get("culture")):
+            raise ValueError("Invalid commemoration of a reading")
     seed = definition.site_seed_by_id(tablet.site_id)
     if (not seed or seed.language_key != tablet.language_key
             or local_culture(definition, tablet.site_id) != tablet.culture_key):

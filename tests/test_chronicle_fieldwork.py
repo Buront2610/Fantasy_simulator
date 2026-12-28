@@ -130,6 +130,9 @@ def test_passive_knowledge_discoveries_use_real_local_people_only_and_can_cross_
     archive = Archive.current(_reload(sim).world)
     assert archive.published[key].primary_actor_id == b.char_id != archive.finds[key].primary_actor_id
     assert archive.published[key].year - event.year == 330
+    tablet, = archive.published[key].tablets
+    assert tablet.frame_key == "annals_reading" and tablet.culture_key == b.culture_key
+    assert b.name in tablet.surface
 
 
 def test_missing_sources_false_progress_and_forged_reader_claims_are_rejected():

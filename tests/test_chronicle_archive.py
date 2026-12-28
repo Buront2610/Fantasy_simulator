@@ -10,11 +10,12 @@ from fantasy_simulator.chronicles.archive import Archive, Key, citation
 from fantasy_simulator.chronicles.threads import follow, milestones
 from fantasy_simulator.i18n import get_locale, tr, use_locale
 from fantasy_simulator.persistence.save_load import save_simulation
-from fantasy_simulator.ui.chronicle_presenter import show_page
+from fantasy_simulator.ui.chronicle_presenter import show_page, status
 from fantasy_simulator.ui.screen_chronicles import show_chronicles
 from fantasy_simulator.ui.screen_crossroads import start_crossroads
 from fantasy_simulator.ui.screen_studies import show_studies
 from fantasy_simulator.world_event.models import WorldEventRecord
+from fantasy_simulator.world_history.retention import compact_world_history
 from tests.test_adventure_decisions import _ctx
 from tests.test_chronicle_fieldwork import _game, _reload
 from tests.test_chronicle_writing import _battle
@@ -138,3 +139,46 @@ def test_reversed_rescue_is_linked_by_people_even_across_different_kinds_of_repo
     highlight = milestones(links)[0]
     assert highlight.event is other and highlight.reason == "reversed"
     assert all(k.source_id == other.record_id for k in highlight.copies)
+
+
+def test_a_foreign_reader_becomes_another_generations_subject_with_a_link_to_the_exact_original():
+    sim, battle, a, b = _game()
+    plan, = excavation_options(sim, a.char_id)
+    key = citation(excavate(sim, plan))
+    assert not study(sim, key, a.char_id).tablets
+    assert not study(sim, key, a.char_id).tablets
+    assert not study(sim, key, a.char_id, "Thorkazdum").tablets
+    reading = study(sim, key, a.char_id, "Thelbryn")
+    tablet, = reading.tablets
+    assert tablet.culture_key == a.culture_key != battle.tablets[0].culture_key
+    assert tablet.language_key == "khazic" and tablet.frame_key == "annals_reading"
+    assert a.name in tablet.surface and "Thelbryn" in tablet.surface
+    archive = Archive.current(sim.world)
+    commemoration, = (t for t in follow(archive, key) if t.reason == "interpreter")
+    later, = commemoration.copies
+    assert later.site_id == tablet.site_id
+    assert status(sim.world, archive, later) == tr("chronicle.young", year=1450)
+    with pytest.raises(ValueError):
+        follow(archive, later)
+
+    b.location_id = tablet.site_id
+    sim.world.mark_location_visited(b.location_id)
+    sim.world.year += 149
+    assert not excavation_options(sim, b.char_id)
+    sim.world.year += 1
+    sim = _reload(sim)
+    excavation = next(o for o in excavation_options(sim, b.char_id) if o.key == later)
+    find = excavate(sim, excavation)
+    assert find.primary_actor_id == b.char_id and b.culture_key != tablet.culture_key
+    for _ in range(5):
+        r = preview(sim, later, b.char_id)
+        final = study(sim, later, b.char_id, r.answer if r.choices else None)
+        if final.render_params["chronicle"]["published"]:
+            break
+    assert final.tablets[0].culture_key == b.culture_key
+    assert a.name in r.text.translation("en") and "tablet" in r.text.translation("en")
+    compact_world_history(sim.world, max_event_records=1, recent_years=0)
+    archive = Archive.current(_reload(sim).world)
+    link = follow(archive, later)[0]
+    assert link.reason == "source" and link.copies == (key,)
+    assert archive.originals[link.copies[0]].tablet == battle.tablets[0]

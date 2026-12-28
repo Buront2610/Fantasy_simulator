@@ -61,8 +61,8 @@ class WorldHistoryMixin:
         Returns the canonical stored record (may be a normalized copy).
         """
         record = event_record_with_semantic_render_params(replace(record))
-        record = contemporary_accounts(cast("World", self), record)
         record = on_discovery(cast("World", self), record)
+        record = contemporary_accounts(cast("World", self), record)
         protected = None
         if len(self.event_records) >= self.MAX_EVENT_RECORDS:
             protected = protected_event_ids(self)

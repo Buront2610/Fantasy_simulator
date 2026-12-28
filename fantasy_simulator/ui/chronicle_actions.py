@@ -123,7 +123,7 @@ def request_dig(sim: Simulator, ctx: UIContext, key: Key | None = None) -> tuple
 def _guess(ctx: UIContext, reading: Reading) -> str | None:
     destination = reading.text.frame_key in {"annals_closed", "annals_open"}
     ctx.out.print_dim(tr("chronicle.order", order=reading.order))
-    if "at" in reading.forms or "toward" in reading.forms:
+    if {"at", "toward", "from"}.intersection(reading.forms):
         ctx.out.print_dim(tr("chronicle." + reading.adposition))
     title = tr("chronicle.direction" if destination else "chronicle.roles")
     return choose(ctx, title, [(name, name) for name in reading.choices])

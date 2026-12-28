@@ -1,6 +1,10 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.noun.tablet": "粘土板",
+    "chronicle.text.reading": "{person}は{findspot}の粘土板を読み解いた。",
+    "chronicle.origin": "{year}年　この人が読んだ原板に戻る（{site}出土）",
+    "chronicle.interpreter": "{year}年　この記録を解読した{name}のことも、故郷の粘土板に残った。",
     "chronicle.reversal": "{year}年　救う側が入れ替わった。{text}",
     "chronicle.start": "街道の物語を300年進め、発掘を始める。続きから遊ぶにはセーブのパスを指定。",
     "chronicle.simulate": "街道で起きたことを300年分、順にシミュレートしています。",
@@ -125,6 +129,10 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.noun.tablet": "tablet",
+    "chronicle.text.reading": "{person} deciphered a tablet from {findspot}.",
+    "chronicle.origin": "{year}   Open the tablet this scholar read, found at {site}.",
+    "chronicle.interpreter": "{year}   A tablet back home records how {name} read this one.",
     "chronicle.reversal": "{year}   The rescuer and the rescued traded places. {text}",
     "chronicle.start": "Simulate 300 years of the crossroads and start digging. Supply a save path to resume.",
     "chronicle.simulate": "Simulating 300 years of life on the roads.",

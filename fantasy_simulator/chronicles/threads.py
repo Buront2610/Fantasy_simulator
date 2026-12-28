@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..world_event.injury import death_subject
-from .accounts import rescuers_and_patients
-from .archive import Archive, Key
+from .accounts import is_publication, rescuers_and_patients
+from .archive import Archive, Key, citation
 
 if TYPE_CHECKING:
     from ..world_event.models import WorldEventRecord
@@ -21,6 +21,8 @@ class Thread:
 
 
 def _people(event: WorldEventRecord) -> set[str]:
+    if is_publication(event) and event.primary_actor_id:
+        return {event.primary_actor_id}
     if event.kind in {"birth", "marriage", "adventure_road_repaired"}:
         return {person for person in (event.primary_actor_id, *event.secondary_actor_ids) if person}
     if pair := rescuers_and_patients(event):
@@ -86,24 +88,31 @@ def follow(archive: Archive, key: Key) -> list[Thread]:
         if other.record_id in visited:
             continue
         visited.add(other.record_id)
-        reason = _reason(source, other)
+        if is_publication(source) and citation(source).source_id == other.record_id:
+            # Cite precisely the text this interpreter actually read, not every other account of it.
+            links.append(Thread(other, "source", (citation(source),)))
+            continue
+        reason = "interpreter" if is_publication(other) and citation(other) == key else _reason(source, other)
         if reason:
             others = tuple(Key(other.record_id, t.site_id) for t in other.tablets)
             copies = tuple(k for k in others if k != key)
             if copies:
                 links.append(Thread(other, reason, copies))
-    return sorted(links, key=lambda t: (t.reason != "same", t.event.year, t.event.month, t.event.day))
+    priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3}
+    return sorted(links, key=lambda t: (priority.get(t.reason, 4), t.event.year, t.event.month, t.event.day))
 
 
 def milestones(links: list[Thread]) -> list[Thread]:
     """A compact first look. Leave the complete chronology available for browsing."""
     result = []
     seen: set[str] = set()
-    for link in sorted(links, key=lambda link: link.reason != "reversed"):
+    for link in links:
         if link.reason in {"same", "life"}:
             continue
         event = link.event
-        topic = "reversed" if link.reason == "reversed" else death_subject(event) or event.kind
+        topic = link.reason if link.reason in {"reversed", "source", "interpreter"} else (
+            death_subject(event) or event.kind
+        )
         if topic not in seen:
             result.append(link)
             seen.add(topic)

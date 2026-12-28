@@ -45,6 +45,7 @@ _CLAUSES = (
     _road("open", "open"),
     _clause("repair", "repair", agent="$person", patient="road", patient_gen="$here",
             place="$there", adposition="toward"),
+    _clause("reading", "read", agent="$person", patient="tablet", place="$findspot", adposition="from"),
     _clause("rename", "become", theme="$old", patient="$new"),
     _clause("acquire", "take", agent="$ruler", patient="$place"),
     _clause("cede", "lose", agent="$ruler", patient="$place"),
@@ -60,6 +61,10 @@ _VERBS = (
 
 
 def _supplement(grammar: LanguageGrammar) -> LanguageGrammar:
+    gloss = "chronicle.noun.tablet"
+    grammar.lexicon.roots.setdefault("tablet", SemanticRootDefinition(
+        "tablet", "tablet", tr_for_locale("en", gloss), tr_for_locale("ja", gloss), part_of_speech="noun",
+    ))
     for key in _VERBS:
         gloss = "chronicle.verb." + key
         grammar.lexicon.roots.setdefault(key, SemanticRootDefinition(
