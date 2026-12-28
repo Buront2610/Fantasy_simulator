@@ -19,6 +19,7 @@ from ..app.transport_plans import RepairForecast, SurveyRepair, WorkHazards, sta
 from ..app.writers import writer_history
 from ..persistence.save_load import load_simulation
 from ..world_event.rendering import render_event_record
+from .chronicle_eras import FOLLOW_YEARS, advance_to_year
 from .inscription_presenter import inscription_lines, lesson_word, repair_loan_lines, survey_hint
 from .screen_adventures import prompt_adventure_option
 from .screen_cargo import repair_lines, risk_percent, show_cautious_work, work_plan
@@ -241,10 +242,7 @@ def _show_legacy(sim: Simulator, ctx: UIContext) -> None:
 def _centuries(ctx: UIContext) -> Simulator:
     ctx.out.print_line(tr("chronicle.simulate"))
     sim = crossroads_legacy()
-    goal = sim.world.language_origin_year + 300
-    while sim.world.year < goal:
-        sim.advance_years(min(50, goal - sim.world.year))
-        ctx.out.print_dim(tr("chronicle.progress", year=sim.world.year))
+    advance_to_year(sim, ctx, sim.world.language_origin_year + FOLLOW_YEARS)
     return sim
 
 

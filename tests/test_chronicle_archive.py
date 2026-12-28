@@ -236,6 +236,41 @@ def test_rewording_a_display_gloss_cannot_invalidate_a_saved_original(monkeypatc
     assert "打ち破る" in read_text(scribal_grammar(world), tablet, event.year).lines("ja")[2]
 
 
+def test_follow_a_recent_event_to_its_anniversary_without_revealing_the_inscriptions_or_awarding_a_reading():
+    sim, event, *_ = _game(years=149)
+    before = deepcopy(sim.to_dict())
+    ctx = _ctx("5", "1", "", "")
+    assert not show_chronicles(sim, ctx)
+    assert tr("chronicle.future_risk", years=151) in ctx.out.text
+    assert before == sim.to_dict()
+
+    ctx = _ctx("5", "1", "1", "", "")
+    assert show_chronicles(sim, ctx)
+    assert sim.elapsed_days == 151 * sim.world.days_per_year
+    assert sim.world.year == 1300
+    assert tr("chronicle.arrival", year=event.year, now=1300) in ctx.out.text
+    assert all(t.surface not in ctx.out.text for t in event.tablets)
+    archive = Archive.current(_reload(sim).world)
+    assert not archive.finds and not archive.words
+    assert [o.tablet for o in archive.buried(sim.world.year) if o.event.record_id == event.record_id] == list(
+        event.tablets
+    )
+
+
+def test_cannot_delegate_an_expedition_or_its_pending_choice_by_following_a_younger_record():
+    sim, _, actor, _ = _game(local=False)
+    excavate(sim, excavation_options(sim, actor.char_id)[0])
+    _battle(sim.world)
+    for _ in range(2):
+        ctx = _ctx("7", "")
+        before = deepcopy(sim.to_dict())
+        assert not show_chronicles(sim, ctx)
+        assert tr("chronicle.finish_trip") in ctx.out.text
+        assert sim.to_dict() == before
+        sim.advance_until_decision(90)
+        assert sim.get_pending_adventure_choices()
+
+
 def test_unfinished_work_cannot_cite_an_unearned_result():
     sim, event, a, _ = _game()
     dig = excavate(sim, excavation_options(sim, a.char_id)[0])

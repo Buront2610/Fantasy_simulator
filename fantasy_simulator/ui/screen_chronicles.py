@@ -10,6 +10,7 @@ from ..chronicles.grammar import read_text, scribal_grammar
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from .chronicle_actions import choose, read_rubbing, request_dig
+from .chronicle_eras import follow_into_future, show_scribes
 from .chronicle_presenter import dictionary, heading, show_page, status, thread_title
 from .screen_adventures import _resolve_pending_adventure_choice
 
@@ -43,9 +44,14 @@ def _browse(sim: Simulator, ctx: UIContext, key: Key | None, reader: str | None 
             if sim.get_pending_adventure_choices():
                 ctx.out.print_warning(tr("auto_pause_pending_decision"))
                 break
-            if key in archive.reserved or not archive.originals[key].buried_long_enough(sim.world.year):
+            if key in archive.reserved:
                 ctx.out.print_dim(status(sim.world, archive, key))
                 break
+            if not archive.originals[key].buried_long_enough(sim.world.year):
+                ctx.out.print_dim(status(sim.world, archive, key))
+                advanced, key = follow_into_future(sim, ctx, archive, key)
+                changed |= advanced
+                continue
             updated, key, reader = request_dig(sim, ctx, key)
             changed |= updated
             continue
@@ -85,11 +91,7 @@ def _new_tablets(sim: Simulator, ctx: UIContext, archive: Archive) -> None:
     event = choose(ctx, tr("chronicle.fresh"), rows)
     if event:
         ctx.out.print_heading(render_event_record(event, world=world))
-        for tablet in event.tablets:
-            key = Key(event.record_id, tablet.site_id)
-            ctx.out.print_dim(heading(world, archive, key))
-            ctx.out.print_line(tr("chronicle.inscribed", surface=tablet.surface))
-        ctx.out.print_dim(tr("chronicle.wet", year=event.year + BURIAL_YEARS))
+        show_scribes(sim, ctx, archive, event)
 
 
 def _watch(sim: Simulator, ctx: UIContext) -> bool:
@@ -126,6 +128,8 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         choices.append("watch")
     if any(item.event.year == world.year for item in archive.originals.values()):
         choices.append("fresh")
+    if any(not item.buried_long_enough(world.year) for item in archive.originals.values()):
+        choices.append("future")
     return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
 
 
@@ -140,6 +144,10 @@ def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
             changed |= _watch(sim, ctx)
         elif section == "fresh":
             _new_tablets(sim, ctx, archive)
+        elif section == "future":
+            advanced, key = follow_into_future(sim, ctx, archive)
+            changed |= advanced
+            changed |= _browse(sim, ctx, key)
         elif section == "dig":
             if sim.get_pending_adventure_choices():
                 ctx.out.print_warning(tr("auto_pause_pending_decision"))

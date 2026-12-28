@@ -1,6 +1,13 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.future": "近年の出来事を選び、300年後まで追う",
+    "chronicle.finish_trip": "旅先の判断や見守っている遠征を終えると、後世へ進めます。",
+    "chronicle.future_risk": "ここから{years}年間、住民に判断を任せます。人は年を取り、世代が交代します。戻るには進める前のセーブが必要です。",
+    "chronicle.future_prompt": "時代を進めますか？　空欄で取りやめ",
+    "chronicle.advance": "{year}年まで進める",
+    "chronicle.arrival": "{now}年　{year}年の出来事を記した粘土板の行方",
+    "chronicle.locate": "どの土地に残った記録を追う？",
     "chronicle.fresh": "今年の出来事を各地でどう刻んだか見る",
     "chronicle.wet": "まだ粘土が乾いていない。{year}年になればこの記録を発掘できる。",
     "chronicle.parts": "語の区切り　{parts}",
@@ -132,6 +139,15 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.future": "Follow an event to its 300th anniversary",
+    "chronicle.finish_trip": "Resolve pending decisions and finish watched journeys before advancing.",
+    "chronicle.future_risk": (
+        "For {years} years, people will act on their own, age and die. Going back requires an earlier save."
+    ),
+    "chronicle.future_prompt": "Advance time? Leave blank to stay.",
+    "chronicle.advance": "Simulate through to year {year}",
+    "chronicle.arrival": "Year {now}  ·  The fate of the tablets from {year}",
+    "chronicle.locate": "Which site’s account will you follow?",
     "chronicle.fresh": "See how different peoples recorded this year’s events",
     "chronicle.wet": "The clay is still wet. These tablets can be excavated from year {year}.",
     "chronicle.parts": "Segments  ·  {parts}",
