@@ -242,6 +242,23 @@ def test_distant_dig_waits_for_actual_arrival_and_survives_a_save_at_the_decisio
         assert not run.loot_summary
 
 
+def test_history_pressure_during_a_dig_preserves_the_reservation_choice_and_result():
+    sim, _, actor, _ = _game(local=False)
+    plan = excavation_options(sim, actor.char_id)[0]
+    run = excavate(sim, plan)
+    sim.advance_until_decision(100)
+    compact_world_history(sim.world, max_event_records=1, recent_years=0)
+    other = _reload(sim)
+    archive = Archive.current(other.world)
+    assert plan.key in archive.reserved and plan.key not in archive.finds
+    assert other.resolve_adventure_choice(run.adventure_id, "proceed_cautiously")
+    other.advance_until_decision(130)
+    other.world.year += 300
+    compact_world_history(other.world, max_event_records=1, recent_years=0, max_completed_adventures=1)
+    recovered = Archive.current(_reload(other).world)
+    assert plan.key not in recovered.reserved and recovered.finds[plan.key].primary_actor_id == actor.char_id
+
+
 def test_dig_cannot_be_redirected_or_combined_with_an_unrelated_request():
     sim, event, a, _ = _game(local=False)
     with pytest.raises(ValueError):
