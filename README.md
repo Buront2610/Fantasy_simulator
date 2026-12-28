@@ -180,6 +180,8 @@ Neither command changes the CI targets.
 python -m fantasy_simulator --crossroads
 python -m fantasy_simulator --crossroads --lang en
 python -m fantasy_simulator --crossroads --legacy
+python -m fantasy_simulator --crossroads --chronicles
+python -m fantasy_simulator --crossroads --chronicles my-world.json
 ```
 
 Two couriers are stranded. Mira has enough moon silver to rebuild one road.
@@ -225,6 +227,14 @@ to investigate a letter costs a day and may reveal a different road.
   to examine it at the place of death. Nothing is copied before arrival.
   Compare travel times and reading scores to see who could translate the
   full inscription. The original stays in the estate.
+- `--chronicles` simulates the Crossroads history up to 1300. Pass a save
+  path to open that world's archive directly. In a regular campaign use
+  **25** once people have made their first clay tablets.
+  In the fresh 1300 opening, **7 → 2 → 1 → 1 → 1** excavates an account
+  of a rescue. **1 → 1 → 1** deciphers it. Compare it with a second
+  account or follow the people in the text. A scholar's own translation
+  may become the subject of another excavation centuries later.
+  See the [Japanese walkthrough and reproducible trials](docs/chronicles.md).
 
 These openings continue in the standard simulation. For a fresh campaign,
 start with **0** elapsed years and use **5 → 7** to send out an explorer.
@@ -401,6 +411,7 @@ supports:
 - watching a person, location or expedition and responding to calls for help
 - directing a search, transporting assets or repairing a specific closed road
 - studying inscriptions, visiting copies and tracing a writer's family
+- excavating local accounts of real events and comparing readings across cultures
 - yearly and monthly reports
 - atlas/world map browsing
 - character roster and stories
