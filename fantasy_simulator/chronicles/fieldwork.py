@@ -108,8 +108,7 @@ def on_discovery(world: World, event: WorldEventRecord) -> WorldEventRecord:
                 or any(not knowledge_discovery(note) for note in archive.notes[key])):
             continue
         reading, skills, cursor = prepare(world, archive, key, actor)
-        guess = reading.answer if reading.choices else None
-        note = study_note(archive, key, reading, skills, cursor, culture, guess)
+        note = study_note(archive, key, reading, skills, cursor, culture, reading.infer_role())
         params = dict(event.render_params, chronicle=note, layer=archive.originals[key].event.year)
         return replace(event, render_params=params,
                        cause_event_ids=list(dict.fromkeys([*event.cause_event_ids, *sources(archive, key, note)])))

@@ -37,6 +37,22 @@ class Reading:
     def pattern(self) -> str:
         return self.order + "/" + self.adposition
 
+    @property
+    def asks_destination(self) -> bool:
+        return self.text.frame_key in {"annals_closed", "annals_open"}
+
+    def infer_role(self) -> str | None:
+        """Use the same ordered names and historical word order shown at the desk.
+
+        The subject supplies a single name. On a road notice that is the
+        departure point, so we want the other name. A wrong hypothesis (e.g.
+        ambiguous repeated names) is excluded by the normal study process.
+        """
+        if not self.choices:
+            return None
+        subject_first = self.order.index("S") < self.order.index("O")
+        return self.choices[0 if subject_first != self.asks_destination else -1]
+
     def gloss(self, locale: str) -> str:
         def gloss_token(token):
             meanings = token.glosses_ja if locale == "ja" else token.glosses

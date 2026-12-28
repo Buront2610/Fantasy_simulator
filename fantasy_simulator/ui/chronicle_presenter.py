@@ -52,6 +52,8 @@ def show_original(world: World, archive: Archive, key: Key, ctx: UIContext) -> N
     for note in archive.notes[key]:
         receipt = note.render_params["chronicle"]
         method = tr("chronicle.method." + receipt["method"])
+        if receipt["method"] == "reject":
+            method = tr("chronicle.rejected_name", guess=receipt["guess"])
         ctx.out.print_dim(tr("chronicle.note", year=note.year, name=note.render_params["name"],
                              culture=culture(world, receipt["culture"]), method=method))
 

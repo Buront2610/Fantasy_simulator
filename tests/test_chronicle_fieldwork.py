@@ -1,6 +1,7 @@
 """A researcher must be able to earn, lose, preserve and pass on an actual reading."""
 
 from copy import deepcopy
+from dataclasses import replace
 
 import pytest
 
@@ -137,6 +138,29 @@ def test_decode_word_by_word_refute_a_reading_then_use_a_parallel_text_and_inher
     study(sim, new_key, b)
     compact_world_history(sim.world, max_event_records=1, recent_years=0)
     assert len(Archive.current(_reload(sim).world).published) == 3
+
+
+def test_researcher_infers_subject_and_destination_from_order_without_access_to_the_answer():
+    sim, battle, actor, _ = _game(years=0)
+    road = sim.world.record_event(WorldEventRecord(
+        kind="route_blocked", year=sim.world.year, location_id=actor.location_id,
+        render_params={"from_location_id": actor.location_id, "to_location_id": "loc_sunken_ruins"},
+    ))
+    sim.world.year += BURIAL_YEARS
+    for event, role in ((battle, "first"), (road, "there")):
+        plan = next(p for p in excavation_options(sim, actor.char_id) if p.key.source_id == event.record_id)
+        key = citation(excavate(sim, plan))
+        reading = preview(sim, key, actor.char_id)
+        assert reading.infer_role() is None
+        while reading.unknown:
+            study(sim, key, actor.char_id)
+            reading = preview(sim, key, actor.char_id)
+        assert reading.choices and reading.asks_destination == (role == "there")
+        expected = dict(event.tablets[0].names)[role]
+        assert replace(reading, answer="unavailable").infer_role() == expected
+        for order in ("SVO", "SOV", "VSO", "OSV", "OVS", "VOS"):
+            inferred = replace(reading, order=order, choices=("A", "B"), answer="unavailable").infer_role()
+            assert inferred == ("A" if (order in {"SVO", "SOV", "VSO"}) == (role == "first") else "B")
 
 
 def test_passive_knowledge_discoveries_use_real_local_people_only_and_can_cross_generations():

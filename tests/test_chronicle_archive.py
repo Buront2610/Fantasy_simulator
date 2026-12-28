@@ -55,6 +55,7 @@ def test_local_expedition_keeps_untouched_accounts_sealed_and_allows_comparison(
         ctx = _ctx("2", "1", "1", "2", "", "")
         assert show_chronicles(sim, ctx) and sim.elapsed_days == 5
         assert won in ctx.out.text and lost not in ctx.out.text and loser.surface not in ctx.out.text
+        assert tr("chronicle.rejected_name", guess="Thorkazdum") in ctx.out.text
         assert a.name in ctx.out.text and b.name in ctx.out.text
         assert "Ignore this unreliable tale" not in ctx.out.text
 

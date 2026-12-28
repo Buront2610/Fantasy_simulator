@@ -1,6 +1,7 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.rejected_name": "「{guess}」とする読みを退けた",
     "chronicle.lineage": "解読者のことも後世に伝わった記録を読む",
     "chronicle.span": "{dates}年　{text}",
     "chronicle.recovered": "　{year}年　発掘　{name}（{culture}）",
@@ -146,6 +147,7 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.rejected_name": "Ruled out the reading “{guess}”",
     "chronicle.lineage": "Trace records whose interpreters were themselves remembered",
     "chronicle.span": "{dates}  ·  {text}",
     "chronicle.recovered": "  {year}  ·  Excavated by {name} ({culture})",
