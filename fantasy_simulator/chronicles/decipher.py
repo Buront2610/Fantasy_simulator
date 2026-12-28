@@ -130,8 +130,10 @@ def analyse(
     text = read_text(grammar, tablet, original.event.year)
     syntax = grammar.syntax(language, year=original.event.year, cursor=tablet.cursor)
     pattern = syntax.clause_order + "/" + syntax.adposition
-    forms = {root: form for token in text.tokens
-             for root, form in zip(token.root_keys, token.underlying, strict=True)
+    # Cite the dictionary form *at the time of writing*. Underlying stems predate
+    # sound changes, while an affixed surface may also contain boundary effects.
+    forms = {root: grammar.lexeme(language, root, year=original.event.year, cursor=tablet.cursor).surface
+             for token in text.tokens for root in token.root_keys
              if root != "name" and root in grammar.lexicon.roots}
     known, citations = _recognize(archive, tablet, grammar, forms, skills, year, cursor)
     choices, answer = _role_question(text, tablet)

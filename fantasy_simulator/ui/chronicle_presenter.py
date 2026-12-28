@@ -113,7 +113,10 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
     out, item = ctx.out, archive.originals[key]
     grammar = scribal_grammar(world)
     text = read_text(grammar, item.tablet, item.event.year)
-    out.print_dim(tr("chronicle.gloss", gloss=text.lines(get_locale())[2]))
+    _, parts, gloss, _ = text.lines(get_locale())
+    if parts != text.surface:
+        out.print_dim(tr("chronicle.parts", parts=parts))
+    out.print_dim(tr("chronicle.gloss", gloss=gloss))
     out.print_success(tr("chronicle.translated", text=text.translation(get_locale())))
     try:
         modern = read_text(grammar, item.tablet, world.year, modern=True).surface
@@ -160,6 +163,8 @@ def dictionary(world: World, archive: Archive) -> list[tuple[Key, str]]:
             modern = grammar.lexeme(lang, root, year=world.year).surface
         except DeletedRoot:
             modern = tr("chronicle.lost")
-        rows.append((citation(note), tr("chronicle.word", language=language(world, lang), gloss=meaning, old=old,
-                                        new=modern, year=note.year, name=note.render_params["name"])))
+        key = citation(note)
+        layer = archive.originals[key].event.year
+        rows.append((key, tr("chronicle.word", language=language(world, lang), gloss=meaning, old=old,
+                             layer=layer, new=modern, year=note.year, name=note.render_params["name"])))
     return rows

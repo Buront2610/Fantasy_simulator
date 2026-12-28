@@ -35,11 +35,15 @@ def _verify_study(
         raise ValueError("Invalid reader languages")
     reading = analyse(archive, key, grammar, skills, event.year, cursor)
     claim = study_note(archive, key, reading, skills, cursor, note.get("culture"), note.get("guess"))
-    if not set(sources(archive, key, claim)).issubset(event.cause_event_ids):
+    cited = sources(archive, key, claim)
+    if not set(cited).issubset(event.cause_event_ids):
         raise ValueError("Missing tablet citation")
+    if not claim["published"] and key.source_id in event.cause_event_ids:
+        raise ValueError("Unpublished tablet cites its source")
     if knowledge_discovery(event):
         find = archive.finds[key]
-        if not knowledge_discovery(find) or note.get("culture") != find.render_params["chronicle"]["culture"]:
+        if (not knowledge_discovery(find) or note.get("culture") != find.render_params["chronicle"]["culture"]
+                or any(not knowledge_discovery(step) for step in archive.notes[key])):
             raise ValueError("Invalid discovery research")
     return claim
 
@@ -86,6 +90,10 @@ def _check(
     if dig:
         if key in archive.finds or key.site_id != event.location_id:
             raise ValueError("Duplicate or misplaced tablet find")
+        if key.source_id in event.cause_event_ids:
+            raise ValueError("Excavation cites a hidden source")
+        if knowledge_discovery(event) and (not culture or culture == original.tablet.culture_key):
+            raise ValueError("Invalid discovery community")
         claim = dig_params(original, name, culture)["chronicle"]
     else:
         claim = _verify_study(archive, key, grammar, event, note)

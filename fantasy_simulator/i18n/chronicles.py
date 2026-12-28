@@ -1,6 +1,9 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.fresh": "今年の出来事を各地でどう刻んだか見る",
+    "chronicle.wet": "まだ粘土が乾いていない。{year}年になればこの記録を発掘できる。",
+    "chronicle.parts": "語の区切り　{parts}",
     "chronicle.noun.tablet": "粘土板",
     "chronicle.text.reading": "{person}は{findspot}の粘土板を読み解いた。",
     "chronicle.origin": "{year}年　この人が読んだ原板に戻る（{site}出土）",
@@ -17,7 +20,7 @@ CHRONICLES_JA = {
     "chronicle.gloss": "語釈　{gloss}",
     "chronicle.now": "今の同じ言語で書けば　{surface}",
     "chronicle.place": "事件の地　碑文の呼び名 {then} ｜ 今の地図 {now}",
-    "chronicle.unknown_word": "… は未解読の語。PST は過去の印。",
+    "chronicle.unknown_word": "… は未解読。PST は過去、ACC は目的語、GEN は「〜の」の印。",
     "chronicle.readable": "{person} ｜ {count}/{total}語 ｜ {method}",
     "chronicle.method.trace": "拓本から一語を調べる",
     "chronicle.method.fluent": "言葉と語順を知っている",
@@ -49,7 +52,7 @@ CHRONICLES_JA = {
     "chronicle.young": "{year}年から発掘可能",
     "chronicle.entry": "{site} ｜ {status}",
     "chronicle.counterpart": "{culture}の証言（{language}）　{surface}",
-    "chronicle.word": "{language} ｜ {old} → {new} ｜ {gloss} ｜ {year}年 {name}",
+    "chronicle.word": "{language} ｜ {layer}年 {old} → 今 {new} ｜ {gloss} ｜ {year}年 {name}",
     "chronicle.lost": "今は使われない",
     "chronicle.researcher": "{name} ｜ {site}",
     "chronicle.war_marker": "この戦争の戦闘記録がある。",
@@ -129,6 +132,9 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.fresh": "See how different peoples recorded this year’s events",
+    "chronicle.wet": "The clay is still wet. These tablets can be excavated from year {year}.",
+    "chronicle.parts": "Segments  ·  {parts}",
     "chronicle.noun.tablet": "tablet",
     "chronicle.text.reading": "{person} deciphered a tablet from {findspot}.",
     "chronicle.origin": "{year}   Open the tablet this scholar read, found at {site}.",
@@ -145,7 +151,7 @@ CHRONICLES_EN = {
     "chronicle.gloss": "Gloss  ·  {gloss}",
     "chronicle.now": "In the same language today  ·  {surface}",
     "chronicle.place": "Scene  ·  On the tablet {then}  ·  On today's map {now}",
-    "chronicle.unknown_word": "… marks an unread word. PST marks past tense.",
+    "chronicle.unknown_word": "… means unread. PST marks past tense, ACC an object and GEN a possessor.",
     "chronicle.readable": "{person}  ·  {count}/{total} words  ·  {method}",
     "chronicle.method.trace": "Identify a word from the rubbing",
     "chronicle.method.fluent": "Knows the words and syntax",
@@ -177,7 +183,7 @@ CHRONICLES_EN = {
     "chronicle.young": "Available from year {year}",
     "chronicle.entry": "{site}  ·  {status}",
     "chronicle.counterpart": "{culture} ({language})  ·  {surface}",
-    "chronicle.word": "{language}  ·  {old} → {new}  ·  {gloss}  ·  {name}, {year}",
+    "chronicle.word": "{language}  ·  {layer} {old} → now {new}  ·  {gloss}  ·  {name}, {year}",
     "chronicle.lost": "Lost",
     "chronicle.researcher": "{name}  ·  {site}",
     "chronicle.war_marker": "A battle in this war is recorded.",

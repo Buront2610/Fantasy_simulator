@@ -34,10 +34,14 @@ _FACTS = frozenset({
 
 def _seal(event: WorldEventRecord, tablet: Tablet, text: GlossedUtterance) -> str:
     facts = {k: v for k, v in event.render_params.items() if k in _FACTS}
+    # Display glosses can be edited or translated without changing what was carved.
+    # The dated utterance and each semantic role still have to match the original.
+    words = [(token.segments, token.root_keys, token.underlying) for token in text.tokens]
     data = (
         event.record_id, event.kind, event.year, event.month, event.day, event.absolute_day,
         event.primary_actor_id, event.secondary_actor_ids, event.location_id, facts,
-        tablet.site_id, tablet.culture_key, tablet.place_name, text.to_dict(),
+        tablet.site_id, tablet.culture_key, tablet.place_name, tablet.language_key,
+        tablet.frame_key, tablet.stage_id, tablet.surface, tablet.names, words,
     )
     return sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 

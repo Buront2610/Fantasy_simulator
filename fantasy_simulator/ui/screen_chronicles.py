@@ -77,6 +77,21 @@ def _index(sim: Simulator, ctx: UIContext, archive: Archive, section: str) -> Ke
     return choose(ctx, tr("chronicle." + section), rows)
 
 
+def _new_tablets(sim: Simulator, ctx: UIContext, archive: Archive) -> None:
+    """Observe the act of writing this year. It never creates a find or a translation."""
+    world = sim.world
+    rows = [(event, render_event_record(event, world=world)) for event in reversed(world.event_records)
+            if event.tablets and event.year == world.year]
+    event = choose(ctx, tr("chronicle.fresh"), rows)
+    if event:
+        ctx.out.print_heading(render_event_record(event, world=world))
+        for tablet in event.tablets:
+            key = Key(event.record_id, tablet.site_id)
+            ctx.out.print_dim(heading(world, archive, key))
+            ctx.out.print_line(tr("chronicle.inscribed", surface=tablet.surface))
+        ctx.out.print_dim(tr("chronicle.wet", year=event.year + BURIAL_YEARS))
+
+
 def _watch(sim: Simulator, ctx: UIContext) -> bool:
     if sim.get_pending_adventure_choices():
         return _resolve_pending_adventure_choice(sim, ctx=ctx)
@@ -109,6 +124,8 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         choices.append("decision")
     elif missions:
         choices.append("watch")
+    if any(item.event.year == world.year for item in archive.originals.values()):
+        choices.append("fresh")
     return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
 
 
@@ -121,6 +138,8 @@ def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
             return changed
         if section in {"watch", "decision"}:
             changed |= _watch(sim, ctx)
+        elif section == "fresh":
+            _new_tablets(sim, ctx, archive)
         elif section == "dig":
             if sim.get_pending_adventure_choices():
                 ctx.out.print_warning(tr("auto_pause_pending_decision"))

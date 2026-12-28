@@ -146,6 +146,8 @@ def _study_turn(sim: Simulator, ctx: UIContext, key: Key, actor_id: str) -> bool
     world = sim.world
     archive = Archive.current(world)
     reading = preview(sim, key, actor_id)
+    parts = "  ·  ".join("-".join(token.segments) for token in reading.text.tokens)
+    ctx.out.print_dim(tr("chronicle.parts", parts=parts))
     ctx.out.print_line(tr("chronicle.gloss", gloss=reading.gloss(get_locale())))
     if reading.unknown:
         ctx.out.print_dim(tr("chronicle.unknown_word"))

@@ -7,10 +7,12 @@ import pytest
 from fantasy_simulator.app.archaeology import excavation_options, excavate, preview, study
 from fantasy_simulator.app.crossroads import new_crossroads
 from fantasy_simulator.chronicles.archive import Archive, Key, citation
+from fantasy_simulator.chronicles.grammar import read_text, scribal_grammar
 from fantasy_simulator.chronicles.threads import follow, milestones
 from fantasy_simulator.i18n import get_locale, tr, use_locale
+from fantasy_simulator.language.state import LanguageEvolutionRecord
 from fantasy_simulator.persistence.save_load import save_simulation
-from fantasy_simulator.ui.chronicle_presenter import show_page, status
+from fantasy_simulator.ui.chronicle_presenter import dictionary, show_page, status
 from fantasy_simulator.ui.screen_chronicles import show_chronicles
 from fantasy_simulator.ui.screen_crossroads import start_crossroads
 from fantasy_simulator.ui.screen_studies import show_studies
@@ -182,3 +184,66 @@ def test_a_foreign_reader_becomes_another_generations_subject_with_a_link_to_the
     link = follow(archive, later)[0]
     assert link.reason == "source" and link.copies == (key,)
     assert archive.originals[link.copies[0]].tablet == battle.tablets[0]
+
+
+def test_watching_the_scribes_is_free_but_will_not_publish_anything_or_expose_yesteryears_tablets():
+    sim, event, *_ = _game(years=0)
+    before = deepcopy(sim.to_dict())
+    ctx = _ctx("5", "1", "")
+    assert not show_chronicles(sim, ctx)
+    assert all(t.surface in ctx.out.text for t in event.tablets)
+    assert tr("chronicle.wet", year=1150) in ctx.out.text
+    assert sim.to_dict() == before
+    sim.world.year += 1
+    ctx = _ctx("")
+    assert not show_chronicles(sim, ctx)
+    assert tr("chronicle.fresh") not in ctx.out.text and event.tablets[0].surface not in ctx.out.text
+    archive = Archive.current(sim.world)
+    assert not archive.words and not archive.finds and not archive.published
+
+
+def test_glossary_compares_the_attested_historical_form_with_current_speech_not_a_reconstructed_ancestor():
+    sim, event, a, _ = _game()
+    world = sim.world
+    key = citation(excavate(sim, excavation_options(sim, a.char_id)[0]))
+    text = read_text(scribal_grammar(world), event.tablets[0], event.year)
+    token, = [t for t in text.tokens if t.root_keys == ("at",)]
+    assert token.underlying[0] != token.surface
+    assert preview(sim, key, a.char_id).forms["at"] == token.surface
+    study(sim, key, a.char_id)
+    study(sim, key, a.char_id)
+    change = LanguageEvolutionRecord(world.year, "sindral", "s", "th")
+    world._apply_language_evolution_record(change)
+    world.language_evolution_history.append(change)
+    saved = _reload(sim).world
+    archive = Archive.current(saved)
+    assert ("sindral", "at", token.surface) in archive.words
+    modern = scribal_grammar(saved).lexeme("sindral", "at", year=saved.year).surface
+    assert token.surface != modern
+    assert any(token.surface in row and modern in row and "1000" in row for _, row in dictionary(saved, archive))
+
+
+def test_rewording_a_display_gloss_cannot_invalidate_a_saved_original(monkeypatch):
+    from fantasy_simulator.i18n.ja import TEXT_JA
+
+    sim, event, a, _ = _game()
+    key = citation(excavate(sim, excavation_options(sim, a.char_id)[0]))
+    study(sim, key, a.char_id)
+    monkeypatch.setitem(TEXT_JA, "chronicle.verb.defeat", "打ち破る")
+    world = _reload(sim).world
+    tablet = Archive.current(world).originals[key].tablet
+    assert tablet == event.tablets[0]
+    assert "打ち破る" in read_text(scribal_grammar(world), tablet, event.year).lines("ja")[2]
+
+
+def test_unfinished_work_cannot_cite_an_unearned_result():
+    sim, event, a, _ = _game()
+    dig = excavate(sim, excavation_options(sim, a.char_id)[0])
+    dig.cause_event_ids.append(event.record_id)
+    with pytest.raises(ValueError, match="hidden source"):
+        sim.to_dict()
+    dig.cause_event_ids.clear()
+    note = study(sim, citation(dig), a.char_id)
+    note.cause_event_ids.append(event.record_id)
+    with pytest.raises(ValueError, match="Unpublished"):
+        sim.to_dict()
