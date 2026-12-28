@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Iterable, Iterator
 
 from ..adventure import AdventureRun, exploration_run, generate_adventure_id
 from ..adventure.objective import AdventureObjective
@@ -11,6 +11,7 @@ from ..adventure.routing import capture_travel_network, shortest_itinerary
 from ..chronicles.archive import Archive, Key
 from ..chronicles.decipher import Reading
 from ..chronicles.fieldwork import dig_params, prepare, sources, study_note, summary_key
+from ..chronicles.grammar import scribal_grammar
 from ..i18n import tr
 from ..simulation.adventure_transaction import restore_start_rng_on_failure
 from ..simulation.adventure_travel import TransportEstimate, estimate_transport
@@ -42,27 +43,53 @@ def _reader(sim: Simulator, reader_id: str) -> tuple[Character, str]:
     raise ValueError("Unavailable reader or pending decision")
 
 
+def _offers(
+    sim: Simulator, readers: Iterable[tuple[Character, str]], key: Key | None = None,
+) -> Iterator[tuple[Character, Excavation]]:
+    """Quote a single screen of offers against one snapshot of the map and deposits."""
+    world = sim.world
+    archive = Archive.current(world)
+    deposits = [o for o in archive.buried(world.year, key.site_id if key else None)
+                if key is None or o.key == key]
+    if not deposits:
+        return
+    numbers = archive.trench_numbers()
+    leaders = {actor.char_id for actor in exploration_leaders(sim)}
+    network = capture_travel_network(world) if leaders else {}
+    for actor, origin in readers:
+        travel: dict[str, TransportEstimate | None] = {origin: None}
+        for original in deposits:
+            site = original.tablet.site_id
+            if site not in travel:
+                if (actor.char_id not in leaders or not shortest_itinerary(network, origin, site)
+                        or not shortest_itinerary(network, site, origin)):
+                    continue
+                travel[site] = estimate_transport(world, actor, site, sim._adventure_interval(),
+                                                  purpose="explore", network=network)
+            yield actor, Excavation(original.key, original.event.year, actor.char_id, origin, travel[site],
+                                    numbers[original.key])
+
+
 def excavation_options(sim: Simulator, reader_id: str) -> list[Excavation]:
     """One sealed slot per deposit. Do not reveal its language, people or story in the offer."""
-    actor, origin = _reader(sim, reader_id)
+    offers = (plan for _, plan in _offers(sim, [_reader(sim, reader_id)]))
+    return sorted(offers, key=lambda p: (p.travel.completion_day if p.travel else 0, p.key.site_id, p.year))
+
+
+def candidates_for_dig(sim: Simulator, key: Key) -> list[tuple[Character, Excavation]]:
+    if sim.get_pending_adventure_choices():
+        return []
+    return list(_offers(sim, available_readers(sim), key))
+
+
+def candidates_for_study(sim: Simulator, key: Key) -> list[tuple[Character, str, Reading]]:
+    if sim.get_pending_adventure_choices():
+        return []
     world = sim.world
-    can_travel = actor in exploration_leaders(sim)
-    network = capture_travel_network(world) if can_travel else {}
-    travel: dict[str, TransportEstimate | None] = {origin: None}
-    options = []
     archive = Archive.current(world)
-    numbers = archive.trench_numbers()
-    for original in archive.buried(world.year):
-        site = original.tablet.site_id
-        if site not in travel:
-            if (not can_travel or not shortest_itinerary(network, origin, site)
-                    or not shortest_itinerary(network, site, origin)):
-                continue
-            travel[site] = estimate_transport(world, actor, site, sim._adventure_interval(),
-                                              purpose="explore", network=network)
-        options.append(Excavation(original.key, original.event.year, reader_id, origin, travel[site],
-                                  numbers[original.key]))
-    return sorted(options, key=lambda p: (p.travel.completion_day if p.travel else 0, p.key.site_id, p.year))
+    grammar = scribal_grammar(world)
+    return [(actor, site, prepare(world, archive, key, actor, grammar=grammar)[0])
+            for actor, site in available_readers(sim)]
 
 
 def _spend_day(

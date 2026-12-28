@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING, TypeVar
 
-from ..app.archaeology import Excavation, excavate, excavation_options, preview, study
+from ..app.archaeology import (
+    Excavation, candidates_for_dig, candidates_for_study, excavate, excavation_options, preview, study,
+)
 from ..app.archive_visits import available_readers
 from ..chronicles.archive import Archive, Key, citation
 from ..chronicles.grammar import scribal_grammar
@@ -94,21 +96,17 @@ def _layers(sim: Simulator, ctx: UIContext, plans: list[Excavation]) -> Excavati
 
 def _choose_plan(sim: Simulator, ctx: UIContext, key: Key | None) -> Excavation | None:
     world = sim.world
-    readers = list(available_readers(sim))
-    if not readers:
-        ctx.out.print_warning(tr("chronicle.no_readers"))
-        return None
     if key is None:
-        readers_here = [(actor.char_id, reader_label(world, actor, site)) for actor, site in readers]
+        readers_here = [(actor.char_id, reader_label(world, actor, site)) for actor, site in available_readers(sim)]
+        if not readers_here:
+            ctx.out.print_warning(tr("chronicle.no_readers"))
+            return None
         reader = choose(ctx, tr("chronicle.people"), readers_here)
         return _layers(sim, ctx, excavation_options(sim, reader)) if reader else None
-    offers = []
-    for actor, site in readers:
-        for option in excavation_options(sim, actor.char_id):
-            if option.key == key:
-                offers.append((option, reader_label(world, actor, site) + "  ·  " + travel_label(option)))
+    offers = [(plan, reader_label(world, actor, plan.origin) + "  ·  " + travel_label(plan))
+              for actor, plan in candidates_for_dig(sim, key)]
     if not offers:
-        ctx.out.print_warning(tr("chronicle.no_route"))
+        ctx.out.print_warning(tr("chronicle.no_route" if any(available_readers(sim)) else "chronicle.no_readers"))
         return None
     offers.sort(key=lambda pair: pair[0].travel.completion_day if pair[0].travel else 0)
     return choose(ctx, tr("chronicle.people"), offers)
@@ -150,8 +148,7 @@ def _guess(ctx: UIContext, reading: Reading) -> str | None:
 
 def _reader(sim: Simulator, ctx: UIContext, key: Key) -> str | None:
     entries = []
-    for actor, site in available_readers(sim):
-        reading = preview(sim, key, actor.char_id)
+    for actor, site, reading in candidates_for_study(sim, key):
         label = tr("chronicle.readable", person=reader_label(sim.world, actor, site), count=len(reading.known),
                    total=len(reading.forms), method=tr("chronicle.method." + reading.method))
         entries.append((actor.char_id, label))

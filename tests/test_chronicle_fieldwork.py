@@ -5,7 +5,9 @@ from copy import deepcopy
 import pytest
 
 from fantasy_simulator.adventure.objective import AdventureObjective
-from fantasy_simulator.app.archaeology import excavation_options, excavate, preview, study
+from fantasy_simulator.app.archaeology import (
+    candidates_for_dig, candidates_for_study, excavation_options, excavate, preview, study,
+)
 from fantasy_simulator.app.campaign import campaign_world
 from fantasy_simulator.chronicles.archive import BURIAL_YEARS, Archive, Key, citation
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
@@ -59,6 +61,36 @@ def test_only_aged_undisturbed_local_deposits_can_be_opened_and_only_once(monkey
     with pytest.raises(ValueError):
         excavate(sim, plan)
     assert sim.elapsed_days == 1 and not excavation_options(sim, a.char_id)
+
+
+def test_site_and_reader_lists_quote_the_same_plans_as_individual_requests_without_authorizing_stale_plans():
+    sim, event, a, b = _game()
+    plan, = excavation_options(sim, a.char_id)
+    assert candidates_for_dig(sim, plan.key) == [(a, plan)]
+    excavate(sim, plan)
+    assert not candidates_for_dig(sim, plan.key)
+    with pytest.raises(ValueError, match="Unavailable excavation"):
+        excavate(sim, plan)
+    before = deepcopy(sim.to_dict())
+    readings = candidates_for_study(sim, plan.key)
+    assert [actor.char_id for actor, _, _ in readings] == [a.char_id, b.char_id]
+    for actor, area, reading in readings:
+        assert area == actor.location_id
+        assert reading == preview(sim, plan.key, actor.char_id)
+    assert before == sim.to_dict()
+
+    sim, event, *_ = _game(local=False)
+    for item in event.tablets:
+        key = Key(event.record_id, item.site_id)
+        quotes = [(actor, offer) for actor in sim.world.characters
+                  for offer in excavation_options(sim, actor.char_id) if offer.key == key]
+        assert quotes and quotes == candidates_for_dig(sim, key)
+    excavate(sim, quotes[0][1])
+    assert not candidates_for_dig(sim, key)
+    sim.advance_until_decision(90)
+    assert sim.get_pending_adventure_choices()
+    assert not candidates_for_dig(sim, Key(event.record_id, event.tablets[0].site_id))
+    assert not candidates_for_study(sim, plan.key)
 
 
 def test_decode_word_by_word_refute_a_reading_then_use_a_parallel_text_and_inherited_words():

@@ -11,6 +11,7 @@ from .grammar import scribal_grammar
 
 if TYPE_CHECKING:
     from ..character import Character
+    from ..language.grammar import LanguageGrammar
     from ..world import World
     from ..world_event.models import WorldEventRecord
 
@@ -25,8 +26,10 @@ def dig_params(original: Original, name: str, culture: str | None) -> dict[str, 
     return {"name": name, "layer": original.event.year, "chronicle": receipt}
 
 
-def prepare(world: World, archive: Archive, key: Key, actor: Character) -> tuple[Reading, dict[str, int], int]:
-    grammar = scribal_grammar(world)
+def prepare(
+    world: World, archive: Archive, key: Key, actor: Character, *, grammar: LanguageGrammar | None = None,
+) -> tuple[Reading, dict[str, int], int]:
+    grammar = grammar or scribal_grammar(world)
     skills = {k: v for k, v in actor.known_languages.items() if k in grammar.lexicon.languages and v >= 35}
     cursor = len(world.language_evolution_history)
     return analyse(archive, key, grammar, skills, world.year, cursor), skills, cursor
