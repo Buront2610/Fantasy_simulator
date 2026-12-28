@@ -21,6 +21,7 @@ from ..world_history.repairs import repair_history
 from .inscription_presenter import lesson_word, repair_history_lines, survey_hint
 from .rescue_presenter import rescue_memories
 from .screen_cargo import request_survey_repair
+from .screen_chronicles import has_chronicles, show_chronicles
 from .screen_input import _get_numeric_choice
 from .ui_context import UIContext
 
@@ -327,7 +328,8 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
     authors = list(writers(sim))
     estates = estate_visits(sim)
     repairs = surveyed_repairs(sim)
-    if not any((studies, visits, estates, repairs)):
+    chronicles = has_chronicles(sim)
+    if not any((studies, visits, estates, repairs, chronicles)):
         out.print_dim(tr("study.none"))
         if not authors:
             ctx.inp.pause()
@@ -346,9 +348,14 @@ def show_studies(sim: Simulator, ctx: UIContext) -> bool:
         out.print_line(f"{repair_index + 1}. " + tr("study.repair_menu", quantity=ROAD_SILVER))
     lesson_index = repair_index + bool(repairs)
     _list_studies(sim.world, ctx, lessons, lesson_index)
-    selected = _get_numeric_choice(tr("study.prompt"), lesson_index + len(lessons), ctx=ctx, retry=True)
+    archive_index = lesson_index + len(lessons)
+    if chronicles:
+        out.print_line(f"{archive_index + 1}. " + tr("chronicle.menu"))
+    selected = _get_numeric_choice(tr("study.prompt"), archive_index + chronicles, ctx=ctx, retry=True)
     if selected is None:
         return False
+    if selected == archive_index:
+        return show_chronicles(sim, ctx)
     if selected >= lesson_index:
         return _take_study(sim, ctx, lessons[selected - lesson_index])
     if selected == repair_index:

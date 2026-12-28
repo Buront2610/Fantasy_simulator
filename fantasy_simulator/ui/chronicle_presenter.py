@@ -1,0 +1,161 @@
+"""An archive page only shows translations that have been published in this world."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from ..chronicles.archive import BURIAL_YEARS, Archive, Key, citation
+from ..chronicles.grammar import read_text, scribal_grammar
+from ..chronicles.threads import Thread, follow, milestones
+from ..i18n import get_locale, tr
+from ..language.lexeme import DeletedRoot
+from ..world_event.rendering import render_event_record
+
+if TYPE_CHECKING:
+    from ..character import Character
+    from ..chronicles.decipher import Reading
+    from ..world import World
+    from .ui_context import UIContext
+
+
+def culture(world: World, key: str | None) -> str:
+    entries = world._setting_bundle.world_definition.culture_entries()
+    return next((e.display_name for e in entries if e.key == key), tr("chronicle.unknown"))
+
+
+def language(world: World, key: str) -> str:
+    languages = world._setting_bundle.world_definition.languages
+    return next((item.display_name for item in languages if item.language_key == key), key)
+
+
+def reader_label(world: World, actor: Character, origin: str) -> str:
+    skills = ", ".join(f"{language(world, key)} {score}" for key, score in actor.known_languages.items())
+    return tr("chronicle.reader", name=actor.name, culture=culture(world, actor.culture_key),
+              site=world.location_name(origin), skills=skills or tr("chronicle.no_languages"))
+
+
+def heading(world: World, archive: Archive, key: Key) -> str:
+    item = archive.originals[key]
+    return tr("chronicle.heading", year=item.event.year, site=world.location_name(key.site_id),
+              culture=culture(world, item.tablet.culture_key), language=language(world, item.tablet.language_key))
+
+
+def show_original(world: World, archive: Archive, key: Key, ctx: UIContext) -> None:
+    find = archive.finds[key]
+    item = archive.originals[key]
+    params = find.render_params
+    ctx.out.print_heading(heading(world, archive, key))
+    ctx.out.print_dim(tr("chronicle.find", year=find.year, age=find.year - item.event.year,
+                         name=params["name"], site=world.location_name(key.site_id),
+                         culture=culture(world, params["chronicle"]["culture"])))
+    ctx.out.print_line(tr("chronicle.inscribed", surface=item.tablet.surface))
+    for note in archive.notes[key]:
+        receipt = note.render_params["chronicle"]
+        method = tr("chronicle.method." + receipt["method"])
+        ctx.out.print_dim(tr("chronicle.note", year=note.year, name=note.render_params["name"],
+                             culture=culture(world, receipt["culture"]), method=method))
+
+
+def _translation(world: World, archive: Archive, key: Key) -> str:
+    if key not in archive.published:
+        raise ValueError("Unpublished translation")
+    item = archive.originals[key]
+    return read_text(scribal_grammar(world), item.tablet, item.event.year).translation(get_locale())
+
+
+def show_citations(world: World, archive: Archive, reading: Reading, ctx: UIContext) -> None:
+    seen = set()
+    for record_id in reading.citations:
+        note = world.get_event_by_id(record_id)
+        if not note:
+            raise ValueError("Missing published field note")
+        key = citation(note)
+        source = tr("chronicle.source", year=note.year, name=note.render_params["name"],
+                    site=world.location_name(key.site_id), layer=archive.originals[key].event.year)
+        if source not in seen:
+            ctx.out.print_dim(source)
+            seen.add(source)
+        if reading.method == "parallel":
+            ctx.out.print_line(tr("chronicle.inscribed", surface=archive.originals[key].tablet.surface))
+            ctx.out.print_line(tr("chronicle.compare", text=_translation(world, archive, key)))
+
+
+def status(world: World, archive: Archive, key: Key) -> str:
+    if key in archive.published:
+        return tr("chronicle.published")
+    if key in archive.finds:
+        return tr("chronicle.unread")
+    if key in archive.reserved:
+        return tr("chronicle.reserved")
+    unlock = archive.originals[key].event.year + BURIAL_YEARS
+    return tr("chronicle.unseen") if unlock <= world.year else tr("chronicle.young", year=unlock)
+
+
+def thread_title(world: World, thread: Thread) -> str:
+    if thread.reason == "same":
+        return tr("chronicle.same")
+    event = thread.event
+    text = (tr("chronicle.war_marker") if event.kind == "war_battle"
+            else render_event_record(event, world=world))
+    if thread.reason == "reversed":
+        return tr("chronicle.reversal", year=event.year, text=text)
+    return tr("chronicle.thread", year=event.year, text=text)
+
+
+def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[Thread]:
+    if key not in archive.published:
+        raise ValueError("Missing publication")
+    show_original(world, archive, key, ctx)
+    out, item = ctx.out, archive.originals[key]
+    grammar = scribal_grammar(world)
+    text = read_text(grammar, item.tablet, item.event.year)
+    out.print_dim(tr("chronicle.gloss", gloss=text.lines(get_locale())[2]))
+    out.print_success(tr("chronicle.translated", text=text.translation(get_locale())))
+    try:
+        modern = read_text(grammar, item.tablet, world.year, modern=True).surface
+    except DeletedRoot:
+        modern = tr("chronicle.lost")
+    if modern != text.surface:
+        out.print_dim(tr("chronicle.now", surface=modern))
+    if item.event.location_id:
+        names = dict(item.tablet.names)
+        then = names.get("place", item.tablet.place_name)
+        now = world.location_name(item.event.location_id)
+        if then != now:
+            out.print_dim(tr("chronicle.place", then=then, now=now))
+    links = follow(archive, key)
+    for link in links:
+        if link.reason == "same":
+            for copy in link.copies:
+                if copy in archive.published:
+                    other = archive.originals[copy].tablet
+                    out.print_line(tr("chronicle.counterpart", culture=culture(world, other.culture_key),
+                                      language=language(world, other.language_key), surface=other.surface))
+                    out.print_line(tr("chronicle.compare", text=_translation(world, archive, copy)))
+                else:
+                    out.print_dim(tr("chronicle.entry", site=world.location_name(copy.site_id),
+                                     status=status(world, archive, copy)))
+    highlights = milestones(links)
+    if highlights:
+        out.print_heading(tr("chronicle.after"))
+        for link in highlights:
+            out.print_line(thread_title(world, link))
+    return links
+
+
+def dictionary(world: World, archive: Archive) -> list[tuple[Key, str]]:
+    grammar = scribal_grammar(world)
+    rows = []
+    for (lang, root, old), source in sorted(archive.words.items()):
+        note = world.get_event_by_id(source)
+        if note is None:
+            raise ValueError("Missing lexicon entry")
+        definition = grammar.lexicon.roots[root]
+        meaning = (definition.gloss_ja if get_locale() == "ja" else "") or definition.gloss_en
+        try:
+            modern = grammar.lexeme(lang, root, year=world.year).surface
+        except DeletedRoot:
+            modern = tr("chronicle.lost")
+        rows.append((citation(note), tr("chronicle.word", language=language(world, lang), gloss=meaning, old=old,
+                                        new=modern, year=note.year, name=note.render_params["name"])))
+    return rows

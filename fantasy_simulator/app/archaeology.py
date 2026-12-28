@@ -31,6 +31,7 @@ class Excavation:
     reader_id: str
     origin: str
     travel: TransportEstimate | None
+    number: int
 
 
 def _reader(sim: Simulator, reader_id: str) -> tuple[Character, str]:
@@ -49,7 +50,9 @@ def excavation_options(sim: Simulator, reader_id: str) -> list[Excavation]:
     network = capture_travel_network(world) if can_travel else {}
     travel: dict[str, TransportEstimate | None] = {origin: None}
     options = []
-    for original in Archive.current(world).buried(world.year):
+    archive = Archive.current(world)
+    numbers = archive.trench_numbers()
+    for original in archive.buried(world.year):
         site = original.tablet.site_id
         if site not in travel:
             if (not can_travel or not shortest_itinerary(network, origin, site)
@@ -57,7 +60,8 @@ def excavation_options(sim: Simulator, reader_id: str) -> list[Excavation]:
                 continue
             travel[site] = estimate_transport(world, actor, site, sim._adventure_interval(),
                                               purpose="explore", network=network)
-        options.append(Excavation(original.key, original.event.year, reader_id, origin, travel[site]))
+        options.append(Excavation(original.key, original.event.year, reader_id, origin, travel[site],
+                                  numbers[original.key]))
     return sorted(options, key=lambda p: (p.travel.completion_day if p.travel else 0, p.key.site_id, p.year))
 
 

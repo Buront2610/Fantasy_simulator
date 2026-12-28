@@ -1,0 +1,110 @@
+"""Follow a named life, a particular war or a road through public dated evidence."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from ..world_event.injury import death_subject
+from .accounts import rescuers_and_patients
+from .archive import Archive, Key
+
+if TYPE_CHECKING:
+    from ..world_event.models import WorldEventRecord
+
+
+@dataclass(frozen=True)
+class Thread:
+    event: WorldEventRecord
+    reason: str
+    copies: tuple[Key, ...]
+
+
+def _people(event: WorldEventRecord) -> set[str]:
+    if event.kind in {"birth", "marriage", "adventure_road_repaired"}:
+        return {person for person in (event.primary_actor_id, *event.secondary_actor_ids) if person}
+    if pair := rescuers_and_patients(event):
+        return set(pair)
+    if who := death_subject(event):
+        return {who}
+    return set()
+
+
+def _war(event: WorldEventRecord) -> str | None:
+    if event.kind == "war_declared":
+        return event.record_id
+    if event.kind in {"war_ended", "war_battle"}:
+        return event.render_params.get("cause_event_id") or next(iter(event.cause_event_ids), None)
+    return None
+
+
+def _road(event: WorldEventRecord) -> set[str]:
+    params = event.render_params
+    if event.kind in {"route_blocked", "route_reopened"}:
+        return {params["from_location_id"], params["to_location_id"]}
+    if event.kind == "adventure_road_repaired":
+        repair = params["repair"]
+        return {repair["destination"], repair["other_end"]}
+    return set()
+
+
+def _reason(anchor: WorldEventRecord, other: WorldEventRecord) -> str | None:
+    if anchor.record_id == other.record_id:
+        return "same"
+    shared = _people(anchor).intersection(_people(other))
+    if shared:
+        rescue = rescuers_and_patients(anchor)
+        if rescue and rescue[::-1] == rescuers_and_patients(other) and anchor.absolute_day != other.absolute_day:
+            return "reversed"
+        if other.kind in {"birth", "marriage"}:
+            return "family"
+        if death_subject(other):
+            return "death"
+        return "life"
+    if _war(anchor) and _war(anchor) == _war(other):
+        return "war"
+    if _road(anchor) and _road(anchor) == _road(other):
+        return "road"
+    if anchor.location_id == other.location_id and other.kind in {"location_renamed", "location_faction_changed"}:
+        return "place"
+    return None
+
+
+def follow(archive: Archive, key: Key) -> list[Thread]:
+    """An entry point requires an earned translation. Public history can point to other deposits.
+
+    Never match display text, contemporary site ownership or a coincidental name.
+    A war is keyed to the declaration, so recurring wars stay separate.
+    """
+    if key not in archive.published:
+        raise ValueError("Unpublished tablet")
+    source = archive.originals[key].event
+    links = []
+    visited: set[str] = set()
+    for item in archive.originals.values():
+        other = item.event
+        if other.record_id in visited:
+            continue
+        visited.add(other.record_id)
+        reason = _reason(source, other)
+        if reason:
+            others = tuple(Key(other.record_id, t.site_id) for t in other.tablets)
+            copies = tuple(k for k in others if k != key)
+            if copies:
+                links.append(Thread(other, reason, copies))
+    return sorted(links, key=lambda t: (t.reason != "same", t.event.year, t.event.month, t.event.day))
+
+
+def milestones(links: list[Thread]) -> list[Thread]:
+    """A compact first look. Leave the complete chronology available for browsing."""
+    result = []
+    seen: set[str] = set()
+    for link in sorted(links, key=lambda link: link.reason != "reversed"):
+        if link.reason in {"same", "life"}:
+            continue
+        event = link.event
+        topic = "reversed" if link.reason == "reversed" else death_subject(event) or event.kind
+        if topic not in seen:
+            result.append(link)
+            seen.add(topic)
+    return result[:5]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Iterator
 
@@ -86,6 +87,16 @@ class Archive:
             if (site is None or key.site_id == site) and key not in self.finds and key not in self.reserved:
                 if original.buried_long_enough(year):
                     yield original
+
+    def trench_numbers(self) -> dict[Key, int]:
+        """Numbers in each year and settlement stay put even when earlier deposits are excavated."""
+        counts: Counter[tuple[str, int]] = Counter()
+        numbers = {}
+        for key, item in self.originals.items():
+            group = key.site_id, item.event.year
+            counts[group] += 1
+            numbers[key] = counts[group]
+        return numbers
 
     def unread(self) -> Iterator[Key]:
         return (key for key in self.finds if key not in self.published)

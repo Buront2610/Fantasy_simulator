@@ -128,19 +128,30 @@ def _life(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]
     yield Account(_kin_seat(world, subject, site), verb, names)
 
 
-def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
-    a = event.primary_actor_id
-    b = event.secondary_actor_ids[0] if len(event.secondary_actor_ids) == 1 else None
-    normal, reverse = "rescue", "survival"
+def rescuers_and_patients(event: WorldEventRecord) -> tuple[str, str] | None:
+    """Hospital and travel reports put the patient in different positions."""
     if event.kind == "adventure_rescued":
-        a, b = rescue_pair(event) or (None, None)
-        x, y = _value(event, "name"), _value(event, "target")
-    elif event.kind == "dying_rescued":
-        a, b = b, a
-        x, y = _value(event, "rescuer"), _value(event, "name")
-    else:
+        return rescue_pair(event)
+    if event.kind == "dying_rescued" and len(event.secondary_actor_ids) == 1:
+        a, b = event.secondary_actor_ids[0], event.primary_actor_id
+        if a and b and a != b:
+            return a, b
+    return None
+
+
+def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    if event.kind == "marriage":
+        a = event.primary_actor_id
+        b = event.secondary_actor_ids[0] if len(event.secondary_actor_ids) == 1 else None
         normal = reverse = "wedding"
         x, y = _value(event, "name1"), _value(event, "name2")
+    else:
+        a, b = rescuers_and_patients(event) or (None, None)
+        normal, reverse = "rescue", "survival"
+        if event.kind == "adventure_rescued":
+            x, y = _value(event, "name"), _value(event, "target")
+        else:
+            x, y = _value(event, "rescuer"), _value(event, "name")
     if not a or not b or a == b:
         return
     place = _place(world, site)

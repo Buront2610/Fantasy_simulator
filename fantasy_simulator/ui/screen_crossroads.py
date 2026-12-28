@@ -17,10 +17,12 @@ from ..app.crossroads import (
 from ..app.inscription_studies import study_inscription
 from ..app.transport_plans import RepairForecast, SurveyRepair, WorkHazards, start_survey_repair
 from ..app.writers import writer_history
+from ..persistence.save_load import load_simulation
 from ..world_event.rendering import render_event_record
 from .inscription_presenter import inscription_lines, lesson_word, repair_loan_lines, survey_hint
 from .screen_adventures import prompt_adventure_option
 from .screen_cargo import repair_lines, risk_percent, show_cautious_work, work_plan
+from .screen_chronicles import show_chronicles
 from .screen_input import _get_numeric_choice
 from .screen_studies import print_writer_history
 from .ui_context import UIContext
@@ -236,6 +238,16 @@ def _show_legacy(sim: Simulator, ctx: UIContext) -> None:
     out.print_dim(tr("crossroads.legacy.next", study=tr("study.menu"), watch=tr("watch.menu")))
 
 
+def _centuries(ctx: UIContext) -> Simulator:
+    ctx.out.print_line(tr("chronicle.simulate"))
+    sim = crossroads_legacy()
+    goal = sim.world.language_origin_year + 300
+    while sim.world.year < goal:
+        sim.advance_years(min(50, goal - sim.world.year))
+        ctx.out.print_dim(tr("chronicle.progress", year=sim.world.year))
+    return sim
+
+
 def start_crossroads(argv: list[str], ctx: UIContext) -> Simulator:
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--lang", choices=("ja", "en"), default="ja")
@@ -243,8 +255,19 @@ def start_crossroads(argv: list[str], ctx: UIContext) -> Simulator:
     set_locale(locale.lang)
     parser = argparse.ArgumentParser(description=tr("crossroads.title"), allow_abbrev=False)
     parser.add_argument("--lang", choices=("ja", "en"), default="ja", help=tr("crossroads.lang"))
-    parser.add_argument("--legacy", action="store_true", help=tr("crossroads.legacy.help", years=LEGACY_YEARS))
-    if parser.parse_args(argv).legacy:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--legacy", action="store_true", help=tr("crossroads.legacy.help", years=LEGACY_YEARS))
+    mode.add_argument("--chronicles", nargs="?", const="", metavar="SAVE", help=tr("chronicle.start"))
+    args = parser.parse_args(argv)
+    if args.chronicles is not None:
+        path = args.chronicles
+        game = load_simulation(path, restore_locale=False) if path else _centuries(ctx)
+        if game is None:
+            parser.error(tr("chronicle.failed"))
+        ctx.out.print_dim(tr("chronicle.opening"))
+        show_chronicles(game, ctx)
+        return game
+    if args.legacy:
         ctx.out.print_line(tr("crossroads.legacy.wait", years=LEGACY_YEARS))
         sim = crossroads_legacy()
         _show_legacy(sim, ctx)

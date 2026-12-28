@@ -1,0 +1,132 @@
+"""Excavate ancient records and follow their witnesses through a living world."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from ..app.watch import advance_until_watch
+from ..chronicles.archive import BURIAL_YEARS, Archive, Key
+from ..chronicles.grammar import read_text, scribal_grammar
+from ..i18n import get_locale, tr
+from ..world_event.rendering import render_event_record
+from .chronicle_actions import choose, read_rubbing, request_dig
+from .chronicle_presenter import dictionary, heading, show_page, status, thread_title
+from .screen_adventures import _resolve_pending_adventure_choice
+
+if TYPE_CHECKING:
+    from .screen_simulation import Simulator
+    from .ui_context import UIContext
+
+
+def has_chronicles(sim: Simulator) -> bool:
+    return any(record.tablets for record in sim.world.event_records)
+
+
+def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> Key | None:
+    world = sim.world
+    links = show_page(world, archive, key, ctx)
+    if not links:
+        return None
+    thread = choose(ctx, tr("chronicle.see"), [(item, thread_title(world, item)) for item in links])
+    if thread is None:
+        return None
+    rows = [(k, tr("chronicle.entry", site=world.location_name(k.site_id), status=status(world, archive, k)))
+            for k in thread.copies]
+    return choose(ctx, thread_title(world, thread), rows)
+
+
+def _browse(sim: Simulator, ctx: UIContext, key: Key | None, reader: str | None = None) -> bool:
+    changed = False
+    while key is not None:
+        archive = Archive.current(sim.world)
+        if key not in archive.finds:
+            if sim.get_pending_adventure_choices():
+                ctx.out.print_warning(tr("auto_pause_pending_decision"))
+                break
+            if key in archive.reserved or not archive.originals[key].buried_long_enough(sim.world.year):
+                ctx.out.print_dim(status(sim.world, archive, key))
+                break
+            updated, key, reader = request_dig(sim, ctx, key)
+            changed |= updated
+            continue
+        if key not in archive.published:
+            changed |= read_rubbing(sim, ctx, key, reader)
+            archive = Archive.current(sim.world)
+            if key not in archive.published:
+                break
+        key = _follow(sim, ctx, archive, key)
+        reader = None
+    return changed
+
+
+def _index(sim: Simulator, ctx: UIContext, archive: Archive, section: str) -> Key | None:
+    if section == "words":
+        rows = dictionary(sim.world, archive)
+    else:
+        keys = list(archive.published if section == "read" else archive.unread())
+        grammar = scribal_grammar(sim.world)
+        rows = []
+        for key in reversed(keys):
+            title = heading(sim.world, archive, key)
+            item = archive.originals[key]
+            if section == "read":
+                text = read_text(grammar, item.tablet, item.event.year).translation(get_locale())
+            else:
+                text = item.tablet.surface
+            rows.append((key, f"{title}  ·  {text}"))
+    return choose(ctx, tr("chronicle." + section), rows)
+
+
+def _watch(sim: Simulator, ctx: UIContext) -> bool:
+    if sim.get_pending_adventure_choices():
+        return _resolve_pending_adventure_choice(sim, ctx=ctx)
+    advance = advance_until_watch(sim, 90)
+    ctx.out.print_line(tr("chronicle.watch_days", days=advance["days_advanced"]))
+    for event_id in advance["event_ids"]:
+        event = sim.world.get_event_by_id(event_id)
+        if event and event.visibility == "public":
+            ctx.out.print_line(render_event_record(event, world=sim.world))
+    return bool(advance["days_advanced"])
+
+
+def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
+    world, out = sim.world, ctx.out
+    buried = sum(1 for _ in archive.buried(world.year))
+    out.print_separator()
+    out.print_heading(tr("chronicle.title", year=world.year))
+    out.print_line(tr("chronicle.counts", buried=buried, open=len(archive.finds) - len(archive.published),
+                      read=len(archive.published), words=len(archive.words)))
+    if not buried and not archive.finds and archive.originals:
+        first = min(item.event.year for item in archive.originals.values()) + BURIAL_YEARS
+        if first > world.year:
+            out.print_dim(tr("chronicle.wait", age=BURIAL_YEARS, year=first))
+    out.print_dim(tr("chronicle.rule"))
+    choices = ["dig", "open", "read", "words"]
+    missions = [run for run in world.active_adventures if run.objective and run.objective.excavation_id]
+    for run in missions:
+        out.print_dim(tr("chronicle.transit", name=run.character_name, site=world.location_name(run.destination)))
+    if sim.get_pending_adventure_choices():
+        choices.append("decision")
+    elif missions:
+        choices.append("watch")
+    return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
+
+
+def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
+    changed = False
+    while True:
+        archive = Archive.current(sim.world)
+        section = _menu(sim, ctx, archive)
+        if section is None:
+            return changed
+        if section in {"watch", "decision"}:
+            changed |= _watch(sim, ctx)
+        elif section == "dig":
+            if sim.get_pending_adventure_choices():
+                ctx.out.print_warning(tr("auto_pause_pending_decision"))
+                continue
+            updated, key, reader = request_dig(sim, ctx)
+            changed |= updated
+            changed |= _browse(sim, ctx, key, reader)
+        else:
+            changed |= _browse(sim, ctx, _index(sim, ctx, archive, section))
