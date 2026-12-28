@@ -1,0 +1,157 @@
+"""Who had grounds to write? Only use public, structured facts and actual participants."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Iterator
+
+from ..character_model.culture import local_culture
+from ..content.aethoria_customs import TRADITIONAL_SEATS
+from ..world_event.injury import DEATH_KINDS, death_subject, rescue_pair
+
+if TYPE_CHECKING:
+    from ..world import World
+    from ..world_event.models import WorldEventRecord
+
+
+@dataclass(frozen=True)
+class Account:
+    site_id: str
+    voice: str
+    names: dict[str, str]
+
+
+def _value(event: WorldEventRecord, key: str) -> str:
+    value = event.render_params.get(key)
+    return value if isinstance(value, str) and value.strip() else ""
+
+
+def _place(world: World, site: str) -> str:
+    location = world.get_location_by_id(site)
+    if location is None:
+        return ""
+    seed = world._setting_bundle.world_definition.site_seed_by_id(site)
+    if seed and location.canonical_name == seed.name:
+        return world.location_endonym(site) or seed.name
+    return location.canonical_name
+
+
+def _seat(world: World, faction: str) -> str:
+    definition = world._setting_bundle.world_definition
+    if not faction or not any(entry.key == faction for entry in definition.faction_entries()):
+        return ""
+    seat = next((s.location_id for s in definition.site_seeds if s.controlling_faction_id == faction), "")
+    if not seat and definition.world_key == "aethoria":
+        seat = TRADITIONAL_SEATS.get(faction, "")
+    return seat
+
+
+_WARS = {
+    "war_declared": ("aggressor_faction_id", "target_faction_id", "challenge", "summons"),
+    "war_battle": ("winner_faction_id", "loser_faction_id", "victory", "loss"),
+    "war_ended": ("aggressor_faction_id", "target_faction_id", "peace", "peace"),
+}
+
+
+def _war(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    a, b, first, second = _WARS[event.kind]
+    left, right = _seat(world, _value(event, a)), _seat(world, _value(event, b))
+    if not left or not right or left == right:
+        return
+    x, y, place = _place(world, left), _place(world, right), _place(world, site)
+    yield Account(left, first, dict(first=x, second=y, place=place))
+    yield Account(right, second, dict(first=y, second=x, place=place))
+    # The town witnessed the clash. It need not endorse either claim to victory.
+    if event.kind == "war_battle":
+        x, y = sorted((x, y))
+        first = "clash"
+    yield Account(site, first, dict(first=x, second=y, place=place))
+
+
+def _government(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    place = _place(world, site)
+    for key, verb in (("new_faction_id", "acquire"), ("old_faction_id", "cede")):
+        seat = _seat(world, _value(event, key))
+        if seat and (name := _place(world, seat)):
+            yield Account(seat, verb, dict(ruler=name, place=place))
+            yield Account(site, verb, dict(ruler=name, place=place))
+
+
+def _rename(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    old, new = _value(event, "old_name"), _value(event, "new_name")
+    if old != new:
+        yield Account(site, "rename", dict(old=old, new=new))
+
+
+def _road(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    left, right = _value(event, "from_location_id"), _value(event, "to_location_id")
+    verb = "closed" if event.kind == "route_blocked" else "open"
+    extra: dict[str, str] = {}
+    if event.kind == "adventure_road_repaired":
+        repair = event.render_params.get("repair")
+        if not isinstance(repair, dict) or not event.primary_actor_id or repair.get("destination") != site:
+            return
+        left, right, verb = site, repair.get("other_end"), "repair"
+        extra["person"] = _value(event, "name")
+    if not isinstance(right, str) or left == right or site not in (left, right):
+        return
+    for here, there in ((left, right), (right, left)):
+        yield Account(here, verb, dict(here=_place(world, here), there=_place(world, there), **extra))
+
+
+def _kin_seat(world: World, actor_id: str, site: str) -> str:
+    """A household also records its member's story at the first seat of its own culture."""
+    actor = world.get_character_by_id(actor_id)
+    if not actor or not actor.culture_key:
+        return ""
+    definition = world._setting_bundle.world_definition
+    if actor.culture_key == local_culture(definition, site):
+        return site
+    return next((rule.home_site_ids[0] for rule in definition.culture_rules
+                 if rule.culture_key == actor.culture_key and rule.home_site_ids), "")
+
+
+def _life(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    if event.kind == "birth":
+        subject, label, verb = event.primary_actor_id, "child", "birth"
+        if event.render_params.get("child_id", subject) != subject:
+            return
+    else:
+        subject = death_subject(event)
+        label, verb = ("loser" if event.kind == "battle_fatal" else "name"), "death"
+    if not subject:
+        return
+    names = dict(person=_value(event, label), place=_place(world, site))
+    yield Account(site, verb, names)
+    yield Account(_kin_seat(world, subject, site), verb, names)
+
+
+def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    a = event.primary_actor_id
+    b = event.secondary_actor_ids[0] if len(event.secondary_actor_ids) == 1 else None
+    normal, reverse = "rescue", "survival"
+    if event.kind == "adventure_rescued":
+        a, b = rescue_pair(event) or (None, None)
+        x, y = _value(event, "name"), _value(event, "target")
+    elif event.kind == "dying_rescued":
+        a, b = b, a
+        x, y = _value(event, "rescuer"), _value(event, "name")
+    else:
+        normal = reverse = "wedding"
+        x, y = _value(event, "name1"), _value(event, "name2")
+    if not a or not b or a == b:
+        return
+    place = _place(world, site)
+    yield Account(_kin_seat(world, a, site), normal, dict(first=x, second=y, place=place))
+    yield Account(_kin_seat(world, b, site), reverse, dict(first=y, second=x, place=place))
+    yield Account(site, normal, dict(first=x, second=y, place=place))
+
+
+WRITERS = {
+    **dict.fromkeys(_WARS, _war),
+    **dict.fromkeys((*DEATH_KINDS, "birth"), _life),
+    **dict.fromkeys(("marriage", "adventure_rescued", "dying_rescued"), _pair),
+    **dict.fromkeys(("route_blocked", "route_reopened", "adventure_road_repaired"), _road),
+    "location_renamed": _rename,
+    "location_faction_changed": _government,
+}

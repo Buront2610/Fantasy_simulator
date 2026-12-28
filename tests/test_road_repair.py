@@ -254,3 +254,20 @@ def test_later_rescue_cites_only_the_repair_it_used(closure, other_reopening):
         assert crossing.render_params["days_saved"] == 14
         assert "Carrier" in render_event_record(crossing, "ja", sim.world, strict=True)
     assert silver(Simulator.from_dict(sim.to_dict())) == 17
+    # The dispatch, outward crossing and return must still agree when an
+    # old mission loses its intermediate log, even after repeated compaction.
+    start_id = trip.related_event_ids[0]
+    for _ in range(3):
+        report = sim._record_world_event(
+            "Later travel report", kind="adventure_travel", primary_actor_id=helper.char_id,
+            render_params={"adventure_id": trip.adventure_id},
+        )
+        trip.related_event_ids.insert(-1, report.record_id)
+    sim.world.year += 300
+    for _ in range(2):
+        compact_world_history(sim.world)
+    restored = Simulator.from_dict(sim.to_dict())
+    retained = restored.world.get_adventure_by_id(trip.adventure_id)
+    assert retained.related_event_ids[0] == start_id
+    if not other_reopening:
+        assert crossing.record_id in retained.related_event_ids

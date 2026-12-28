@@ -4,6 +4,7 @@ i18n/en.py - English localization data.
 
 from typing import Dict
 
+from .chronicles import CHRONICLES_EN
 from .event_templates import event_summaries
 from .grey_pass import GREY_PASS_EN
 from .kinship import KINSHIP_EN
@@ -1925,3 +1926,4 @@ TEXT_EN.update(GREY_PASS_EN)
 TEXT_EN.update(KINSHIP_EN)
 TEXT_EN.update(MILLHAVEN_EN)
 TEXT_EN.update(WATCH_EN)
+TEXT_EN.update(CHRONICLES_EN)

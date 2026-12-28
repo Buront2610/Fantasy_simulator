@@ -18,6 +18,7 @@ from dataclasses import dataclass, field, replace
 from math import isfinite
 from typing import Any, Dict, List, Optional, Protocol
 
+from ..chronicles.model import Tablet, check_tablets, load_tablets
 from .scores import world_score_changes
 
 
@@ -173,6 +174,7 @@ class WorldEventRecord:
     cause_event_ids: List[str] = field(default_factory=list)
     tags: List[str] = field(default_factory=list)
     impacts: List[Dict[str, Any]] = field(default_factory=list)
+    tablets: tuple[Tablet, ...] = ()
 
     def __post_init__(self) -> None:
         # Contract checks / normalization for persistence compatibility.
@@ -202,6 +204,7 @@ class WorldEventRecord:
             raise ValueError("Event payload is cyclic or too deeply nested") from exc
         self.cause_event_ids = _normalize_cause_event_ids_payload(self.cause_event_ids, self.render_params)
         self.tags = self._validate_string_list_payload(self.tags, "tags")
+        check_tablets(self.tablets)
         world_score_changes(self)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -229,6 +232,8 @@ class WorldEventRecord:
         if row.cause_event_ids:
             payload["cause_event_ids"] = row.cause_event_ids
         payload["tags"] = row.tags
+        if row.tablets:
+            payload["tablets"] = [item.to_dict() for item in row.tablets]
         payload["impacts"] = row.impacts
         return payload
 
@@ -298,6 +303,7 @@ class WorldEventRecord:
             cause_event_ids=data.get("cause_event_ids", []),
             tags=data.get("tags", []),
             impacts=data.get("impacts", []),
+            tablets=load_tablets(data.get("tablets", [])),
         )
 
     @classmethod

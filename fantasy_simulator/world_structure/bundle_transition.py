@@ -14,6 +14,7 @@ from ..world_dynamics.rule_overrides import (
 )
 from ..world_language import language_signature, prune_runtime_states
 from ..world_language.innovations import validate_world_language_history
+from ..chronicles.writing import validate_tablets
 from ..world_language.inscriptions import validate_inscription_transfer
 from ..world_location.references import LocationReferenceResolver
 from ..world_calendar.facade import invalidate_calendar_metrics_cache
@@ -101,6 +102,7 @@ def _validate_language_transition(world: Any, bundle: SettingBundle) -> bool:
     if not reset_languages:
         validate_world_language_history(world, next_definition)
     validate_inscription_transfer(world, next_definition, reset=reset_languages)
+    validate_tablets(world, next_definition, reset=reset_languages)
     return reset_languages
 
 

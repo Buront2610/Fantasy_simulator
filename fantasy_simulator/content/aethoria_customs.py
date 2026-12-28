@@ -4,6 +4,16 @@ from ..language.innovation_rules import LanguageInnovation
 from .cultures import CultureRule
 
 
+# Four founding houses have no initially controlled site. Their records stay
+# at the traditional meeting place, even if another polity later occupies it.
+TRADITIONAL_SEATS = {
+    "skyveil_ley_monks": "loc_skyveil_monastery",
+    "ironvein_delvers_compact": "loc_ironvein_mine",
+    "thornwood_circle": "loc_thornwood",
+    "sandstone_frontier_clans": "loc_sandstone_outpost",
+}
+
+
 _HOMES = {
     "aethic_heartlanders": (
         "loc_stormwatch_keep", "loc_eastwatch_tower", "loc_aethoria_capital", "loc_hearthglow_town",

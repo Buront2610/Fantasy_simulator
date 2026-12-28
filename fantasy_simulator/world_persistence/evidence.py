@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..assets.persistence import validate_asset_references
+from ..chronicles.writing import validate_tablets
 from ..world_arc.evidence import validate_world_arcs
 from ..world_language.studies import validate_studies
 
@@ -16,6 +17,7 @@ def validate_world_evidence(world: World, *, characters: bool) -> None:
     """The simulator supplies characters separately. The standalone world still owns all receipts."""
     records = {record.record_id: record for record in world.event_records}
     validate_world_arcs(world, records)
+    validate_tablets(world)
     validate_asset_references(world, records, characters=characters)
     if (any(record.kind in ("inscription_studied", "archive_consulted")
             or "archive" in record.render_params for record in records.values())

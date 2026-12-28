@@ -101,6 +101,8 @@ def _compact_event_records(world: Any, *, max_records: int, recent_years: int) -
 
 
 def _is_required_record(record: WorldEventRecord) -> bool:
+    if record.tablets or "chronicle" in record.render_params:
+        return True
     if record.kind in _ESSENTIAL_EVENT_KINDS or record.kind.startswith(_ESSENTIAL_KIND_PREFIXES):
         return True
     if record.kind == "adventure_choice" and "command_id" in record.render_params:
@@ -207,8 +209,13 @@ def _compact_completed_adventures(world: Any, *, max_records: int, recent_years:
     if not completed:
         return
     current_year = int(getattr(world, "year", 0))
+    # Each retained repaired crossing is checked against its mission. Keep
+    # both ends of that link even when the outward leg drops out of the tail.
+    crossings = {e.record_id for e in world.event_records if e.kind == "adventure_repaired_crossing"}
     for run in completed:
-        _trim_completed_adventure_payload(run, current_year=current_year, recent_years=recent_years)
+        _trim_completed_adventure_payload(
+            run, current_year=current_year, recent_years=recent_years, crossings=crossings,
+        )
     if len(completed) <= max_records:
         return
     retained_ids = {
@@ -232,7 +239,9 @@ def _compact_completed_adventures(world: Any, *, max_records: int, recent_years:
     world.rebuild_adventure_index()
 
 
-def _trim_completed_adventure_payload(run: Any, *, current_year: int, recent_years: int) -> None:
+def _trim_completed_adventure_payload(
+    run: Any, *, current_year: int, recent_years: int, crossings: set[str],
+) -> None:
     recent = _is_recent_adventure(run, current_year=current_year, recent_years=recent_years)
     line_limit = RECENT_ADVENTURE_LOG_LINES if recent else OLD_ADVENTURE_LOG_LINES
     event_limit = RECENT_ADVENTURE_EVENT_REFS if recent else OLD_ADVENTURE_EVENT_REFS
@@ -244,11 +253,12 @@ def _trim_completed_adventure_payload(run: Any, *, current_year: int, recent_yea
     related_event_ids = list(getattr(run, "related_event_ids", []))
     if len(related_event_ids) > event_limit:
         objective = getattr(run, "objective", None)
+        pinned = crossings.intersection(related_event_ids)
         if getattr(objective, "purpose", None) == "rescue" or getattr(objective, "sought_asset", None):
-            # The first entry preserves the dispatch even when the target moved later.
-            run.related_event_ids = [related_event_ids[0], *related_event_ids[1 - event_limit:]]
-        else:
-            run.related_event_ids = related_event_ids[-event_limit:]
+            pinned.add(related_event_ids[0])
+        tail = [key for key in related_event_ids if key not in pinned]
+        pinned.update(tail[-max(1, event_limit - len(pinned)):])
+        run.related_event_ids = [key for key in related_event_ids if key in pinned]
     combat_logs = list(getattr(run, "combat_logs", []))
     if len(combat_logs) > combat_limit:
         run.combat_logs = combat_logs[-combat_limit:]

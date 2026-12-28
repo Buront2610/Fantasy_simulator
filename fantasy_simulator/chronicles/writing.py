@@ -1,0 +1,115 @@
+"""Inscribe on the canonical write path only. Loading never fabricates an old witness."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from hashlib import sha256
+import json
+from typing import TYPE_CHECKING
+
+from ..character_model.culture import local_culture
+from ..language.lexeme import DeletedRoot
+from .accounts import WRITERS, Account
+from .grammar import FRAMES, proposed_grammar, read_text, scribal_grammar
+from .model import Tablet
+
+if TYPE_CHECKING:
+    from ..content.setting_bundle_schema import WorldDefinition
+    from ..language.grammar import LanguageGrammar
+    from ..language.utterance import GlossedUtterance
+    from ..world import World
+    from ..world_event.models import WorldEventRecord
+
+
+# Only immutable facts in the seal. Compaction may archive causes and UI
+# summaries and descriptions may be localized independently of the tablets.
+_FACTS = frozenset({
+    "winner_faction_id", "loser_faction_id", "aggressor_faction_id", "target_faction_id",
+    "new_faction_id", "old_faction_id", "old_name", "new_name", "from_location_id", "to_location_id",
+    "route_id", "repair", "name", "target", "target_id", "child_id", "child", "name1", "name2", "rescuer", "loser",
+})
+
+
+def _seal(event: WorldEventRecord, tablet: Tablet, text: GlossedUtterance) -> str:
+    facts = {k: v for k, v in event.render_params.items() if k in _FACTS}
+    data = (
+        event.record_id, event.kind, event.year, event.month, event.day, event.absolute_day,
+        event.primary_actor_id, event.secondary_actor_ids, event.location_id, facts,
+        tablet.site_id, tablet.culture_key, tablet.place_name, text.to_dict(),
+    )
+    return sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+
+
+def _inscribe(
+    world: World, grammar: LanguageGrammar, event: WorldEventRecord, account: Account, place_name: str,
+) -> Tablet | None:
+    definition = world._setting_bundle.world_definition
+    culture = local_culture(definition, account.site_id)
+    seed = definition.site_seed_by_id(account.site_id)
+    if not culture or not seed or not seed.language_key or not world.get_location_by_id(account.site_id):
+        return None
+    frame = FRAMES["annals_" + account.voice]
+    roots = {frame.predicate, *(r for r in frame.roles.values() if not r.startswith("$"))}
+    if not roots <= grammar.lexicon.roots.keys():
+        return None
+    try:
+        text = grammar.utterance(seed.language_key, frame, year=event.year, bindings=account.names)
+    except DeletedRoot:
+        return None
+    tablet = Tablet(account.site_id, culture, text.language_key, text.frame_key, text.stage_id,
+                    text.surface, place_name, tuple(sorted(account.names.items())), "draft")
+    return replace(tablet, seal=_seal(event, tablet, text))
+
+
+def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRecord:
+    writer = WRITERS.get(event.kind)
+    if writer is None or event.visibility != "public" or not event.location_id:
+        return event
+    if event.tablets:
+        raise ValueError("Existing tablets can only be restored with their history")
+    if event.year != world.year or not world._setting_bundle.world_definition.culture_rules:
+        return event
+    place = world.get_location_by_id(event.location_id)
+    if not place:
+        return event
+    grammar = scribal_grammar(world)
+    originals = {}
+    for account in writer(world, event, event.location_id):
+        if not account.site_id or account.site_id in originals or not all(account.names.values()):
+            continue
+        item = _inscribe(world, grammar, event, account, place.canonical_name)
+        if item is not None:
+            originals[account.site_id] = item
+    return replace(event, tablets=tuple(originals.values())) if originals else event
+
+
+def _verify(
+    definition: WorldDefinition, grammar: LanguageGrammar, event: WorldEventRecord, tablet: Tablet,
+) -> None:
+    seed = definition.site_seed_by_id(tablet.site_id)
+    if (not seed or seed.language_key != tablet.language_key
+            or local_culture(definition, tablet.site_id) != tablet.culture_key):
+        raise ValueError(f"Unknown tablet community at {tablet.site_id}")
+    text = read_text(grammar, tablet, event.year)
+    if (text.surface != tablet.surface or text.stage_id != tablet.stage_id
+            or _seal(event, tablet, text) != tablet.seal):
+        raise ValueError(f"Invalid tablet text or source on {event.record_id}")
+
+
+def validate_tablets(world: World, proposed: WorldDefinition | None = None, *, reset: bool = False) -> None:
+    """Check deposited evidence against the same history at save, load and setting edits."""
+    grammar = None
+    definition = proposed or world._setting_bundle.world_definition
+    for event in world.event_records:
+        if not event.tablets:
+            continue
+        if (event.kind not in WRITERS or event.visibility != "public" or event.year > world.year
+                or not event.location_id or not world.get_location_by_id(event.location_id)):
+            raise ValueError("Invalid source for contemporary tablet")
+        if grammar is None:
+            grammar = (scribal_grammar(world) if proposed is None
+                       else proposed_grammar(proposed, [] if reset else world.language_evolution_history))
+        for tablet in event.tablets:
+            if not world.get_location_by_id(tablet.site_id):
+                raise ValueError(f"Missing tablet site {tablet.site_id}")
+            _verify(definition, grammar, event, tablet)

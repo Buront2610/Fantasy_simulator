@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, cast
 
+from ..chronicles.writing import contemporary_accounts
 from ..world_event.api import WorldChangeRecording, WorldEventRecorderPort
 from ..world_event.log_facade import event_log_view
 from ..world_event.models import WorldEventRecord
@@ -28,6 +29,7 @@ from .retention import protected_event_ids
 
 if TYPE_CHECKING:
     from ..character import Character
+    from ..world import World
     from ..world_event.index import EventHistoryIndex
     from ..world_location.state import LocationState
 
@@ -58,6 +60,7 @@ class WorldHistoryMixin:
         Returns the canonical stored record (may be a normalized copy).
         """
         record = event_record_with_semantic_render_params(replace(record))
+        record = contemporary_accounts(cast("World", self), record)
         protected = None
         if len(self.event_records) >= self.MAX_EVENT_RECORDS:
             protected = protected_event_ids(self)
