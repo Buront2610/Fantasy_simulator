@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from ..character_model.culture import local_culture
 from ..language.lexeme import DeletedRoot
 from .accounts import WRITERS, Account
+from .evidence import validate_research
 from .grammar import FRAMES, proposed_grammar, read_text, scribal_grammar
 from .model import Tablet
 
@@ -62,11 +63,11 @@ def _inscribe(
 
 
 def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRecord:
+    if event.tablets:
+        raise ValueError("Existing tablets can only be restored with their history")
     writer = WRITERS.get(event.kind)
     if writer is None or event.visibility != "public" or not event.location_id:
         return event
-    if event.tablets:
-        raise ValueError("Existing tablets can only be restored with their history")
     if event.year != world.year or not world._setting_bundle.world_definition.culture_rules:
         return event
     place = world.get_location_by_id(event.location_id)
@@ -96,7 +97,9 @@ def _verify(
         raise ValueError(f"Invalid tablet text or source on {event.record_id}")
 
 
-def validate_tablets(world: World, proposed: WorldDefinition | None = None, *, reset: bool = False) -> None:
+def validate_tablets(
+    world: World, proposed: WorldDefinition | None = None, *, reset: bool = False, characters: bool = False,
+) -> None:
     """Check deposited evidence against the same history at save, load and setting edits."""
     grammar = None
     definition = proposed or world._setting_bundle.world_definition
@@ -113,3 +116,4 @@ def validate_tablets(world: World, proposed: WorldDefinition | None = None, *, r
             if not world.get_location_by_id(tablet.site_id):
                 raise ValueError(f"Missing tablet site {tablet.site_id}")
             _verify(definition, grammar, event, tablet)
+    validate_research(world, grammar, characters=characters)

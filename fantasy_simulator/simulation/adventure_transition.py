@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from ..adventure.archive import visit_source
+from ..adventure.excavation import dig_source
 from ..adventure.search import prior_discovery
 from ..adventure.itinerary import affected_location_ids
 from ..adventure.roles import role_holders
@@ -58,6 +59,7 @@ class AdventureDraftWorld:
         self.rescue_origin = previous_run.origin if previous_run is not None else None
         self.travel_network = capture_travel_network(world) if run.itinerary is not None else None
         self.archive_source = visit_source(world, run)
+        self.dig_source = dig_source(world, run) if run.state == "exploring" else None
         self.estate_page = (estate_page(world, self.archive_source, run.character_id)
                             if self.archive_source and "estate_event_id" in self.archive_source
                             and run.state == "exploring" else None)

@@ -1,0 +1,95 @@
+"""A disposable index of the chronicle. The history owns every original and every reading."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Iterator
+
+if TYPE_CHECKING:
+    from ..world import World
+    from ..world_event.models import WorldEventRecord
+    from .model import Tablet
+
+BURIAL_YEARS = 150
+FIELD_KINDS = {"tablet_excavated", "tablet_studied"}
+
+
+@dataclass(frozen=True)
+class Key:
+    source_id: str
+    site_id: str
+
+
+@dataclass(frozen=True)
+class Original:
+    event: WorldEventRecord
+    tablet: Tablet
+
+    @property
+    def key(self) -> Key:
+        return Key(self.event.record_id, self.tablet.site_id)
+
+    def buried_long_enough(self, year: int) -> bool:
+        return year - self.event.year >= BURIAL_YEARS
+
+
+def citation(record: WorldEventRecord) -> Key:
+    receipt = record.render_params["chronicle"]
+    return Key(receipt["source_id"], receipt["site_id"])
+
+
+class Archive:
+    """Replay in insertion order. A forgotten or not-yet-found text cannot teach a reader."""
+
+    def __init__(self) -> None:
+        self.originals: dict[Key, Original] = {}
+        self.finds: dict[Key, WorldEventRecord] = {}
+        self.notes: dict[Key, list[WorldEventRecord]] = {}
+        self.published: dict[Key, WorldEventRecord] = {}
+        self.reserved: set[Key] = set()
+        self.words: dict[tuple[str, str, str], str] = {}
+        self.patterns: dict[tuple[str, str], str] = {}
+
+    @classmethod
+    def current(cls, world: World) -> Archive:
+        archive = cls()
+        for event in world.event_records:
+            archive.add(event)
+        for run in world.active_adventures:
+            goal = run.objective
+            if goal and goal.excavation_id:
+                archive.reserved.add(Key(goal.excavation_id, run.destination))
+        return archive
+
+    def add(self, event: WorldEventRecord) -> None:
+        for tablet in event.tablets:
+            original = Original(event, tablet)
+            self.originals[original.key] = original
+        receipt = event.render_params.get("chronicle")
+        if receipt is None:
+            return
+        key = citation(event)
+        if receipt["action"] == "dig":
+            self.finds[key] = event
+            self.notes[key] = []
+            return
+        self.notes[key].append(event)
+        language = self.originals[key].tablet.language_key
+        for root, form in receipt["words"].items():
+            self.words.setdefault((language, root, form), event.record_id)
+        if receipt["published"]:
+            self.published[key] = event
+            self.patterns.setdefault((language, receipt["pattern"]), event.record_id)
+
+    def buried(self, year: int, site: str | None = None) -> Iterator[Original]:
+        for key, original in self.originals.items():
+            if (site is None or key.site_id == site) and key not in self.finds and key not in self.reserved:
+                if original.buried_long_enough(year):
+                    yield original
+
+    def unread(self) -> Iterator[Key]:
+        return (key for key in self.finds if key not in self.published)
+
+    def rejected(self, key: Key) -> set[str]:
+        return {note.render_params["chronicle"]["guess"] for note in self.notes[key]
+                if note.render_params["chronicle"]["method"] == "reject"}

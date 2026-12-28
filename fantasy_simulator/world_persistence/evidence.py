@@ -17,7 +17,7 @@ def validate_world_evidence(world: World, *, characters: bool) -> None:
     """The simulator supplies characters separately. The standalone world still owns all receipts."""
     records = {record.record_id: record for record in world.event_records}
     validate_world_arcs(world, records)
-    validate_tablets(world)
+    validate_tablets(world, characters=characters)
     validate_asset_references(world, records, characters=characters)
     if (any(record.kind in ("inscription_studied", "archive_consulted")
             or "archive" in record.render_params for record in records.values())

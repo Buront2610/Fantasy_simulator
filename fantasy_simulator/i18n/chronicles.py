@@ -1,6 +1,15 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "event_type_tablet_excavated": "粘土板の発掘",
+    "event_type_tablet_studied": "古記録の解読",
+    "event_type_excavation_returned": "発掘から帰還",
+    "events.tablet_excavated.summary": "{name}は{layer}年の地層から文字の刻まれた粘土板を掘り出した。",
+    "events.tablet_studied.summary": "{name}は{layer}年の粘土板を読み解き、訳文を公開した。",
+    "chronicle.note.trace": "{name}は{layer}年の拓本で一語を特定し、古語辞典に書き加えた。",
+    "chronicle.note.reject": "{name}は{layer}年の拓本の語順を調べ、誤った読みを一つ除外した。",
+    "events.excavation_departure.summary": "{name}は{destination}にある{layer}年の地層を調べるため出発した。",
+    "events.excavation_returned.summary": "{name}は{destination}で発掘した粘土板の拓本を携え、帰還した。",
     "chronicle.verb.fight": "戦う",
     "chronicle.text.clash": "{place}で、{first}と{second}が激突した。",
     "chronicle.verb.declare_war": "宣戦する",
@@ -33,6 +42,15 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "event_type_tablet_excavated": "Tablet excavated",
+    "event_type_tablet_studied": "Decipherment",
+    "event_type_excavation_returned": "Return from a dig",
+    "events.tablet_excavated.summary": "{name} unearthed an inscribed tablet in the stratum of year {layer}.",
+    "events.tablet_studied.summary": "{name} deciphered the tablet of year {layer} and published a translation.",
+    "chronicle.note.trace": "{name} identified a word on the rubbing from year {layer} and added it to the lexicon.",
+    "chronicle.note.reject": "{name} ruled out one reading of the word order on the rubbing from year {layer}.",
+    "events.excavation_departure.summary": "{name} left to excavate the stratum of year {layer} at {destination}.",
+    "events.excavation_returned.summary": "{name} returned with a rubbing of the tablet unearthed at {destination}.",
     "chronicle.verb.fight": "fight",
     "chronicle.text.clash": "At {place}, {first} and {second} clashed.",
     "chronicle.verb.declare_war": "declare-war",

@@ -356,6 +356,9 @@ def render_event_record(
         )
         summary_key = _summary_key_for_record(record, params, translate=resolved_translate)
         rendered = resolved_translate(summary_key, **params)
+        if record.kind == "discovery" and "chronicle" in params:
+            from ..chronicles.fieldwork import summary_key as research_key
+            rendered += " " + resolved_translate(research_key(params["chronicle"]), **params)
     except (KeyError, IndexError, TypeError, ValueError):
         if strict:
             raise

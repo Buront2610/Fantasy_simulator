@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, cast
 
+from ..chronicles.fieldwork import on_discovery
 from ..chronicles.writing import contemporary_accounts
 from ..world_event.api import WorldChangeRecording, WorldEventRecorderPort
 from ..world_event.log_facade import event_log_view
@@ -61,6 +62,7 @@ class WorldHistoryMixin:
         """
         record = event_record_with_semantic_render_params(replace(record))
         record = contemporary_accounts(cast("World", self), record)
+        record = on_discovery(cast("World", self), record)
         protected = None
         if len(self.event_records) >= self.MAX_EVENT_RECORDS:
             protected = protected_event_ids(self)

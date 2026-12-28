@@ -107,7 +107,8 @@ def _is_required_record(record: WorldEventRecord) -> bool:
         return True
     if record.kind == "adventure_choice" and "command_id" in record.render_params:
         return True
-    if record.kind == "adventure_started" and "archive" in record.render_params:
+    if record.kind == "adventure_started" and ("archive" in record.render_params
+                                               or "excavation_id" in record.render_params):
         return True
     return not _ESSENTIAL_TAGS.isdisjoint(record.tags)
 

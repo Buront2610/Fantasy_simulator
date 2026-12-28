@@ -91,7 +91,9 @@ def _road(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]
         repair = event.render_params.get("repair")
         if not isinstance(repair, dict) or not event.primary_actor_id or repair.get("destination") != site:
             return
-        left, right, verb = site, repair.get("other_end"), "repair"
+        if not isinstance(repair.get("other_end"), str):
+            return
+        left, right, verb = site, repair["other_end"], "repair"
         extra["person"] = _value(event, "name")
     if not isinstance(right, str) or left == right or site not in (left, right):
         return

@@ -19,6 +19,7 @@ from .policy import AdventurePolicyEngine, hazard_threshold
 from .rescue import perform_rescue
 from .roadwork import is_local_repair
 from .archive import consult_archive
+from .excavation import excavate_on_site
 from .protocols import AdventureRunLike
 from .roles import capability
 from .search import check_supply_at_site, search_site
@@ -32,12 +33,26 @@ if TYPE_CHECKING:
     from ..world import World
 
 
+def _scholar_return(run: AdventureRunLike, destination: str) -> tuple[AdventureFactKind, str, str] | None:
+    goal = run.objective
+    if not goal or goal.status != "completed":
+        return None
+    if goal.excavation_id:
+        text = tr("events.excavation_returned.summary", name=run.character_name, destination=destination)
+        return "excavation_returned", "summary_excavation_returned", text
+    if goal.purpose == "study":
+        key = "summary_estate_returned" if goal.study_estate else "summary_adventure_study_returned"
+        return "adventure_study_returned", key, tr(key, name=run.character_name, destination=destination)
+    return None
+
+
 def _finish_at_destination(world: "World", run: AdventureRunLike,
                            hazard: AdventureStepResult | None) -> AdventureStepResult | None:
     """An unharmed party can hand over the cargo or treat the patient before leaving."""
     if hazard is not None and hazard.facts[0].kind != "adventure_encounter":
         return hazard
-    work = deliver_cargo(world, run) or perform_rescue(world, run) or consult_archive(world, run)
+    work = (deliver_cargo(world, run) or perform_rescue(world, run) or consult_archive(world, run)
+            or excavate_on_site(world, run))
     if work is None or hazard is None:
         return work or hazard
     return AdventureStepResult(
@@ -106,7 +121,8 @@ class AdventureStateMachine:
             summary = tr(key, **params)
             detail = tr("detail_adventure_arrived", origin=origin_name, **params)
         self.run._record(summary, detail)
-        if (self.run.objective and self.run.objective.sought_asset) or rng.random() < 0.35:
+        goal = self.run.objective
+        if (goal and (goal.sought_asset or goal.excavation_id)) or rng.random() < 0.35:
             self.run.pending_choice = self.choice_cls(
                 prompt=tr("repair.local_prompt" if local else "choice_dangerous_approach", **params),
                 options=[CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY, CHOICE_RETREAT],
@@ -198,13 +214,10 @@ class AdventureStateMachine:
                 summary = tr("summary_returned_injured", name=injured_member.name, destination=destination_name)
                 detail = tr("detail_returned_injured", name=injured_member.name, origin=origin_name)
                 history_target = injured_member
-            elif (self.run.objective is not None and self.run.objective.purpose == "study"
-                  and self.run.objective.status == "completed"):
+            elif report := _scholar_return(self.run, destination_name):
                 self.run.outcome = "safe_return"
-                kind, summary_key, severity = "adventure_study_returned", "summary_adventure_study_returned", 2
-                if self.run.objective.study_estate:
-                    summary_key = "summary_estate_returned"
-                summary = detail = tr(summary_key, name=self.run.character_name, destination=destination_name)
+                kind, summary_key, summary = report
+                detail, severity = summary, 2
             elif self.run.loot_summary:
                 self.run.outcome = "safe_return"
                 kind, summary_key, severity = "adventure_returned", "summary_returned_safely", 2

@@ -7,6 +7,7 @@ from math import ceil
 
 from ..character_model.life_stages import can_depart, require_departure
 from ..adventure.archive import visit_source
+from ..adventure.excavation import dig_source
 from ..adventure.schedule import AdventureSchedule, mission_intervals
 from ..adventure.cargo import load_cargo
 from ..adventure.roadwork import assigned_repair, is_local_repair
@@ -79,6 +80,9 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
         if is_local_repair(run):
             return "events.local_repair_departure.summary", params
         return "events.repair_departure.summary", params
+    if source := dig_source(world, run):
+        params.update(excavation_id=goal.excavation_id, dig_site_id=run.destination, layer=source.event.year)
+        return "events.excavation_departure.summary", params
     if goal.sought_asset:
         params.update(resource_key=goal.sought_asset, resource=tr(f"assets.kind_{goal.sought_asset}"),
                       search_site_id=run.destination)
@@ -256,7 +260,8 @@ class AdventureStartMixin:
                 params["asset_operations"] = asset_operations
             text = tr(key, **params)
             run.summary_log[:] = [text]
-            if objective.purpose == "rescue" or objective.sought_asset or is_local_repair(run):
+            if (objective.purpose == "rescue" or objective.sought_asset or objective.excavation_id
+                    or is_local_repair(run)):
                 run.detail_log.append(text)
             record = self._record_world_event(
                 text, kind="adventure_started", location_id=run.origin,
