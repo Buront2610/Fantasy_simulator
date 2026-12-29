@@ -62,6 +62,7 @@ def give_medicine(world: Any, run: Any) -> AdventureStepResult:
                                   {**params, "reason": reason}, severity=2)
     else:
         operation = spend_dose(world.assets, order, run.character_id, run.adventure_id, world.tick)
+        params.update(world.medicine_speech)
         patient.injury_status = "none"
         goal.cargo.state, goal.status = "delivered", "completed"
         result = step_fact_result(run, "adventure_medicine_given", "summary_medicine_given",

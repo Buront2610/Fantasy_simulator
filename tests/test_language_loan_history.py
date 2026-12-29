@@ -3,7 +3,7 @@
 import pytest
 
 from fantasy_simulator.language.grammar import LanguageGrammar
-from fantasy_simulator.language.loan_history import loan_at
+from fantasy_simulator.language.loan_history import loan_at, transmission
 from fantasy_simulator.language.state import LanguageEvolutionRecord as Change
 from fantasy_simulator.world import World
 
@@ -38,6 +38,24 @@ def test_identical_replacements_end_the_connection_on_either_side(replace_donor,
     assert old.carries(new.previous) is (not replace_donor)
     assert old.surviving_form(grammar, 999) is None
     assert old.surviving_form(grammar, 1000) == (None if replace_recipient else first)
+
+
+def test_a_relay_keeps_earlier_forms_but_not_a_homograph_or_a_future_loan():
+    definition = World().setting_bundle.world_definition
+    history = [_word("khazic", "bar")]
+    _borrow(definition, history, "sindral", "khazic")
+    history.append(Change(1000, "sindral", "b", "p"))
+    final = _borrow(definition, history, "aethic_common", "sindral")
+    history.extend([_word("aethic_common", final), _word("khazic", "bar")])
+    grammar = LanguageGrammar(definition, history)
+    original = grammar.lexeme("khazic", "gate", cursor=1)
+    descendant = grammar.lexeme("aethic_common", "gate", cursor=4)
+    assert [v.cursor for v in transmission(grammar, original, descendant, 4)] == [2, 4]
+    for cursor in (1, 3, 5):
+        assert not transmission(grammar, original, grammar.lexeme("aethic_common", "gate", cursor=cursor), cursor)
+    assert not transmission(grammar, grammar.lexeme("khazic", "gate"), descendant, 4)
+    with pytest.raises(ValueError, match="stage"):
+        transmission(grammar, original, descendant, 5)
 
 
 def test_a_loan_can_fill_a_gap_and_then_disappear():

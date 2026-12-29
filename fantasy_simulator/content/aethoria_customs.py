@@ -1,5 +1,7 @@
 """Authored starting communities for the standard Aethoria campaign."""
 
+from ..i18n import tr_for_locale
+from ..language.definitions import SemanticRootDefinition
 from ..language.innovation_rules import LanguageInnovation
 from .cultures import CultureRule
 
@@ -38,9 +40,21 @@ def campaign_customs() -> list[CultureRule]:
             for key, homes in _HOMES.items()]
 
 
+def campaign_vocabulary() -> list[SemanticRootDefinition]:
+    """Opt into the instrumental phrase without changing any imported root inventory."""
+    words = []
+    for root, part in (("remedy", "noun"), ("with_tool", "particle")):
+        gloss = "medicine.word." + root
+        words.append(SemanticRootDefinition(
+            root, root, tr_for_locale("en", gloss), tr_for_locale("ja", gloss), part_of_speech=part,
+        ))
+    return words
+
+
 def campaign_innovations() -> list[LanguageInnovation]:
     """The common-language market keeps a record of traders and changes of era."""
     return [
+        LanguageInnovation("adventure_medicine_given", "borrowing", 25, {"root_key": "remedy"}),
         LanguageInnovation("route_reopened", "borrowing", 75, {"root_key": "salt"}, "aethic_common"),
         LanguageInnovation("route_blocked", "morphology", 100, {"morpheme_key": "PL"}),
         LanguageInnovation("era_shifted", "lexical", 100,

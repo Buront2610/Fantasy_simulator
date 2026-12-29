@@ -1,6 +1,13 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.loan_step": "{year}年　{donor} {source} → {recipient} {form}",
+    "chronicle.clue.native": "同じ言語の手掛かり（{language}）　{pairs}",
+    "chronicle.clue.related": "近縁語の手掛かり（{language}）　{pairs}",
+    "chronicle.clue.borrowed": "原板の {old} を受け継ぐ借用語　{language} {modern}。{route}",
+    "chronicle.clue.lent": "原板の {old} は借用語。貸し手の {language} に {modern} が残る。{route}",
+    "chronicle.clue_pair": "{old} ≈ {modern}",
+    "chronicle.has_loan": "{reader}　借用語に心当たりあり",
     "chronicle.inquiries": "各地の証言を探す　事件の謎から選ぶ",
     "chronicle.lead_list": "どの謎を追う？　今の地名と、訳せた証言の数を表示",
     "chronicle.inquiry": "{year}年　{site}　{question}　{read}/{total}点",
@@ -156,6 +163,13 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.loan_step": "{year}  {donor} {source} → {recipient} {form}",
+    "chronicle.clue.native": "Same language ({language})  {pairs}",
+    "chronicle.clue.related": "Related language ({language})  {pairs}",
+    "chronicle.clue.borrowed": "{old} survives in {language} as {modern}.  {route}",
+    "chronicle.clue.lent": "{old} was borrowed. The donor {language} retains {modern}.  {route}",
+    "chronicle.clue_pair": "{old} ≈ {modern}",
+    "chronicle.has_loan": "{reader}  recognizes a loanword",
     "chronicle.inquiries": "Follow a mystery across languages",
     "chronicle.lead_list": "Which mystery? Places use today's map. Counts show translated accounts.",
     "chronicle.inquiry": "{year}  ·  {site}  ·  {question}  ·  {read}/{total}",

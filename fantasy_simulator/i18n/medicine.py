@@ -1,6 +1,13 @@
 """Two locales for medicine requests, hand-offs and the playable scenario."""
 
 MEDICINE_JA = {
+    "medicine.loan": "{year}年　{recipient}の「傷薬」は {previous}。この日、{donor}の {source} が伝わり、{adopted} と呼ぶようになった。",
+    "medicine.word.remedy": "傷薬",
+    "medicine.word.with_tool": "を使って",
+    "chronicle.text.treat_dose": "{place}で、{first}は傷薬を使って{second}を治した。",
+    "chronicle.text.treated_dose": "{place}で、{first}は{second}の傷薬で傷が癒えた。",
+    "chronicle.text.late_dose": "{first}は{place}の{second}に傷薬を届けたが、遅すぎた。",
+    "chronicle.text.waited_dose": "{place}の{first}には、{second}の傷薬が間に合わなかった。",
     "medicine.closed": "{origin}と{town}を結ぶ道は通行止め。",
     "medicine.old": "{year}年　{site}の傷薬にまつわる遺物",
     "medicine.lost": "当時の薬便について、発掘できる記録は残っていない。",
@@ -55,6 +62,13 @@ MEDICINE_JA = {
 }
 
 MEDICINE_EN = {
+    "medicine.loan": "{year}  {recipient} called salve {previous}. From {donor} {source} came a new word, {adopted}.",
+    "medicine.word.remedy": "wound salve",
+    "medicine.word.with_tool": "with",
+    "chronicle.text.treat_dose": "In {place}, {first} healed {second} with salve.",
+    "chronicle.text.treated_dose": "In {place}, {first} recovered with salve from {second}.",
+    "chronicle.text.late_dose": "{first} reached {second} in {place} with salve too late.",
+    "chronicle.text.waited_dose": "In {place}, {first} did not get salve from {second} in time.",
     "medicine.closed": "The road between {origin} and {town} is closed.",
     "medicine.old": "Year {year} · Remnants of a medicine request in {site}",
     "medicine.lost": "No surviving tablet records the fate of this shipment.",

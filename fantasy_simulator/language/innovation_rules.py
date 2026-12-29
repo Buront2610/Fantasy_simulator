@@ -11,7 +11,9 @@ if TYPE_CHECKING:
     from ..content.setting_bundle import WorldDefinition
 
 
-CONTACT = frozenset({"route_reopened", "road_repaired"})
+ROAD_CONTACT = frozenset({"route_reopened", "road_repaired"})
+MEDICINE_CONTACT = "adventure_medicine_given"
+CONTACT = ROAD_CONTACT | {MEDICINE_CONTACT}
 TRIGGERS = CONTACT | {
     "route_blocked", "location_renamed", "location_faction_changed", "era_shifted", "civilization_phase_drifted",
     "war_declared", "war_ended", "war_battle",
@@ -64,6 +66,8 @@ class LanguageInnovation:
         data = strings(self.payload, "language innovation payload")
         if kind not in FIELDS or data.keys() != FIELDS[kind]:
             raise ValueError(f"Invalid language innovation fields for {kind}")
+        if trigger == MEDICINE_CONTACT and (kind != "borrowing" or data["root_key"] != "remedy"):
+            raise ValueError("A medicine hand-off can only transmit the remedy word")
         if kind == "syntax" and data["parameter"] not in {*SYNTAX_VALUES, "drops_subject"}:
             raise ValueError("Invalid language innovation syntax parameter")
         if kind == "morphology" and data["morpheme_key"] not in STANDARD_MARKERS:

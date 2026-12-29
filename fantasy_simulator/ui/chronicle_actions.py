@@ -150,6 +150,8 @@ def _reader(sim: Simulator, ctx: UIContext, key: Key) -> str | None:
     for actor, site, reading in candidates_for_study(sim, key):
         label = tr("chronicle.readable", person=reader_label(sim.world, actor, site), count=len(reading.known),
                    total=len(reading.forms), method=tr("chronicle.method." + reading.method))
+        if reading.clues and any(c.transfers for c in reading.clues.values()):
+            label = tr("chronicle.has_loan", reader=label)
         entries.append((actor.char_id, label))
     if not entries:
         ctx.out.print_warning(tr("chronicle.no_readers"))

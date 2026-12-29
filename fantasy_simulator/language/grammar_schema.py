@@ -28,6 +28,7 @@ ROLE_TYPES = {
     "agent": ("noun",), "theme": ("noun",), "patient": ("noun",),
     "agent_adj": ("adj",), "theme_adj": ("adj",), "patient_adj": ("adj",),
     "agent_gen": ("noun",), "theme_gen": ("noun",), "patient_gen": ("noun",),
+    "instrument": ("noun",), "instrument_adposition": ("particle",),
     "place": ("noun", "adv"), "adposition": ("particle",), "adverb": ("adv",),
 }
 
@@ -172,6 +173,8 @@ class UtteranceFrame:
             raise ValueError("Invalid frame roles")
         if ("theme" in self.roles) == ("agent" in self.roles):
             raise ValueError("Frame needs either agent or theme")
+        if "instrument" in self.roles and "instrument_adposition" not in self.roles:
+            raise ValueError("An instrument requires an adposition")
         for key in self.roles:
             require_key(self.roles[key], "role value")
             head = key.split("_")[0]

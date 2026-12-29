@@ -29,7 +29,7 @@ _FACTS = frozenset({
     "winner_faction_id", "loser_faction_id", "aggressor_faction_id", "target_faction_id",
     "new_faction_id", "old_faction_id", "old_name", "new_name", "from_location_id", "to_location_id",
     "route_id", "repair", "name", "target", "target_id", "child_id", "child", "name1", "name2", "rescuer", "loser",
-    "chronicle",
+    "chronicle", "medicine_speech",
 })
 
 
@@ -57,7 +57,10 @@ def _inscribe(
     seed = definition.site_seed_by_id(account.site_id)
     if not culture or not seed or not seed.language_key or not world.get_location_by_id(account.site_id):
         return None
-    frame = FRAMES["annals_" + account.voice]
+    key = "annals_" + account.voice
+    if key + "_dose" in FRAMES and {"remedy", "with_tool"} <= grammar.lexicon.roots.keys():
+        key += "_dose"
+    frame = FRAMES[key]
     roots = {frame.predicate, *(r for r in frame.roles.values() if not r.startswith("$"))}
     if not roots <= grammar.lexicon.roots.keys():
         return None

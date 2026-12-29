@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 from ..adventure import AdventureRun, AdventureStepResult, select_party_policy
+from ..world_language.innovations import apply_innovations
 from .adventure_memory import AdventureMemoryMixin
 from .adventure_partying import AdventureStartMixin
 from .adventure_queries import AdventureQueryMixin
@@ -92,6 +93,9 @@ class AdventureMixin(
             )
             self.world.assets.bind_event(fact.render_params.get("asset_operations", []), record.record_id)
             run.related_event_ids.append(record.record_id)
+            if fact.kind == "adventure_medicine_given":
+                # Both accounts retain the older forms. Only the bound receipt can transmit a word.
+                apply_innovations(self.world, record, "")
             if fact.kind == "adventure_choice":
                 choice_record_id = record.record_id
         return choice_record_id

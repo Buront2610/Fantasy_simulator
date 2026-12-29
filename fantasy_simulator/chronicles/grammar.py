@@ -26,6 +26,11 @@ def _pair(key: str, verb: str) -> UtteranceFrame:
     return _clause(key, verb, agent="$first", patient="$second", place="$place", adposition="at")
 
 
+def _dose(key: str, verb: str) -> UtteranceFrame:
+    return _clause(key + "_dose", verb, agent="$first", patient="$second", place="$place", adposition="at",
+                   instrument="remedy", instrument_adposition="with_tool")
+
+
 def _road(key: str, verb: str) -> UtteranceFrame:
     return _clause(key, verb, theme="road", theme_gen="$here", place="$there", adposition="toward")
 
@@ -44,6 +49,10 @@ _CLAUSES = (
     _pair("treated", "receive_remedy"),
     _pair("late", "reach_too_late"),
     _pair("waited", "miss_remedy"),
+    _dose("treat", "give_remedy"),
+    _dose("treated", "receive_remedy"),
+    _dose("late", "reach_too_late"),
+    _dose("waited", "miss_remedy"),
     _clause("birth", "be_born", theme="$person", place="$place", adposition="at"),
     _clause("death", "die", theme="$person", place="$place", adposition="at"),
     _road("closed", "close"),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..chronicles.archive import BURIAL_YEARS, Archive, Key, citation
 from ..chronicles.grammar import read_text, scribal_grammar
@@ -65,7 +65,34 @@ def _translation(world: World, archive: Archive, key: Key) -> str:
     return read_text(scribal_grammar(world), item.tablet, item.event.year).translation(get_locale())
 
 
+def _show_clues(
+    world: World, forms: dict[str, str], clues: dict[str, dict[str, Any]], ctx: UIContext,
+) -> None:
+    """Only forms already matched by a reader. No event names or hidden translations."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for root, clue in clues.items():
+        known = language(world, clue["language"])
+        old, today = forms[root], clue["modern"]
+        if clue["transfers"]:
+            parts = []
+            for cursor in clue["transfers"]:
+                change = world.language_evolution_history[cursor - 1]
+                data = change.payload
+                parts.append(tr("chronicle.loan_step", year=change.year,
+                                donor=language(world, data["source_language_key"]), source=data["source_form"],
+                                recipient=language(world, change.language_key), form=data["form"]))
+            ctx.out.print_wrapped(tr("chronicle.clue." + clue["kind"], old=old, modern=today,
+                                     language=known, route="  ·  ".join(parts)))
+        else:
+            pair = old if old == today else tr("chronicle.clue_pair", old=old, modern=today)
+            groups.setdefault((clue["kind"], known), []).append(pair)
+    for (kind, known), pairs in groups.items():
+        ctx.out.print_dim(tr("chronicle.clue." + kind, language=known, pairs="  ·  ".join(pairs)))
+
+
 def show_citations(world: World, archive: Archive, reading: Reading, ctx: UIContext) -> None:
+    if reading.clues:
+        _show_clues(world, reading.forms, {k: c.to_dict() for k, c in reading.clues.items()}, ctx)
     seen = set()
     for record_id in reading.citations:
         note = world.get_event_by_id(record_id)
@@ -120,6 +147,9 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
         out.print_dim(tr("chronicle.parts", parts=parts))
     out.print_dim(tr("chronicle.gloss", gloss=gloss))
     out.print_success(tr("chronicle.translated", text=text.translation(get_locale())))
+    publication = archive.published[key].render_params["chronicle"]
+    if clues := publication.get("clues"):
+        _show_clues(world, publication["words"], clues, ctx)
     try:
         modern = read_text(grammar, item.tablet, world.year, modern=True).surface
     except DeletedRoot:

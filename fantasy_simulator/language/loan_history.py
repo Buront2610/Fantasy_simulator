@@ -53,3 +53,26 @@ def loan_at(grammar: LanguageGrammar, cursor: int) -> Loan:
         # A loan can fill a gap left by complete loss of the old form.
         previous = None
     return Loan(cursor, change, source, previous)
+
+
+def transmission(grammar: LanguageGrammar, source: Lexeme, descendant: Lexeme, cursor: int) -> tuple[Loan, ...]:
+    """Follow attested loans backwards, stopping at a replacement or change of meaning.
+
+    Each hop refers to a strictly earlier snapshot, including loans in one year.
+    Only the specific entry that the source represents qualifies, never a homograph.
+    """
+    chain: list[Loan] = []
+    word = descendant
+    while word.root_key == source.root_key:
+        stage = grammar.history.stage(word.language_key, cursor=cursor)
+        if stage.stage_id != word.stage_id:
+            raise ValueError("Loan descendant does not belong to the requested stage")
+        entry = stage.steps[word.introduced]
+        if not entry.change or entry.change.kind != "borrowing":
+            break
+        loan = loan_at(grammar, entry.cursor)
+        chain.append(loan)
+        if loan.carries(source):
+            return tuple(reversed(chain))
+        word, cursor = loan.source, loan.cursor - 1
+    return ()

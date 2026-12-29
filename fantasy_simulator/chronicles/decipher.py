@@ -5,10 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ..language import features
-from ..language.lexeme import DeletedRoot
 from .archive import Archive, Key
 from .grammar import read_text
+from .word_clues import WordClue, recognize
 
 if TYPE_CHECKING:
     from ..language.grammar import LanguageGrammar
@@ -28,6 +27,7 @@ class Reading:
     citations: tuple[str, ...]
     choices: tuple[str, ...]
     answer: str
+    clues: dict[str, WordClue] | None = None
 
     @property
     def unknown(self) -> tuple[str, ...]:
@@ -62,28 +62,6 @@ class Reading:
         return "  ·  ".join(map(gloss_token, self.text.tokens))
 
 
-def _legible(
-    grammar: LanguageGrammar, tablet: Tablet, language: str, fluency: int,
-    root: str, old: str, year: int, cursor: int,
-) -> bool:
-    if fluency < 35:
-        return False
-    try:
-        new = grammar.lexeme(language, root, year=year, cursor=cursor).surface
-    except DeletedRoot:
-        return False
-    if old == new:
-        return True
-    lexicon = grammar.lexicon
-    first = lexicon.languages[tablet.language_key]
-    second = lexicon.languages[language]
-    if not first.family_key or first.family_key != second.family_key:
-        return False
-    left = features.segments(old, lexicon.inventory(tablet.language_key))
-    right = features.segments(new, lexicon.inventory(language))
-    return features.distance(left, right) <= (0.28 if fluency >= 75 else 0.12)
-
-
 # The bystander's account of a battle identifies the belligerents but cannot
 # supply the missing victor. Only equivalent or inverse voices are a key.
 _INVERSE = ({"annals_victory", "annals_loss"}, {"annals_rescue", "annals_survival"},
@@ -95,7 +73,7 @@ def _parallel(archive: Archive, key: Key) -> str | None:
     tablet = archive.originals[key].tablet
     for other, publication in archive.published.items():
         if other.source_id == key.source_id:
-            pair = {tablet.frame_key, archive.originals[other].tablet.frame_key}
+            pair = {t.frame_key.removesuffix("_dose") for t in (tablet, archive.originals[other].tablet)}
             if len(pair) == 1 or pair in _INVERSE:
                 return publication.record_id
     return None
@@ -121,23 +99,33 @@ def _native_syntax(
 
 
 def _recognize(
-    archive: Archive, tablet: Tablet, grammar: LanguageGrammar, forms: dict[str, str],
-    skills: dict[str, int], year: int, cursor: int,
-) -> tuple[list[str], list[str]]:
+    archive: Archive, key: Key, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int,
+    text: GlossedUtterance, legacy: bool,
+) -> tuple[dict[str, str], list[str], list[str], dict[str, WordClue]]:
+    original = archive.originals[key]
+    tablet = original.tablet
     language = tablet.language_key
-    citations = []
-    known = []
-    for root, form in forms.items():
-        if any(_legible(grammar, tablet, lang, score, root, form, year, cursor) for lang, score in skills.items()):
+    # Cite the dictionary form *at the time of writing*. Underlying stems predate
+    # sound changes, while an affixed surface may also contain boundary effects.
+    words = {root: grammar.lexeme(language, root, year=original.event.year, cursor=tablet.cursor)
+             for token in text.tokens for root in token.root_keys
+             if root != "name" and root in grammar.lexicon.roots}
+    forms = {root: word.surface for root, word in words.items()}
+    known, citations = [], []
+    clues: dict[str, WordClue] = {}
+    for root, word in words.items():
+        if clue := recognize(grammar, word, skills, year, cursor, tablet.cursor, legacy=legacy):
+            clues[root] = clue
             known.append(root)
-        elif previous := archive.words.get((language, root, form)):
+        elif previous := archive.words.get((language, root, word.surface)):
             citations.append(previous)
             known.append(root)
-    return known, citations
+    return forms, known, citations, clues
 
 
 def analyse(
     archive: Archive, key: Key, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int,
+    *, legacy: bool = False,
 ) -> Reading:
     if key not in archive.finds or key in archive.published:
         raise ValueError("A reading requires an excavated, unpublished tablet")
@@ -147,12 +135,7 @@ def analyse(
     text = read_text(grammar, tablet, original.event.year)
     syntax = grammar.syntax(language, year=original.event.year, cursor=tablet.cursor)
     pattern = syntax.clause_order + "/" + syntax.adposition
-    # Cite the dictionary form *at the time of writing*. Underlying stems predate
-    # sound changes, while an affixed surface may also contain boundary effects.
-    forms = {root: grammar.lexeme(language, root, year=original.event.year, cursor=tablet.cursor).surface
-             for token in text.tokens for root in token.root_keys
-             if root != "name" and root in grammar.lexicon.roots}
-    known, citations = _recognize(archive, tablet, grammar, forms, skills, year, cursor)
+    forms, known, citations, clues = _recognize(archive, key, grammar, skills, year, cursor, text, legacy)
     choices, answer = _role_question(text, tablet)
     native = _native_syntax(grammar, skills, syntax, language, year, cursor)
     if native and len(known) == len(forms):
@@ -171,4 +154,5 @@ def analyse(
         method = "roles"
         choices = tuple(name for name in choices if name not in archive.rejected(key))
     return Reading(text, forms, tuple(known), syntax.clause_order, syntax.adposition, method,
-                   tuple(dict.fromkeys(citations)), choices if method == "roles" else (), answer)
+                   tuple(dict.fromkeys(citations)), choices if method == "roles" else (), answer,
+                   None if legacy else clues)

@@ -156,15 +156,18 @@ def test_receipt_failure_also_rolls_back_the_patient(monkeypatch):
     patient = sim.world.get_character_by_id("rowan")
     before = deepcopy((patient.injury_status, patient.history, sim.world.assets.to_dict()))
     record = sim._record_adventure_step_result
+    language = deepcopy(sim.world.language_evolution_history)
 
     def fail(*args):
         record(*args)
+        assert sim.world.language_evolution_history[-1].cause_key == "adventure_medicine_given"
         raise RuntimeError("failed after hand-off")
 
     monkeypatch.setattr(sim, "_record_adventure_step_result", fail)
     with pytest.raises(RuntimeError, match="hand-off"):
         sim._advance_scheduled_adventures()
     assert (patient.injury_status, patient.history, sim.world.assets.to_dict()) == before
+    assert sim.world.language_evolution_history == language
     assert run.objective.cargo.state == "in_transit"
     assert not sim.world.get_events_by_kind("adventure_medicine_given")
     monkeypatch.setattr(sim, "_record_adventure_step_result", record)

@@ -92,14 +92,14 @@ def linearize(frame: UtteranceFrame, syntax: SyntaxProfile, bindings: Mapping[st
         "V": _predicate(frame, syntax),
         "O": _noun_phrase(frame, "patient", syntax, bindings),
     }
-    place: list[WordRequest] = []
-    if location := frame.roles.get("place"):
-        place.append(_slot(location, bindings))
-        if adposition := frame.roles.get("adposition"):
-            place.insert(0 if syntax.adposition == "pre" else 1, _slot(adposition, bindings))
+    for role, marker in (("instrument", "instrument_adposition"), ("place", "adposition")):
+        if value := frame.roles.get(role):
+            phrase = [_slot(value, bindings)]
+            if adposition := frame.roles.get(marker):
+                phrase.insert(0 if syntax.adposition == "pre" else 1, _slot(adposition, bindings))
+            items["O"].extend(phrase)
     if adverb := frame.roles.get("adverb"):
-        place.append(_slot(adverb, bindings))
-    items["O"].extend(place)
+        items["O"].append(_slot(adverb, bindings))
     requests = tuple(word for slot in syntax.clause_order for word in items[slot])
     if not requests:
         raise ValueError(f"Empty utterance: {frame.frame_key}")

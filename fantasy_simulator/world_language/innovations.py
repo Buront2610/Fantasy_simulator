@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING
 
 from ..language.grammar import LanguageGrammar
 from ..language.history_validation import validate_language_history
-from ..language.innovation_rules import CONTACT, FIELDS, TRIGGERS, LanguageInnovation
+from ..language.innovation_rules import FIELDS, MEDICINE_CONTACT, ROAD_CONTACT, TRIGGERS, LanguageInnovation
 from ..language.state import LanguageEvolutionRecord
 from ..world_event.queries import recent_record, recent_records
+from .medicine import attested_exchange
 
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
@@ -56,12 +57,20 @@ def _recorded_context(
     definition: WorldDefinition, events: dict[str, WorldEventRecord],
     event: WorldEventRecord, change: LanguageEvolutionRecord,
 ) -> _Context:
-    if event.kind != "route_reopened":
+    context: _Context | None
+    if event.kind == MEDICINE_CONTACT:
+        exchange = attested_exchange(definition, event)
+        if change.kind != "borrowing" or not exchange or change.payload.get("root_key") != "remedy":
+            raise ValueError("Invalid word or missing medicine contact")
+        donor, recipient = exchange
+        context = _Context(MEDICINE_CONTACT, recipient, donor)
+    elif event.kind == "route_reopened":
+        causes = [events[key] for key in event.cause_event_ids if key in events]
+        context = _contact(definition, event, causes)
+    else:
         if change.kind in ("syntax", "borrowing"):
             raise ValueError("Language innovation requires contact")
         return _Context(event.kind, change.language_key)
-    causes = [events[key] for key in event.cause_event_ids if key in events]
-    context = _contact(definition, event, causes)
     if context is None or change.language_key != context.recipient:
         raise ValueError("Language innovation has no matching contact")
     if change.kind == "borrowing" and change.payload["source_language_key"] != context.donor:
@@ -179,7 +188,7 @@ def _event_context(
 ) -> _Context | None:
     if not rules or not getattr(event, "kind", ""):
         return None
-    triggers = CONTACT if event.kind == "route_reopened" else {event.kind}
+    triggers = ROAD_CONTACT if event.kind == "route_reopened" else {event.kind}
     if not any(rule.trigger in triggers for rule in rules):
         return None
     history = world.language_evolution_history
@@ -188,6 +197,13 @@ def _event_context(
     stored = recent_record(world.event_records, event.record_id)
     if stored is None or stored.kind != event.kind or stored.year != event.year:
         return None
+    if stored.kind == MEDICINE_CONTACT:
+        mission = stored.render_params.get("adventure_id")
+        receipt = world.assets.operations.get(f"cargo:{mission}:deliver", {})
+        if receipt.get("kind") != "medicine_used" or receipt.get("event_id") != stored.record_id:
+            return None
+        exchange = attested_exchange(world._setting_bundle.world_definition, stored)
+        return _Context(MEDICINE_CONTACT, exchange[1], exchange[0]) if exchange else None
     if stored.kind == "route_reopened":
         causes = recent_records(world.event_records, stored.cause_event_ids)
         return _contact(world._setting_bundle.world_definition, stored, causes)
@@ -203,7 +219,10 @@ def apply_innovations(world: World, event: WorldEventRecord, language_key: str) 
     planned: list[LanguageEvolutionRecord] = []
     for rule in _matching_rules(rules, context):
         if any(item.language_key == context.recipient and item.kind == rule.kind and (
-            item.cause_event_id == event.record_id or event.year - item.year < rule.min_interval_years
+            item.cause_event_id == event.record_id or (
+                (item.cause_key == MEDICINE_CONTACT) == (context.trigger == MEDICINE_CONTACT)
+                and event.year - item.year < rule.min_interval_years
+            )
         ) for item in history):
             continue
         grammar = world.language_engine.grammar_at([*history, *planned])

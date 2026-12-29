@@ -20,6 +20,7 @@ from ..adventure.results import AdventureStepResult, step_fact_result
 from ..adventure.validation import validate_adventure_run_payload
 from ..i18n import tr
 from ..world_language.estates import estate_page
+from ..world_language.medicine import bedside_speech
 from ..adventure.routing import capture_travel_network, validate_itinerary_references
 from ..adventure.rescue import finalize_objective, reassess_rescue
 from ..adventure.roadwork import abandon_stale_order, still_closed
@@ -69,6 +70,9 @@ class AdventureDraftWorld:
         self.repair_is_current = still_closed(world, run)
         medicine = assigned_medicine(run)
         self.patient_recovered = bool(medicine and medicine.request_id in healed_requests(world.event_records))
+        self.medicine_speech = bedside_speech(
+            world, run.origin, run.destination, run.character_id, medicine.patient_id,
+        ) if medicine and run.state == "exploring" else {}
         self.crossing = repaired_crossing(world, run, self.travel_network)
         self.original_characters = {member.char_id: member for member in affected_characters(world, run)}
         self.characters = {key: deepcopy(member) for key, member in self.original_characters.items()}

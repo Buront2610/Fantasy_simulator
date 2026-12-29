@@ -106,16 +106,22 @@ class WorldActorMixin:
         known_languages = getattr(character, "known_languages", None)
         if known_languages:
             return
-        character.known_languages = {}
-        primary = self.language_engine.resolve_language(
-            race=getattr(character, "race", None),
-            region=getattr(character, "location_id", None),
-        )
-        if primary is not None:
-            character.known_languages[primary.language_key] = 90
-        for community in self._setting_bundle.world_definition.language_communities:
-            if community.is_lingua_franca and community.language_key not in character.known_languages:
-                character.known_languages[community.language_key] = 45
+        definition = self._setting_bundle.world_definition
+        home = character.residence_location_id or character.location_id
+        community = local_culture(definition, home)
+        seed = definition.site_seed_by_id(home) if community and community == character.culture_key else None
+        # The community that raised a resident also supplies the language of its annals.
+        # A visitor's current stop never makes them a native speaker.
+        identity = self.language_engine.resolve_language(race=character.race, region=home)
+        skills: dict[str, int] = {}
+        if seed and seed.language_key:
+            skills[seed.language_key] = 90
+        if identity is not None:
+            skills.setdefault(identity.language_key, 45 if skills else 90)
+        for group in definition.language_communities:
+            if group.is_lingua_franca:
+                skills.setdefault(group.language_key, 45)
+        character.known_languages = skills
 
     def rebuild_char_index(self) -> None:
         """Rebuild the character ID index after external mutations."""

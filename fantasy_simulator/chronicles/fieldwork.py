@@ -47,9 +47,11 @@ def study_note(
         known.append(reading.unknown[0])
     published = method not in {"trace", "reject"}
     words = reading.forms if published else {root: reading.forms[root] for root in known}
-    return {"action": "study", **provenance(archive.originals[key], culture), "skills": skills, "cursor": cursor,
-            "guess": guess, "method": method, "words": words, "published": published,
-            "pattern": reading.pattern if published else None, "citations": list(reading.citations)}
+    proof = {} if reading.clues is None else {"clues": {k: c.to_dict() for k, c in reading.clues.items()}}
+    return {**proof, "action": "study", **provenance(archive.originals[key], culture),
+            "skills": skills, "cursor": cursor, "guess": guess, "method": method,
+            "words": words, "published": published, "pattern": reading.pattern if published else None,
+            "citations": list(reading.citations)}
 
 
 def sources(archive: Archive, key: Key, note: dict[str, Any]) -> list[str]:

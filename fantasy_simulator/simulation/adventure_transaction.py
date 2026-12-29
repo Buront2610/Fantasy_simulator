@@ -120,6 +120,7 @@ class AdventureTransaction:
             (self.world, "active_adventures"), (self.world, "completed_adventures"),
             (simulator, "pending_notifications"), (simulator, "_recently_completed_adventures"),
         )]
+        self.language_cursor = len(self.world.language_evolution_history)
         self.memorials = dict(self.world.memorials)
         self.adventures = dict(self.world._adventure_index)
         self.rng_states = [(rng, snapshot_rng(rng)) for rng in (simulator.rng, simulator.id_rng)]
@@ -139,6 +140,7 @@ class AdventureTransaction:
     def restore(self) -> None:
         if self.road_change is not None:
             self.road_change.restore(self.world)
+        del self.world.language_evolution_history[self.language_cursor:]
         self.world.assets = self.assets
         for obj, state in self.objects:
             obj.__dict__.clear()

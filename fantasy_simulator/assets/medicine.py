@@ -148,6 +148,11 @@ def _validate_hand_off(world: Any, event: Any, records: dict[str, Any], treated:
             or type(event.absolute_day) is not int or type(start.absolute_day) is not int
             or order.request_id not in event.cause_event_ids or event.absolute_day < start.absolute_day):
         raise ValueError("Medicine hand-off disagrees with its departure")
+    if "medicine_speech" in params:
+        speech = params["medicine_speech"]
+        if (event.kind != "adventure_medicine_given" or not isinstance(speech, dict)
+                or speech.get("origin") != start.location_id):
+            raise ValueError("Medicine speech conflicts with its departure")
     if event.kind == "adventure_medicine_given":
         _validate_treatment(world, event, mission, order, treated)
     elif ((event.absolute_day > order.deadline) != (params.get("reason") == "late")

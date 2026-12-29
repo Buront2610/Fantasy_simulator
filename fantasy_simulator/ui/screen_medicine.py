@@ -13,6 +13,8 @@ from ..app.medicine_opening import DUE_DAYS
 from ..assets.roadwork import ROAD_SILVER
 from ..chronicles.archive import Archive, BURIAL_YEARS, Key
 from ..i18n import tr
+from ..language.loan_history import loan_at
+from .chronicle_presenter import language
 from ..world_event.rendering import render_event_record
 from .chronicle_actions import choose
 from .chronicle_eras import follow_into_future
@@ -93,6 +95,19 @@ def _history(sim: Simulator, request: WorldEventRecord) -> list[WorldEventRecord
             and e.render_params["medicine"].get("request_id") == request.record_id]
 
 
+def _word_travelled(sim: Simulator, ctx: UIContext, event_id: str) -> None:
+    world = sim.world
+    for cursor, change in enumerate(world.language_evolution_history, start=1):
+        if change.cause_event_id != event_id or change.kind != "borrowing":
+            continue
+        grammar = world.language_engine.grammar_at(world.language_evolution_history)
+        loan = loan_at(grammar, cursor)
+        old = loan.previous.surface if loan.previous else tr("chronicle.lost")
+        ctx.out.print_wrapped(tr("medicine.loan", year=change.year, donor=language(world, loan.source.language_key),
+                                 recipient=language(world, change.language_key), previous=old,
+                                 source=loan.source.surface, adopted=change.payload["form"]))
+
+
 def _receipt(sim: Simulator, ctx: UIContext, events: list[WorldEventRecord]) -> None:
     if not events:
         return
@@ -115,6 +130,7 @@ def _receipt(sim: Simulator, ctx: UIContext, events: list[WorldEventRecord]) -> 
                              site=world.location_name(returned["new_holder"]["id"])))
     elif used:
         ctx.out.print_dim(tr("medicine.consumed", day=used["tick"], patient=params["patient"]))
+        _word_travelled(sim, ctx, used["event_id"])
     else:
         ctx.out.print_dim(tr("medicine.unspent", donor=params["donor"]))
 
