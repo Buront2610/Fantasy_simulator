@@ -238,10 +238,17 @@ to investigate a letter costs a day and may reveal a different road.
   path to open that world's archive directly. In a regular campaign use
   **25** once people have made their first clay tablets.
   In the fresh 1300 opening, **7 → 2 → 1 → 1 → 1** excavates an account
-  of a rescue. **1 → 1 → 1** deciphers it. Compare it with a second
-  account or follow the people in the text. A scholar's own translation
-  may become the subject of another excavation centuries later.
+  of a rescue. **1** deciphers it with help from a study published in
+  1252. Compare it with a second account or follow the people in the text.
+  A scholar's own translation may become the subject of another excavation
+  centuries later.
   See the [Japanese walkthrough and reproducible trials](docs/chronicles.md).
+- In new campaigns a scribe can quote how a traveller introduces
+  themselves. Open a published translation and choose **Teach a word
+  from this tablet**. The local term and the visitor's own word can lead
+  to different records centuries later. Follow the lesson to later uses
+  or open the archive dictionary to see where the word travelled.
+  See [how a word enters a language](docs/language_engine.md#a-word-spoken-inscribed-and-taught-again).
 
 These openings continue in the standard simulation. For a fresh campaign,
 start with **0** elapsed years and use **5 → 7** to send out an explorer.

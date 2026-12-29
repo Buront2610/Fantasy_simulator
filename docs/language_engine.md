@@ -159,20 +159,24 @@ A shipment that repairs a closed road can teach the delivery site the other
 end's word for “road”. The result appears in the mission details. A shared
 language or an unchanged adapted form leaves the vocabulary intact.
 
-Standard new campaigns add three rules in `content/aethoria_customs.py`.
-They are saved with the campaign. Loading a world or constructing a bare
-`World()` does not inject them.
+Standard new campaigns add five rules in `content/aethoria_customs.py`,
+plus the roots for “remedy” and an instrumental adposition. A tablet can
+now say what someone used to treat a patient. The instrument follows
+the language's own adposition order. The campaign saves these definitions.
+Loading a world or constructing a bare `World()` does not inject them.
 
 | Event | Change | Minimum years since the language last changed this way |
 |---|---|---:|
 | Paid road repair | Borrow “road” at the destination | 25 |
 | Ordinary reopening | Aethic Common can borrow “salt” | 75 |
+| Treatment | Borrow “remedy” from the carrier's departure site | 25 |
+| Two arrivals | Borrow the travellers' word for “traveller” | 25 |
 | Closure | Bind the local plural particle | 100 |
 | Change of era | Aethic Common forms “market” from “merchant” and “hall” | 100 |
 
-The first two rules share a borrowing clock in each receiving language.
-An interval is a lower bound. An eligible event still needs a different
-result. Adopting another language's word order requires an explicit rule
+The road rules share an interval in each receiving language. The two
+spoken loans each have their own interval. An eligible event still needs
+a different result. Adopting another language's word order requires an explicit rule
 in the setting. The following example contains only the repair rule.
 
 ```json
@@ -196,8 +200,8 @@ positive interval and may select a single authored `language_key`.
 | `morphology` | `{"morpheme_key":"PL"}` | Bind an existing particle on its original side using its present pronunciation. |
 | `syntax` | `{"parameter":"clause_order"}` | Adopt a differing parameter from the donor. |
 
-Borrowing and syntax require a recorded `route_reopened` event with distinct
-authored endpoint languages. The recipient is the first endpoint on ordinary
+For contact by road, borrowing and syntax require a recorded
+`route_reopened` event with distinct authored endpoint languages. The recipient is the first endpoint on ordinary
 reopening and the delivery site when an authorized repair caused the reopening.
 The more specific `road_repaired` rule overrides a general reopening rule.
 Within each trigger, a language-specific rule wins. Other kinds can also react
@@ -205,15 +209,50 @@ to `route_blocked`, `location_renamed`, `location_faction_changed`, `era_shifted
 `civilization_phase_drifted`, `war_declared`, `war_ended` and `war_battle`.
 Compound outputs cannot serve as inputs to another rule.
 
-The event first tries a sound change. The four rows above then run in table
-order so that the new compound can include the borrowed form. The last
-actual change of each kind in each language starts its own interval.
+Where a sound change is scheduled, the event tries it first. The four kinds
+of innovation then run in table order so a compound can include a borrowed
+form. Only an actual change starts the corresponding interval.
 Non-sound changes do not affect the seed or interval for annual sound changes.
 The reopening ID links the loan back to the repair and the original work order.
 When the donor later replaces its word for road, the inscription screen can
 show where that older word survives. It checks the original introduction of
 the word and the borrowing event. A new entry with the same spelling does
 not qualify.
+
+### A word spoken, inscribed and taught again
+
+The people involved leave evidence at the time of contact. A later
+reader can use that evidence even after the speakers die.
+
+- `adventure_medicine_given` requires a receipt for the consumed dose. The
+  carrier needs proficiency 35 in the language of the origin and the patient
+  needs 35 in the destination language. The two sites record treatment in
+  their own words before the recipient tries the loan. A late arrival has
+  its own account and cannot introduce the word.
+- `migrant_speech` requires a speaker with proficiency 75 or higher.
+  The scribe can place a quotation such as `‹ne›` beside the local
+  `rewuh`. Two distinct visitors in different years, at most 150 years
+  apart, must bring the same donor entry to the same host culture and
+  language. A sound change preserves the entry. An unrelated homophone
+  cannot supply the earlier example. The second tablet still uses the
+  previous term. A successful loan can affect the next one.
+- A published translation can supply a noun to a local teacher with
+  proficiency 35. Choose either the scribe's term or the visitor's
+  quotation when available. The donor cursor points to the original
+  tablet. The recipient adapts that old form using its current sound
+  system. Each lesson takes a day, leaves a tablet and starts a 25-year
+  interval per receiving language and noun. It leaves road and speech
+  intervals alone.
+
+Adoption changes the receiving language across all its sites. The
+simulation does not model gradual diffusion among individual households.
+From a published lesson, follow later uses through sound changes and
+further loans. Following a link still requires excavating the exact
+tablet and studying it to see its translation. The archive records which
+published comparison or sequence of transfers helped a reader. See the
+[worked example in Japanese](chronicles.md#古代の旅人が自分をどう呼んだか).
+
+### Reading portable inscriptions
 
 An inscription preserves the original text and a history cursor, including
 within the same year. For the same stage, direct proficiency of 35 unlocks
