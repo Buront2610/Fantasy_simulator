@@ -1,6 +1,8 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "event_type_migrant_speech": "旅人の名乗り",
+    "event_type_word_taught": "古語の伝授",
     "chronicle.other_reading": "{year}年　{name}は{site}で出土した{layer}年の粘土板を解読した。",
     "chronicle.teach_page": "この一枚から言葉を選んで教える",
     "chronicle.reader_visit": "{year}年　{reader}が{site}に来た時の言葉が、{read}年に本人の解読を助けた。",
@@ -211,6 +213,8 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "event_type_migrant_speech": "Traveller’s introduction",
+    "event_type_word_taught": "Ancient word taught",
     "chronicle.other_reading": "{year}  {name} translated a tablet from {layer} found at {site}.",
     "chronicle.teach_page": "Teach a word from this tablet",
     "chronicle.reader_visit": "{year}  A word {reader} brought to {site} helped their own research in {read}.",

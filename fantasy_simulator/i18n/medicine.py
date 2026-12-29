@@ -1,6 +1,9 @@
 """Two locales for medicine requests, hand-offs and the playable scenario."""
 
 MEDICINE_JA = {
+    "event_type_medicine_requested": "傷薬の依頼",
+    "event_type_adventure_medicine_given": "傷薬による治療",
+    "event_type_adventure_medicine_missed": "傷薬の未使用",
     "medicine.loan": "{year}年　{recipient}の「傷薬」は {previous}。この日、{donor}の {source} が伝わり、{adopted} と呼ぶようになった。",
     "medicine.word.remedy": "傷薬",
     "medicine.word.with_tool": "を使って",
@@ -62,6 +65,9 @@ MEDICINE_JA = {
 }
 
 MEDICINE_EN = {
+    "event_type_medicine_requested": "Medicine requested",
+    "event_type_adventure_medicine_given": "Medicine administered",
+    "event_type_adventure_medicine_missed": "Dose unused",
     "medicine.loan": "{year}  {recipient} called salve {previous}. From {donor} {source} came a new word, {adopted}.",
     "medicine.word.remedy": "wound salve",
     "medicine.word.with_tool": "with",

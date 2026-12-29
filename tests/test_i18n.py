@@ -34,6 +34,17 @@ class TestI18n:
         set_locale("ja")
         assert "Year 42" in tr("simulation_advanced_to_year", year=42)
 
+    @pytest.mark.parametrize("kind", [
+        "medicine_requested", "adventure_medicine_given", "adventure_medicine_missed", "migrant_speech", "word_taught",
+    ])
+    def test_tablet_sources_have_distinct_localized_summary_labels(self, kind):
+        key = f"event_type_{kind}"
+        set_locale("ja")
+        japanese = tr(key)
+        set_locale("en")
+        assert japanese != key
+        assert tr(key) not in (japanese, key)
+
     def test_new_localized_labels_exist(self):
         set_locale("ja")
         assert tr("running_simulation_details", years=3, events=8).startswith("シミュレーション実行中")
