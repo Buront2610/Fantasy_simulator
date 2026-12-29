@@ -21,9 +21,13 @@ class WordClue:
     modern: str
     transfers: tuple[int, ...] = ()
     distance: int = 0
+    quotation: str = ""
 
     def to_dict(self) -> dict[str, object]:
-        return {**asdict(self), "transfers": list(self.transfers)}
+        data = asdict(self)
+        if not self.quotation:
+            del data["quotation"]
+        return {**data, "transfers": list(self.transfers)}
 
 
 def _compare(

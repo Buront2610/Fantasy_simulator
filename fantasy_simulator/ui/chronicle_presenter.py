@@ -74,7 +74,7 @@ def _show_clues(
         if clue["transfers"]:
             route = loan_route(world, clue["transfers"])
             ctx.out.print_wrapped(tr("chronicle.clue." + clue["kind"], old=old, modern=today,
-                                     language=known, route=route))
+                                     language=known, route=route, quoted=clue.get("quotation")))
         else:
             pair = old if old == today else tr("chronicle.clue_pair", old=old, modern=today)
             groups.setdefault((clue["kind"], known), []).append(pair)

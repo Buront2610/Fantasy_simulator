@@ -1,6 +1,10 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.clue.quotation_loan": "{old} に添えられた ‹{quoted}› と {language} の {modern} を結ぶ借用の記録　{route}",
+    "chronicle.loan_sound": "{year}年　{language} の発音が {old} → {new} に変化",
+    "chronicle.returned": "{year}年　{old} は他の言語を経て、{new} として {language} に戻った。",
+    "chronicle.quote_entry": "旅人の自称 ‹{word}›",
     "chronicle.quote_match": "照合した語　{old} ↔ {year}年の原板で {title} に添えられた {language} の ‹{form}›",
     "chronicle.clue.quotation": "併記された旅人の言葉から判明（{language}）　{pairs}",
     "chronicle.bilingual": "{title} ‹{word}›",
@@ -193,6 +197,10 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.clue.quotation_loan": "A loan connects ‹{quoted}› beside {old} to {modern} in {language}.  {route}",
+    "chronicle.loan_sound": "{year}  Sound change in {language}  {old} → {new}",
+    "chronicle.returned": "{year}  {old} has returned to {language} as {new} through another language.",
+    "chronicle.quote_entry": "Traveller’s own word ‹{word}›",
     "chronicle.quote_match": "{old} matches the {language} word ‹{form}› beside {title} on a tablet from {year}.",
     "chronicle.clue.quotation": "Recognized through the traveller’s own words ({language})  {pairs}",
     "chronicle.bilingual": "{title} ‹{word}›",

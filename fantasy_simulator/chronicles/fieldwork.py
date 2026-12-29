@@ -47,7 +47,11 @@ def study_note(
         known.append(reading.unknown[0])
     published = method not in {"trace", "reject"}
     words = reading.forms if published else {root: reading.forms[root] for root in known}
-    proof = {} if reading.clues is None else {"clues": {k: c.to_dict() for k, c in reading.clues.items()}}
+    proof: dict[str, Any] = {}
+    if reading.quote_loans:
+        proof["quote_loans"] = True
+    if reading.clues is not None:
+        proof["clues"] = {k: c.to_dict() for k, c in reading.clues.items()}
     if reading.comparisons is not None:
         proof["comparisons"] = {k: c.to_dict() for k, c in reading.comparisons.items()}
     return {**proof, "action": "study", **provenance(archive.originals[key], culture),

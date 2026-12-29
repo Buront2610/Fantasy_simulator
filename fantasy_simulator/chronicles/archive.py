@@ -50,6 +50,7 @@ class Archive:
         self.reserved: set[Key] = set()
         self.words: dict[tuple[str, str, str], str] = {}
         self.patterns: dict[tuple[str, str], str] = {}
+        self.quotations: dict[tuple[str, str, int], Key] = {}
 
     @classmethod
     def current(cls, world: World) -> Archive:
@@ -81,6 +82,10 @@ class Archive:
         if receipt["published"]:
             self.published[key] = event
             self.patterns.setdefault((language, receipt["pattern"]), event.record_id)
+            original = self.originals[key]
+            if original.tablet.frame_key == "annals_arrival_quote":
+                data = original.event.render_params["arrival_speech"]
+                self.quotations.setdefault((data["donor"], data["form"], data["entry"]), key)
 
     def buried(self, year: int, site: str | None = None) -> Iterator[Original]:
         for key, original in self.originals.items():

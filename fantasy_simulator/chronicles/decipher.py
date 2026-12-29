@@ -30,6 +30,7 @@ class Reading:
     answer: str
     clues: dict[str, WordClue] | None = None
     comparisons: dict[str, Comparison] | None = None
+    quote_loans: bool = False
 
     @property
     def unknown(self) -> tuple[str, ...]:
@@ -102,7 +103,7 @@ def _native_syntax(
 
 def _recognize(
     archive: Archive, key: Key, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int,
-    text: GlossedUtterance, legacy: bool, references: dict[str, Comparison] | None,
+    text: GlossedUtterance, legacy: bool, references: dict[str, Comparison] | None, quote_loans: bool,
 ) -> tuple[dict[str, str], list[str], list[str], dict[str, WordClue]]:
     original = archive.originals[key]
     tablet = original.tablet
@@ -119,7 +120,7 @@ def _recognize(
         quote = None if legacy else quotation(grammar, original, root)
         clue = recognize(grammar, word, skills, year, cursor, tablet.cursor, legacy=legacy)
         if not clue and quote:
-            clue = quote.clue(grammar, skills, year, cursor)
+            clue = quote.clue(grammar, skills, year, cursor, loans=quote_loans)
         if clue:
             clues[root] = clue
             known.append(root)
@@ -135,7 +136,7 @@ def _recognize(
 
 def analyse(
     archive: Archive, key: Key, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int,
-    *, legacy: bool = False, compare_texts: bool = True,
+    *, legacy: bool = False, compare_texts: bool = True, quote_loans: bool = True,
 ) -> Reading:
     if key not in archive.finds or key in archive.published:
         raise ValueError("A reading requires an excavated, unpublished tablet")
@@ -147,8 +148,9 @@ def analyse(
     pattern = syntax.clause_order + "/" + syntax.adposition
     parallel = _parallel(archive, key)
     references: dict[str, Comparison] | None = {} if compare_texts and not legacy else None
+    quote_loans = quote_loans and not legacy and tablet.frame_key == "annals_arrival_quote"
     forms, known, citations, clues = _recognize(
-        archive, key, grammar, skills, year, cursor, text, legacy, None if parallel else references,
+        archive, key, grammar, skills, year, cursor, text, legacy, None if parallel else references, quote_loans,
     )
     choices, answer = _role_question(text, tablet)
     native = _native_syntax(grammar, skills, syntax, language, year, cursor)
@@ -169,4 +171,4 @@ def analyse(
         choices = tuple(name for name in choices if name not in archive.rejected(key))
     return Reading(text, forms, tuple(known), syntax.clause_order, syntax.adposition, method,
                    tuple(dict.fromkeys(citations)), choices if method == "roles" else (), answer,
-                   None if legacy else clues, references)
+                   None if legacy else clues, references, quote_loans)

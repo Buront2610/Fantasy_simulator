@@ -6,14 +6,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterable, Iterator
 
 from ..chronicles.archive import Archive, Key, citation
+from ..chronicles.comparison import quotation
 from ..chronicles.grammar import scribal_grammar
 from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
 from ..language.loan_history import TEACHING
-from ..language.word_history import changes_after, surviving_loans
+from ..language.word_history import changes_after, sounds_between, surviving_loans
 
 if TYPE_CHECKING:
+    from ..language.grammar import LanguageGrammar
+    from ..language.lexeme import Lexeme
     from ..world import World
+    from ..world_event import WorldEventRecord
     from .ui_context import UIContext
 
 
@@ -42,7 +46,14 @@ def _teaching_route(world: World, cursor: int) -> str:
 
 def loan_route(world: World, transfers: Iterable[int]) -> str:
     parts = []
+    previous = 0
     for cursor in transfers:
+        if previous:
+            donor = world.language_evolution_history[previous - 1].language_key
+            for sound in sounds_between(scribal_grammar(world), previous, cursor):
+                parts.append(tr("chronicle.loan_sound", year=sound.year, language=language(world, donor),
+                                old=sound.before, new=sound.after))
+        previous = cursor
         change = world.language_evolution_history[cursor - 1]
         if change.cause_key == TEACHING:
             parts.append(_teaching_route(world, cursor))
@@ -78,6 +89,24 @@ class Entry:
     key: Key
     root: str
     title: str
+    quoted: bool = False
+
+
+def _entry(
+    world: World, grammar: LanguageGrammar, note: WorldEventRecord, layer: int, root: str, lang: str, old: str,
+    *, quoted: bool = False,
+) -> Entry:
+    definition = grammar.lexicon.roots[root]
+    meaning = (definition.gloss_ja if get_locale() == "ja" else "") or definition.gloss_en
+    try:
+        modern = grammar.lexeme(lang, root, year=world.year).surface
+    except DeletedRoot:
+        modern = tr("chronicle.lost")
+    if quoted:
+        old = tr("chronicle.quote_entry", word=old)
+    title = tr("chronicle.word", language=language(world, lang), gloss=meaning, old=old,
+               layer=layer, new=modern, year=note.year, name=note.render_params["name"])
+    return Entry(citation(note), root, title, quoted)
 
 
 def entries(world: World, archive: Archive) -> Iterator[Entry]:
@@ -86,34 +115,40 @@ def entries(world: World, archive: Archive) -> Iterator[Entry]:
         note = world.get_event_by_id(source)
         if note is None:
             raise ValueError("Missing lexicon entry")
-        definition = grammar.lexicon.roots[root]
-        meaning = (definition.gloss_ja if get_locale() == "ja" else "") or definition.gloss_en
-        try:
-            modern = grammar.lexeme(lang, root, year=world.year).surface
-        except DeletedRoot:
-            modern = tr("chronicle.lost")
-        key = citation(note)
+        layer = archive.originals[citation(note)].event.year
+        yield _entry(world, grammar, note, layer, root, lang, old)
+    for (lang, old, _), key in sorted(archive.quotations.items()):
         layer = archive.originals[key].event.year
-        title = tr("chronicle.word", language=language(world, lang), gloss=meaning, old=old,
-                   layer=layer, new=modern, year=note.year, name=note.render_params["name"])
-        yield Entry(key, root, title)
+        yield _entry(world, grammar, archive.published[key], layer, "traveller", lang, old, quoted=True)
 
 
-def show_history(world: World, archive: Archive, entry: Entry, ctx: UIContext) -> None:
-    """Follow one identified stem. The underlying event and its participants can still be hidden."""
+def _attested(
+    world: World, grammar: LanguageGrammar, archive: Archive, entry: Entry,
+) -> tuple[Lexeme, int]:
     original = archive.originals[entry.key]
+    if entry.quoted:
+        quote = quotation(grammar, original, entry.root)
+        if not quote or entry.key not in archive.published:
+            raise ValueError("A quotation requires a published translation")
+        return quote.word, quote.cursor
     tablet = original.tablet
-    grammar = scribal_grammar(world)
     word = grammar.lexeme(tablet.language_key, entry.root, cursor=tablet.cursor)
     identity = (word.language_key, entry.root, word.surface)
     source = world.get_event_by_id(archive.words.get(identity, ""))
     if not source or citation(source) != entry.key or entry.key not in archive.finds:
         raise ValueError("A word history requires an earned dictionary entry")
+    return word, tablet.cursor
+
+
+def show_history(world: World, archive: Archive, entry: Entry, ctx: UIContext) -> None:
+    """Follow one identified stem. The underlying event and its participants can still be hidden."""
+    grammar = scribal_grammar(world)
+    word, cursor = _attested(world, grammar, archive, entry)
     out = ctx.out
     out.print_heading(entry.title)
-    changes = list(changes_after(grammar, word, tablet.cursor, world.year))
+    changes = list(changes_after(grammar, word, cursor, world.year))
     if not changes:
-        out.print_dim(tr("chronicle.unchanged", year=original.event.year, form=word.surface))
+        out.print_dim(tr("chronicle.unchanged", year=archive.originals[entry.key].event.year, form=word.surface))
     for change in changes:
         old = change.before or tr("chronicle.lost")
         new = change.after or tr("chronicle.lost")
@@ -123,6 +158,10 @@ def show_history(world: World, archive: Archive, entry: Entry, ctx: UIContext) -
         else:
             out.print_line(tr("chronicle.change." + change.kind, year=change.year, old=old, new=new))
     for current, route in surviving_loans(grammar, word, world.year):
-        out.print_wrapped(tr("chronicle.abroad", old=word.surface, new=current.surface,
-                             language=language(world, current.language_key), year=world.year))
+        returned = current.language_key == word.language_key
+        label = "chronicle.returned" if returned else "chronicle.abroad"
+        year = route[-1].change.year if returned else world.year
+        form = route[-1].change.payload["form"] if returned else current.surface
+        out.print_wrapped(tr(label, old=word.surface, new=form,
+                             language=language(world, current.language_key), year=year))
         out.print_dim(loan_route(world, (step.cursor for step in route)))

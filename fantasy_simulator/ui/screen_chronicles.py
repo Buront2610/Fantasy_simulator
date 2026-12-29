@@ -120,7 +120,7 @@ def _show_summary(sim: Simulator, ctx: UIContext, archive: Archive) -> None:
     out.print_separator()
     out.print_heading(tr("chronicle.title", year=world.year))
     out.print_line(tr("chronicle.counts", buried=buried, open=len(archive.finds) - len(archive.published),
-                      read=len(archive.published), words=len(archive.words)))
+                      read=len(archive.published), words=len(archive.words) + len(archive.quotations)))
     if not buried and not archive.finds and archive.originals:
         first = min(item.event.year for item in archive.originals.values()) + BURIAL_YEARS
         if first > world.year:

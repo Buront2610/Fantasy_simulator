@@ -34,15 +34,24 @@ class Quotation:
     word: Lexeme
     cursor: int
 
-    def clue(self, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int) -> WordClue | None:
+    def clue(
+        self, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int, *, loans: bool = True,
+    ) -> WordClue | None:
         language = self.word.language_key
-        skill = skills.get(language, 0)
-        if skill < 35:
+        own = {language: skills.get(language, 0)}
+        clue = recognize(grammar, self.word, own, year, cursor, self.cursor)
+        if clue and grammar.lexeme(language, self.word.root_key, cursor=cursor).introduced == self.word.introduced:
+            return WordClue("quotation", language, clue.modern, distance=clue.distance)
+        if not loans:
             return None
-        clue = recognize(grammar, self.word, {language: skill}, year, cursor, self.cursor)
-        if not clue or grammar.lexeme(language, self.word.root_key, cursor=cursor).introduced != self.word.introduced:
+        # Prefer the traveller's own language, even if the word made a longer round trip.
+        # A replacement that only sounds similar cannot authenticate a quotation.
+        if not clue or not clue.transfers:
+            others = {key: score for key, score in skills.items() if key != language}
+            clue = recognize(grammar, self.word, others, year, cursor, self.cursor)
+        if not clue or not clue.transfers:
             return None
-        return WordClue("quotation", language, clue.modern, distance=clue.distance)
+        return WordClue("quotation_loan", clue.language, clue.modern, clue.transfers, quotation=self.word.surface)
 
 
 def quotation(grammar: LanguageGrammar, original: Original, root: str) -> Quotation | None:
