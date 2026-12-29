@@ -104,7 +104,19 @@ def _show_clues(
         ctx.out.print_dim(tr("chronicle.clue." + kind, language=known, pairs="  ·  ".join(pairs)))
 
 
+def _deliveries(world: World, archive: Archive, volumes: dict[str, str], ctx: UIContext) -> None:
+    for publication, delivery in volumes.items():
+        source = archive.studies[publication]
+        ctx.out.print_dim(tr("chronicle.copy_of", year=source.year, name=source.render_params["name"]))
+        for leg in archive.itinerary(delivery):
+            params = leg.render_params
+            ctx.out.print_dim(tr("chronicle.copy_leg", year=leg.year, name=params["name"],
+                                 origin=world.location_name(params["from_location_id"]),
+                                 target=world.location_name(params["to_location_id"])))
+
+
 def show_citations(world: World, archive: Archive, reading: Reading, ctx: UIContext) -> None:
+    _deliveries(world, archive, reading.deliveries or {}, ctx)
     if reading.clues:
         _show_clues(world, reading.forms, {k: c.to_dict() for k, c in reading.clues.items()}, ctx)
     if reading.comparisons:
@@ -188,14 +200,21 @@ def _show_evidence(world: World, archive: Archive, key: Key, ctx: UIContext) -> 
     forms = archive.published[key].render_params["chronicle"]["words"]
     clues: dict[str, dict[str, Any]] = {}
     comparisons: dict[str, dict[str, Any]] = {}
+    deliveries: dict[str, str] = {}
     for step in archive.notes[key]:
         claim = step.render_params["chronicle"]
+        deliveries.update(claim.get("deliveries", {}))
         for root, clue in claim.get("clues", {}).items():
             clues.setdefault(root, clue)
         for root, proof in claim.get("comparisons", {}).items():
             comparisons.setdefault(root, proof)
     _show_clues(world, forms, clues, ctx)
     show_comparisons(world, forms, comparisons, ctx)
+    _deliveries(world, archive, deliveries, ctx)
+    volume = archive.published[key].record_id
+    sites = [world.location_name(site) for site, books in archive.shelves.items() if volume in books]
+    if len(sites) > 1:
+        ctx.out.print_dim(tr("chronicle.shelves", sites=" · ".join(sites)))
 
 
 def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[Thread]:

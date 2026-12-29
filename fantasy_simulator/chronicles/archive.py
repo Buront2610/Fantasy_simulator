@@ -51,6 +51,10 @@ class Archive:
         self.words: dict[tuple[str, str, str], str] = {}
         self.patterns: dict[tuple[str, str], str] = {}
         self.quotations: dict[tuple[str, str, int], Key] = {}
+        self.studies: dict[str, WorldEventRecord] = {}
+        self.shelves: dict[str, dict[str, WorldEventRecord]] = {}
+        self.copies: dict[str, WorldEventRecord] = {}
+        self.deliveries: dict[str, str] = {}
 
     @classmethod
     def current(cls, world: World) -> Archive:
@@ -67,6 +71,10 @@ class Archive:
         for tablet in event.tablets:
             original = Original(event, tablet)
             self.originals[original.key] = original
+        if "manuscript" in event.render_params and event.location_id:
+            volume = event.render_params["manuscript"]["publication"]
+            self.shelves.setdefault(event.location_id, {})[volume] = event
+            self.copies[event.record_id] = event
         receipt = event.render_params.get("chronicle")
         if receipt is None:
             return
@@ -76,6 +84,13 @@ class Archive:
             self.notes[key] = []
             return
         self.notes[key].append(event)
+        self.studies[event.record_id] = event
+        if receipt["published"] and event.location_id:
+            self.shelves.setdefault(event.location_id, {})[event.record_id] = event
+        self._learn(key, event)
+
+    def _learn(self, key: Key, event: WorldEventRecord) -> None:
+        receipt = event.render_params["chronicle"]
         language = self.originals[key].tablet.language_key
         for root, form in receipt["words"].items():
             self.words.setdefault((language, root, form), event.record_id)
@@ -86,6 +101,39 @@ class Archive:
             if original.tablet.frame_key == "annals_arrival_quote":
                 data = original.event.render_params["arrival_speech"]
                 self.quotations.setdefault((data["donor"], data["form"], data["entry"]), key)
+
+    def at_desk(self, key: Key, site: str, reader: str, *, commissioned: bool) -> Archive:
+        """Project members share their rubbing. Translations travel separately.
+
+        The player's own commissions form a joint collection. A reader can
+        remember personal work, but can't cite another team's unfinished notes.
+        Rebuild the first usable attestation in historical order.
+        """
+        desk = Archive()
+        desk.originals, desk.finds, desk.notes = self.originals, self.finds, self.notes
+        local = self.shelves.get(site, {})
+        for study_id, note in self.studies.items():
+            other = citation(note)
+            own = reader == note.primary_actor_id or key == other
+            joint = commissioned and self.published.get(other)
+            if own or (joint and joint.kind == "tablet_studied" and note.kind == "tablet_studied"):
+                desk._learn(other, note)
+            elif copy := local.get(study_id):
+                desk._learn(other, note)
+                if copy.record_id != study_id:
+                    desk.deliveries[study_id] = copy.record_id
+        return desk
+
+    def cited_deliveries(self, citations: list[str]) -> dict[str, str] | None:
+        return {note: self.deliveries[note] for note in citations if note in self.deliveries} or None
+
+    def itinerary(self, delivery: str) -> list[WorldEventRecord]:
+        path = []
+        while delivery in self.copies:
+            event = self.copies[delivery]
+            path.append(event)
+            delivery = event.render_params["manuscript"]["source"]
+        return path[::-1]
 
     def buried(self, year: int, site: str | None = None) -> Iterator[Original]:
         for key, original in self.originals.items():

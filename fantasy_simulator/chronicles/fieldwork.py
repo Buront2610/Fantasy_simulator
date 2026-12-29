@@ -28,10 +28,16 @@ def dig_params(original: Original, name: str, culture: str | None) -> dict[str, 
 
 def prepare(
     world: World, archive: Archive, key: Key, actor: Character, *, grammar: LanguageGrammar | None = None,
+    commissioned: bool = True,
 ) -> tuple[Reading, dict[str, int], int]:
     grammar = grammar or scribal_grammar(world)
     skills = {k: v for k, v in actor.known_languages.items() if k in grammar.lexicon.languages and v >= 35}
     cursor = len(world.language_evolution_history)
+    if world._setting_bundle.world_definition.regional_annals:
+        site = world.character_presence_location_id(actor)
+        if not site:
+            raise ValueError("Missing reader's desk")
+        archive = archive.at_desk(key, site, actor.char_id, commissioned=commissioned)
     return analyse(archive, key, grammar, skills, world.year, cursor), skills, cursor
 
 
@@ -48,6 +54,8 @@ def study_note(
     published = method not in {"trace", "reject"}
     words = reading.forms if published else {root: reading.forms[root] for root in known}
     proof: dict[str, Any] = {}
+    if reading.deliveries:
+        proof["deliveries"] = reading.deliveries
     if reading.quote_loans:
         proof["quote_loans"] = True
     if reading.clues is not None:
@@ -66,6 +74,7 @@ def sources(archive: Archive, key: Key, note: dict[str, Any]) -> list[str]:
     if archive.notes[key]:
         causes.append(archive.notes[key][-1].record_id)
     causes.extend(note["citations"])
+    causes.extend(note.get("deliveries", {}).values())
     if note["published"]:
         causes.append(key.source_id)
     return list(dict.fromkeys(causes))
@@ -115,7 +124,7 @@ def on_discovery(world: World, event: WorldEventRecord) -> WorldEventRecord:
         if (not knowledge_discovery(find) or find.render_params["chronicle"]["culture"] != culture
                 or any(not knowledge_discovery(note) for note in archive.notes[key])):
             continue
-        reading, skills, cursor = prepare(world, archive, key, actor)
+        reading, skills, cursor = prepare(world, archive, key, actor, commissioned=False)
         note = study_note(archive, key, reading, skills, cursor, culture, reading.infer_role())
         params = dict(event.render_params, chronicle=note, layer=archive.originals[key].event.year)
         return replace(event, render_params=params,

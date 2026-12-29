@@ -31,6 +31,7 @@ class Reading:
     clues: dict[str, WordClue] | None = None
     comparisons: dict[str, Comparison] | None = None
     quote_loans: bool = False
+    deliveries: dict[str, str] | None = None
 
     @property
     def unknown(self) -> tuple[str, ...]:
@@ -69,7 +70,8 @@ class Reading:
 # supply the missing victor. Only equivalent or inverse voices are a key.
 _INVERSE = ({"annals_victory", "annals_loss"}, {"annals_rescue", "annals_survival"},
             {"annals_challenge", "annals_summons"}, {"annals_treat", "annals_treated"},
-            {"annals_late", "annals_waited"})
+            {"annals_late", "annals_waited"},
+            *({"annals_carry_" + goods, "annals_give_" + goods} for goods in ("bread", "iron", "salt")))
 
 
 def _parallel(archive: Archive, key: Key) -> str | None:
@@ -171,4 +173,4 @@ def analyse(
         choices = tuple(name for name in choices if name not in archive.rejected(key))
     return Reading(text, forms, tuple(known), syntax.clause_order, syntax.adposition, method,
                    tuple(dict.fromkeys(citations)), choices if method == "roles" else (), answer,
-                   None if legacy else clues, references, quote_loans)
+                   None if legacy else clues, references, quote_loans, archive.cited_deliveries(citations))

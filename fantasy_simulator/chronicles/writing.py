@@ -13,6 +13,7 @@ from ..world_language.arrivals import validate_arrival
 from ..world_language.directions import verify_message
 from .accounts import PUBLICATION_KINDS, WRITERS, Account, is_publication
 from .caravans import check_delivery, dispatch, journey_leg
+from .circulation import carry_copy
 from .evidence import validate_research
 from .grammar import FRAMES, bound_clause, proposed_grammar, scribal_grammar
 from .model import Tablet
@@ -32,7 +33,7 @@ _FACTS = frozenset({
     "winner_faction_id", "loser_faction_id", "aggressor_faction_id", "target_faction_id",
     "new_faction_id", "old_faction_id", "old_name", "new_name", "from_location_id", "to_location_id",
     "route_id", "repair", "name", "target", "target_id", "child_id", "child", "name1", "name2", "rescuer", "loser",
-    "chronicle", "medicine_speech", "arrival_speech", "lesson", "road_search", "consignment",
+    "chronicle", "medicine_speech", "arrival_speech", "lesson", "road_search", "consignment", "manuscript",
 })
 
 
@@ -91,8 +92,11 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
         raise ValueError("Existing tablets can only be restored with their history")
     if "consignment" in event.render_params:
         raise ValueError("Market records must be issued on arrival")
+    if "manuscript" in event.render_params:
+        raise ValueError("Manuscripts must be copied on arrival")
     if event.kind == "journey":
         if leg := journey_leg(world, event):
+            event = carry_copy(world, event, leg)
             carried = dispatch(world, event, leg)
             if "consignment" in carried.render_params:
                 result = _deposit(world, carried)
@@ -199,4 +203,4 @@ def validate_tablets(
                         for tablet in event.tablets)
         if restoring:
             event.tablets = checked
-    validate_research(world, grammar, characters=characters)
+    validate_research(world, grammar, characters=characters, regional=definition.regional_annals)

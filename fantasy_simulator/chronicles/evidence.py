@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from .archive import FIELD_KINDS, Archive, Key, citation
+from .circulation import verify_copy
 from .decipher import analyse
 from .fieldwork import dig_params, knowledge_discovery, sources, study_note, summary_key
 
@@ -77,6 +78,7 @@ def _identity(
 
 def _check(
     world: World, archive: Archive, event: WorldEventRecord, grammar: LanguageGrammar, characters: bool,
+    regional: bool,
 ) -> None:
     note = _receipt(world, event)
     key = Key(note["source_id"], note["site_id"])
@@ -98,10 +100,16 @@ def _check(
             raise ValueError("Invalid discovery community")
         claim = dig_params(original, name, culture)["chronicle"]
     else:
-        claim = _verify_study(archive, key, grammar, event, note)
+        desk = _local_view(archive, key, event) if regional else archive
+        claim = _verify_study(desk, key, grammar, event, note)
     if (json.dumps(claim, sort_keys=True) != json.dumps(note, sort_keys=True)
             or (event.kind == expected and event.summary_key != summary_key(claim))):
         raise ValueError("Inconsistent tablet evidence")
+
+
+def _local_view(archive: Archive, key: Key, event: WorldEventRecord) -> Archive:
+    return archive.at_desk(key, event.location_id or "", event.primary_actor_id or "",
+                           commissioned=event.kind == "tablet_studied")
 
 
 def _departure(
@@ -156,18 +164,27 @@ def _missions(
             archive.reserved.add(key)
 
 
-def validate_research(world: World, grammar: LanguageGrammar | None, *, characters: bool) -> None:
+def validate_research(
+    world: World, grammar: LanguageGrammar | None, *, characters: bool, regional: bool | None = None,
+) -> None:
+    if regional is None:
+        regional = world._setting_bundle.world_definition.regional_annals
     archive = Archive()
     seen: dict[str, WorldEventRecord] = {}
     starts: dict[str, WorldEventRecord] = {}
     found: set[str] = set()
     for event in world.event_records:
+        if "manuscript" in event.render_params:
+            if not regional:
+                raise ValueError("No manuscript network in this world")
+            verify_copy(world, archive, event, characters=characters)
+            seen[event.record_id] = event
         if "excavation_id" in event.render_params or event.summary_key == "events.excavation_departure.summary":
             _departure(event, archive, starts)
         if event.kind in FIELD_KINDS or "chronicle" in event.render_params:
             if not grammar:
                 raise ValueError("Research needs a tablet")
-            _check(world, archive, event, grammar, characters)
+            _check(world, archive, event, grammar, characters, regional)
             if any(_dated(seen[cause]) > _dated(event) for cause in event.cause_event_ids if cause in seen):
                 raise ValueError("Tablet cites a future reading")
             if event.kind == "tablet_excavated":
