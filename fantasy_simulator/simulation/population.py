@@ -14,6 +14,8 @@ from ..world_actor.population import (
     living_characters,
     population_capacity,
 )
+from ..world_language.arrivals import arrival_speech, arriving_languages, records_arrivals
+from ..world_language.innovations import apply_innovations
 from .calendar import annual_probability_to_fraction
 
 if TYPE_CHECKING:
@@ -121,6 +123,7 @@ def add_migrant_adventurers(
         except (AttributeError, ValueError):
             break
         migrant.location_id = destination.id
+        arriving_languages(world, migrant)
         migrant.add_history(
             tr("history_migrated_to_world", year=world.year, location=world.location_name(destination.id))
         )
@@ -164,6 +167,9 @@ def run_population_maintenance(simulator: Any) -> None:
     )
     if not migrants:
         return
+    if records_arrivals(simulator.world):
+        for actor in migrants:
+            _record_speech(simulator, actor)
     primary = migrants[0]
     key, params = _migration_event(migrants, simulator.world)
     simulator._record_world_event(
@@ -174,3 +180,17 @@ def run_population_maintenance(simulator: Any) -> None:
         secondary_actor_ids=[char.char_id for char in migrants[1:]],
         severity=2,
     )
+
+
+def _record_speech(simulator: Any, actor: Character) -> None:
+    """The speakers may settle in different towns. Count the group only once."""
+    world = simulator.world
+    speech = arrival_speech(world, actor)
+    if not speech:
+        return
+    params = dict(name=actor.name, location=world.location_name(actor.location_id), **speech)
+    event = simulator._record_world_event(
+        tr("chronicle.migrant_speech", **params), summary_key="chronicle.migrant_speech", render_params=params,
+        kind="migrant_speech", location_id=actor.location_id, primary_actor_id=actor.char_id, severity=1,
+    )
+    apply_innovations(world, event, "")

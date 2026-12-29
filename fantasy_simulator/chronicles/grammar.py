@@ -53,6 +53,7 @@ _CLAUSES = (
     _dose("treated", "receive_remedy"),
     _dose("late", "reach_too_late"),
     _dose("waited", "miss_remedy"),
+    _clause("arrival", "come", agent="$person", agent_title="traveller", place="$place", adposition="at"),
     _clause("birth", "be_born", theme="$person", place="$place", adposition="at"),
     _clause("death", "die", theme="$person", place="$place", adposition="at"),
     _road("closed", "close"),

@@ -13,7 +13,9 @@ from ..world_event.rendering import render_event_record
 
 if TYPE_CHECKING:
     from ..character import Character
+    from ..chronicles.archive import Original
     from ..chronicles.decipher import Reading
+    from ..language.grammar import LanguageGrammar
     from ..world import World
     from .ui_context import UIContext
 
@@ -126,6 +128,8 @@ def thread_title(world: World, thread: Thread) -> str:
     event = thread.event
     if thread.reason == "source":
         return tr("chronicle.origin", year=event.year, site=world.location_name(thread.copies[0].site_id))
+    if thread.reason == "arrival":
+        return tr("chronicle.arrival_link", year=event.year, site=world.location_name(thread.copies[0].site_id))
     if thread.reason == "interpreter":
         return tr("chronicle.interpreter", year=event.year, name=event.render_params["name"])
     text = (tr("chronicle.war_marker") if event.kind == "war_battle"
@@ -133,6 +137,19 @@ def thread_title(world: World, thread: Thread) -> str:
     if thread.reason == "reversed":
         return tr("chronicle.reversal", year=event.year, text=text)
     return tr("chronicle.thread", year=event.year, text=text)
+
+
+def _show_arrival(world: World, item: Original, grammar: LanguageGrammar, ctx: UIContext) -> None:
+    out = ctx.out
+    speech = item.event.render_params["arrival_speech"]
+    local = grammar.lexeme(item.tablet.language_key, "traveller", cursor=item.tablet.cursor)
+    out.print_wrapped(tr("chronicle.arrival_words", name=item.event.render_params["name"],
+                         donor=language(world, speech["donor"]), word=speech["form"],
+                         recipient=language(world, local.language_key), local=local.surface))
+    for change in world.language_evolution_history:
+        if change.cause_event_id == item.event.record_id and change.kind == "borrowing":
+            out.print_dim(tr("chronicle.arrival_adopted", year=change.year, old=local.surface,
+                             word=change.payload["form"]))
 
 
 def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[Thread]:
@@ -147,6 +164,8 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
         out.print_dim(tr("chronicle.parts", parts=parts))
     out.print_dim(tr("chronicle.gloss", gloss=gloss))
     out.print_success(tr("chronicle.translated", text=text.translation(get_locale())))
+    if item.event.kind == "migrant_speech":
+        _show_arrival(world, item, grammar, ctx)
     publication = archive.published[key].render_params["chronicle"]
     if clues := publication.get("clues"):
         _show_clues(world, publication["words"], clues, ctx)

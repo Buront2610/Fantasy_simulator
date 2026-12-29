@@ -54,6 +54,7 @@ def campaign_vocabulary() -> list[SemanticRootDefinition]:
 def campaign_innovations() -> list[LanguageInnovation]:
     """The common-language market keeps a record of traders and changes of era."""
     return [
+        LanguageInnovation("migrant_speech", "borrowing", 25, {"root_key": "traveller"}),
         LanguageInnovation("adventure_medicine_given", "borrowing", 25, {"root_key": "remedy"}),
         LanguageInnovation("route_reopened", "borrowing", 75, {"root_key": "salt"}, "aethic_common"),
         LanguageInnovation("route_blocked", "morphology", 100, {"morpheme_key": "PL"}),

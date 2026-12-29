@@ -23,7 +23,7 @@ class Thread:
 def _people(event: WorldEventRecord) -> set[str]:
     if is_publication(event) and event.primary_actor_id:
         return {event.primary_actor_id}
-    if event.kind in {"birth", "marriage", "adventure_road_repaired",
+    if event.kind in {"birth", "marriage", "migrant_speech", "adventure_road_repaired",
                       "adventure_medicine_given", "adventure_medicine_missed"}:
         return {person for person in (event.primary_actor_id, *event.secondary_actor_ids) if person}
     if pair := rescuers_and_patients(event):
@@ -54,6 +54,10 @@ def _road(event: WorldEventRecord) -> set[str]:
 def _reason(anchor: WorldEventRecord, other: WorldEventRecord) -> str | None:
     if anchor.record_id == other.record_id:
         return "same"
+    if anchor.kind == other.kind == "migrant_speech":
+        if (anchor.render_params["arrival_speech"]["earlier"] == other.record_id
+                or other.render_params["arrival_speech"]["earlier"] == anchor.record_id):
+            return "arrival"
     shared = _people(anchor).intersection(_people(other))
     if shared:
         rescue = rescuers_and_patients(anchor)
@@ -99,7 +103,7 @@ def follow(archive: Archive, key: Key) -> list[Thread]:
             copies = tuple(k for k in others if k != key)
             if copies:
                 links.append(Thread(other, reason, copies))
-    priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3}
+    priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3, "arrival": 3}
     return sorted(links, key=lambda t: (priority.get(t.reason, 4), t.event.year, t.event.month, t.event.day))
 
 

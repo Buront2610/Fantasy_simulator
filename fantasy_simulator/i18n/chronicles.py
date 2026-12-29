@@ -1,6 +1,11 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.migrant_speech": "{location}で、{name}は故郷の言葉で「旅人」を「{arrival_speech[form]}」と呼んだ。",
+    "chronicle.arrival_link": "{year}年　{site}にも同じ言葉で「旅人」を名乗った人の記録がある",
+    "chronicle.arrival_words": "{name}が使った「旅人」は {donor} の {word}。土地の書記は {recipient} で {local} と刻んだ。",
+    "chronicle.arrival_adopted": "{year}年　別の旅人の証言と重なり、土地の呼び名が {old} から {word} に変わった。",
+    "chronicle.text.arrival": "旅人{person}が{place}にやって来た。",
     "chronicle.loan_step": "{year}年　{donor} {source} → {recipient} {form}",
     "chronicle.clue.native": "同じ言語の手掛かり（{language}）　{pairs}",
     "chronicle.clue.related": "近縁語の手掛かり（{language}）　{pairs}",
@@ -163,6 +168,11 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.migrant_speech": "In {location}, {name} used the word “{arrival_speech[form]}” for traveller.",
+    "chronicle.arrival_link": "{year}  Another arrival at {site} used the same word for traveller.",
+    "chronicle.arrival_words": "{name} said {word} ({donor}) for traveller. The scribe wrote {local} ({recipient}).",
+    "chronicle.arrival_adopted": "{year}  A second arrival helped {word} replace {old} in local speech.",
+    "chronicle.text.arrival": "The traveller {person} came to {place}.",
     "chronicle.loan_step": "{year}  {donor} {source} → {recipient} {form}",
     "chronicle.clue.native": "Same language ({language})  {pairs}",
     "chronicle.clue.related": "Related language ({language})  {pairs}",

@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING
 
 from ..language.grammar import LanguageGrammar
 from ..language.history_validation import validate_language_history
-from ..language.innovation_rules import FIELDS, MEDICINE_CONTACT, ROAD_CONTACT, TRIGGERS, LanguageInnovation
+from ..language.innovation_rules import (
+    FIELDS, MEDICINE_CONTACT, MIGRATION_CONTACT, ROAD_CONTACT, SPOKEN_LOANS, TRIGGERS, LanguageInnovation,
+)
 from ..language.state import LanguageEvolutionRecord
 from ..world_event.queries import recent_record, recent_records
+from .arrivals import earlier_arrival, repeated_arrival
 from .medicine import attested_exchange
 
 if TYPE_CHECKING:
@@ -58,12 +61,15 @@ def _recorded_context(
     event: WorldEventRecord, change: LanguageEvolutionRecord,
 ) -> _Context:
     context: _Context | None
-    if event.kind == MEDICINE_CONTACT:
-        exchange = attested_exchange(definition, event)
-        if change.kind != "borrowing" or not exchange or change.payload.get("root_key") != "remedy":
-            raise ValueError("Invalid word or missing medicine contact")
+    if event.kind in SPOKEN_LOANS:
+        if event.kind == MEDICINE_CONTACT:
+            exchange = attested_exchange(definition, event)
+        else:
+            exchange = repeated_arrival(event, events.get(earlier_arrival(event)))
+        if change.kind != "borrowing" or not exchange or change.payload.get("root_key") != SPOKEN_LOANS[event.kind]:
+            raise ValueError("Invalid word or missing speaker at contact")
         donor, recipient = exchange
-        context = _Context(MEDICINE_CONTACT, recipient, donor)
+        context = _Context(event.kind, recipient, donor)
     elif event.kind == "route_reopened":
         causes = [events[key] for key in event.cause_event_ids if key in events]
         context = _contact(definition, event, causes)
@@ -197,6 +203,12 @@ def _event_context(
     stored = recent_record(world.event_records, event.record_id)
     if stored is None or stored.kind != event.kind or stored.year != event.year:
         return None
+    if stored.kind == MIGRATION_CONTACT:
+        earlier = earlier_arrival(stored)
+        if not earlier:
+            return None
+        exchange = repeated_arrival(stored, recent_record(world.event_records, earlier))
+        return _Context(MIGRATION_CONTACT, exchange[1], exchange[0]) if exchange else None
     if stored.kind == MEDICINE_CONTACT:
         mission = stored.render_params.get("adventure_id")
         receipt = world.assets.operations.get(f"cargo:{mission}:deliver", {})
@@ -220,7 +232,7 @@ def apply_innovations(world: World, event: WorldEventRecord, language_key: str) 
     for rule in _matching_rules(rules, context):
         if any(item.language_key == context.recipient and item.kind == rule.kind and (
             item.cause_event_id == event.record_id or (
-                (item.cause_key == MEDICINE_CONTACT) == (context.trigger == MEDICINE_CONTACT)
+                SPOKEN_LOANS.get(item.cause_key) == SPOKEN_LOANS.get(context.trigger)
                 and event.year - item.year < rule.min_interval_years
             )
         ) for item in history):

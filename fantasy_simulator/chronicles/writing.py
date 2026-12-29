@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from ..character_model.culture import local_culture
 from ..language.lexeme import DeletedRoot
+from ..world_language.arrivals import validate_arrival
 from .accounts import PUBLICATION_KINDS, WRITERS, Account, is_publication
 from .evidence import validate_research
 from .grammar import FRAMES, bound_clause, proposed_grammar, scribal_grammar
@@ -29,7 +30,7 @@ _FACTS = frozenset({
     "winner_faction_id", "loser_faction_id", "aggressor_faction_id", "target_faction_id",
     "new_faction_id", "old_faction_id", "old_name", "new_name", "from_location_id", "to_location_id",
     "route_id", "repair", "name", "target", "target_id", "child_id", "child", "name1", "name2", "rescuer", "loser",
-    "chronicle", "medicine_speech",
+    "chronicle", "medicine_speech", "arrival_speech",
 })
 
 
@@ -104,6 +105,8 @@ def _verify(
 ) -> Tablet:
     if not world.get_location_by_id(tablet.site_id):
         raise ValueError(f"Missing tablet site {tablet.site_id}")
+    if event.kind == "migrant_speech":
+        validate_arrival(definition, grammar, event)
     if event.kind in PUBLICATION_KINDS:
         if (not is_publication(event) or tablet.frame_key != "annals_reading"
                 or tablet.culture_key != event.render_params["chronicle"].get("culture")):

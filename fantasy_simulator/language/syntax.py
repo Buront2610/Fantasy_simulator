@@ -66,6 +66,8 @@ def _noun_phrase(frame: UtteranceFrame, role: str, syntax: SyntaxProfile,
         return []
     features = (("PL",) if role in frame.plural else ()) + (("ACC",) if role == "patient" else ())
     phrase = [_slot(frame.roles[role], bindings, features)]
+    if title := frame.roles.get(role + "_title"):
+        phrase.insert(0 if syntax.adjective_order == "adj_noun" else len(phrase), _slot(title, bindings))
     if adj := frame.roles.get(role + "_adj"):
         phrase.insert(0 if syntax.adjective_order == "adj_noun" else len(phrase), _slot(adj, bindings))
     if gen := frame.roles.get(role + "_gen"):

@@ -113,6 +113,11 @@ def _kin_seat(world: World, actor_id: str, site: str) -> str:
                  if rule.culture_key == actor.culture_key and rule.home_site_ids), "")
 
 
+def _arrival(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    if event.primary_actor_id and not event.secondary_actor_ids and "arrival_speech" in event.render_params:
+        yield Account(site, "arrival", dict(person=_value(event, "name"), place=_place(world, site)))
+
+
 def _life(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
     if event.kind == "birth":
         subject, label, verb = event.primary_actor_id, "child", "birth"
@@ -190,6 +195,7 @@ WRITERS = {
     **dict.fromkeys((*DEATH_KINDS, "birth"), _life),
     **dict.fromkeys(("marriage", "adventure_rescued", "dying_rescued"), _pair),
     **dict.fromkeys(("route_blocked", "route_reopened", "adventure_road_repaired"), _road),
+    "migrant_speech": _arrival,
     "adventure_medicine_given": _pair,
     "adventure_medicine_missed": _pair,
     "location_renamed": _rename,
