@@ -30,7 +30,7 @@ ROLE_TYPES = {
     "agent_adj": ("adj",), "theme_adj": ("adj",), "patient_adj": ("adj",),
     "agent_gen": ("noun",), "theme_gen": ("noun",), "patient_gen": ("noun",),
     "instrument": ("noun",), "instrument_adposition": ("particle",),
-    "place": ("noun", "adv"), "adposition": ("particle",), "adverb": ("adv",),
+    "place": ("noun", "adv"), "place_gen": ("noun",), "adposition": ("particle",), "adverb": ("adv",),
 }
 
 

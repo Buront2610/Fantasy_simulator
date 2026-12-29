@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from ..character_model.culture import local_culture
 from ..language.lexeme import DeletedRoot
 from ..world_language.arrivals import validate_arrival
+from ..world_language.directions import verify_message
 from .accounts import PUBLICATION_KINDS, WRITERS, Account, is_publication
 from .evidence import validate_research
 from .grammar import FRAMES, bound_clause, proposed_grammar, scribal_grammar
@@ -153,6 +154,12 @@ def _verify(
     raise ValueError(f"Invalid tablet text or source on {event.record_id}")
 
 
+def _require_tablet_source(world: World, event: WorldEventRecord) -> None:
+    if (event.kind not in WRITERS or event.visibility != "public" or event.year > world.year
+            or not event.location_id or not world.get_location_by_id(event.location_id)):
+        raise ValueError("Invalid source for contemporary tablet")
+
+
 def validate_tablets(
     world: World, proposed: WorldDefinition | None = None, *, reset: bool = False, characters: bool = False,
     restoring: bool = False,
@@ -161,14 +168,16 @@ def validate_tablets(
     grammar = None
     definition = proposed or world._setting_bundle.world_definition
     for event in world.event_records:
-        if not event.tablets:
+        if not event.tablets and "distress" not in event.render_params:
             continue
-        if (event.kind not in WRITERS or event.visibility != "public" or event.year > world.year
-                or not event.location_id or not world.get_location_by_id(event.location_id)):
-            raise ValueError("Invalid source for contemporary tablet")
         if grammar is None:
             grammar = (scribal_grammar(world) if proposed is None
                        else proposed_grammar(proposed, [] if reset else world.language_evolution_history))
+        if "distress" in event.render_params:
+            verify_message(world, grammar, event)
+        if not event.tablets:
+            continue
+        _require_tablet_source(world, event)
         checked = tuple(_verify(world, definition, grammar, event, tablet, restoring=restoring)
                         for tablet in event.tablets)
         if restoring:

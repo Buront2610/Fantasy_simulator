@@ -100,10 +100,10 @@ def linearize(frame: UtteranceFrame, syntax: SyntaxProfile, bindings: Mapping[st
         "O": _noun_phrase(frame, "patient", syntax, bindings),
     }
     for role, marker in (("instrument", "instrument_adposition"), ("place", "adposition")):
-        if value := frame.roles.get(role):
-            phrase = [_slot(value, bindings)]
+        if role in frame.roles:
+            phrase = _noun_phrase(frame, role, syntax, bindings)
             if adposition := frame.roles.get(marker):
-                phrase.insert(0 if syntax.adposition == "pre" else 1, _slot(adposition, bindings))
+                phrase.insert(0 if syntax.adposition == "pre" else len(phrase), _slot(adposition, bindings))
             items["O"].extend(phrase)
     if adverb := frame.roles.get("adverb"):
         items["O"].append(_slot(adverb, bindings))

@@ -26,6 +26,7 @@ from ..world_event.queries import (
     events_by_year,
 )
 from ..world_event.record_updates import event_record_with_semantic_render_params
+from ..world_language.directions import attach_message
 from .retention import protected_event_ids
 
 if TYPE_CHECKING:
@@ -62,6 +63,7 @@ class WorldHistoryMixin:
         """
         record = event_record_with_semantic_render_params(replace(record))
         record = on_discovery(cast("World", self), record)
+        record = attach_message(cast("World", self), record)
         record = contemporary_accounts(cast("World", self), record)
         protected = None
         if len(self.event_records) >= self.MAX_EVENT_RECORDS:
