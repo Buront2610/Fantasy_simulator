@@ -48,11 +48,11 @@ python -X utf8 -m fantasy_simulator --crossroads --chronicles
 
 | 記録した土地と言語 | 当時の原文 | 訳 |
 |---|---|---|
-| Thornwood の Sindral | `mad es イヴォ Ashvalford esnim テス` | Ashvalfordで、テスはイヴォを救った。 |
-| Frostpeak Summit の Khazic | `rhomzith do イヴォ テス dokthok Ashvalford` | Ashvalfordで、イヴォはテスに救われた。 |
+| Thornwood の Sindral | `mad es Ivo Ashvalford esnim Tess` | Ashvalfordで、テスはイヴォを救った。 |
+| Frostpeak Summit の Khazic | `rhomzith do Ivo Tess dokthok Ashvalford` | Ashvalfordで、イヴォはテスに救われた。 |
 
 片方は救った側、もう片方は助かった側から書かれた。現場である Stormwatch Keep にも三枚目がある。
-当時の呼び名は Ashvalford。1300年の Sindral で同じ文を書くと `met eth イヴォ Ashvalford ethnem テス` になる。
+当時の呼び名は Ashvalford。1300年の Sindral で同じ文を書くと `met eth Ivo Ashvalford ethnem Tess` になる。
 
 訳の下から人物を辿ると、1009年にイヴォがミラを救い、1015年に二人が結婚し、子供が生まれたことが分かる。
 1035年には救った側と助かった側が入れ替わる。イヴォがテスを救い、帰還に同行した。
@@ -79,7 +79,7 @@ python -X utf8 -m fantasy_simulator --crossroads --chronicles
 
 | 年 | その時代に起きたこと |
 |---|---|
-| 1035 | Frostpeak Summit に `zi zu イヴォ テス zukduk Gwynathal` と記された。 |
+| 1035 | Frostpeak Summit に `zi zu Ivo Tess zukduk Gwynathal` と記された。 |
 | 1187 | High Quenic Courts の Varion Norsaindor が発掘した。 |
 | 1207 | Varion が「Gwynathalで、イヴォはテスを救った。」と読み解いた。 |
 | 1207 | Skyveil Monastery に `in ith vo dae Kazdrum thhil Varion Norsaindor` と記された。 |
@@ -101,8 +101,10 @@ python -X utf8 -m fantasy_simulator --crossroads --chronicles
 - 対象は公開された出生・婚姻・死・救助、宣戦・戦闘・終戦、支配の交代・改名、街道の封鎖・再開・修復、
   そして解読の発表。名前や役割が不足する事件、私的な事件、噂だけの話は原板にしない。
 - 既存の発話生成に年代記用の18文型を追加した。原文は事件発生時の語彙・文法・音変化を反映する。
-  同じ年の中でも、どの言語変化まで反映したかを保存する。人名は当時の固有名を使う。
-  対応する出来事を一文で記す方式で、書き手が自由に長文を作文する機能はない。
+  同じ年の中でも、どの言語変化まで反映したかを保存する。出来事ごとに一文を刻む。
+- 原文と現代語形では、かなの人名・地名をラテン文字で綴る。漢字などで読みが分からないときは、
+  記録した言語の音から呼び名を作る。語釈・訳文・解読の選択肢には事件当時の名前が残る。
+  旧セーブは原文と出典を照合して表記を更新する。発掘済みの区画や、退けた解釈もそのまま引き継ぐ。
 - 150年を経ると地層を掘れる。区画は場所と年ごとに固定で、同じ一枚を二度発掘できない。
   地層は年代を表す。個々の粘土板の破損、風化や遺跡の形状までは扱わない。
 - 住民の「知識の発見」が現地で起きると、異文化の原板を掘ったり、仲間が始めた研究を引き継いだりする。

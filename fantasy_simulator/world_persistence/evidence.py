@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from ..world import World
 
 
-def validate_world_evidence(world: World, *, characters: bool) -> None:
+def validate_world_evidence(world: World, *, characters: bool, restoring: bool = False) -> None:
     """The simulator supplies characters separately. The standalone world still owns all receipts."""
     records = {record.record_id: record for record in world.event_records}
     validate_world_arcs(world, records)
@@ -23,4 +23,4 @@ def validate_world_evidence(world: World, *, characters: bool) -> None:
             or any(run.objective and run.objective.purpose == "study"
                    for run in (*world.active_adventures, *world.completed_adventures))):
         validate_studies(world, records, characters=characters)
-    validate_tablets(world, characters=characters)
+    validate_tablets(world, characters=characters, restoring=restoring)

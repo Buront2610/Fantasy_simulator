@@ -8,6 +8,7 @@ from ..i18n import tr_for_locale
 from ..language.definitions import SemanticRootDefinition
 from ..language.grammar import LanguageGrammar
 from ..language.grammar_schema import UtteranceFrame
+from .orthography import spell_names
 
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
@@ -81,9 +82,13 @@ def proposed_grammar(definition: WorldDefinition, history: list[LanguageEvolutio
     return _supplement(LanguageGrammar(definition, history))
 
 
-def read_text(grammar: LanguageGrammar, tablet: Tablet, year: int, *, modern: bool = False) -> GlossedUtterance:
+def bound_clause(grammar: LanguageGrammar, tablet: Tablet, year: int, *, modern: bool = False) -> GlossedUtterance:
     frame = FRAMES.get(tablet.frame_key)
     if frame is None:
         raise ValueError("Unknown tablet frame")
     return grammar.utterance(tablet.language_key, frame, year=year,
                              cursor=None if modern else tablet.cursor, bindings=dict(tablet.names))
+
+
+def read_text(grammar: LanguageGrammar, tablet: Tablet, year: int, *, modern: bool = False) -> GlossedUtterance:
+    return spell_names(grammar, bound_clause(grammar, tablet, year, modern=modern))

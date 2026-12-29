@@ -11,8 +11,9 @@ from ..character_model.culture import local_culture
 from ..language.lexeme import DeletedRoot
 from .accounts import PUBLICATION_KINDS, WRITERS, Account, is_publication
 from .evidence import validate_research
-from .grammar import FRAMES, proposed_grammar, read_text, scribal_grammar
+from .grammar import FRAMES, bound_clause, proposed_grammar, scribal_grammar
 from .model import Tablet
+from .orthography import spell_names
 
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
@@ -34,14 +35,14 @@ _FACTS = frozenset({
 
 def _seal(event: WorldEventRecord, tablet: Tablet, text: GlossedUtterance) -> str:
     facts = {k: v for k, v in event.render_params.items() if k in _FACTS}
-    # Display glosses can be edited or translated without changing what was carved.
-    # The dated utterance and each semantic role still have to match the original.
+    # The literal clause is the witness cited by digs and studies, including earlier saves.
+    # Check the written spelling separately so old citations survive a transcription fix.
     words = [(token.segments, token.root_keys, token.underlying) for token in text.tokens]
     data = (
         event.record_id, event.kind, event.year, event.month, event.day, event.absolute_day,
         event.primary_actor_id, event.secondary_actor_ids, event.location_id, facts,
         tablet.site_id, tablet.culture_key, tablet.place_name, tablet.language_key,
-        tablet.frame_key, tablet.stage_id, tablet.surface, tablet.names, words,
+        tablet.frame_key, tablet.stage_id, text.surface, tablet.names, words,
     )
     return sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 
@@ -62,8 +63,9 @@ def _inscribe(
         text = grammar.utterance(seed.language_key, frame, year=event.year, bindings=account.names)
     except DeletedRoot:
         return None
+    surface = spell_names(grammar, text).surface
     tablet = Tablet(account.site_id, culture, text.language_key, text.frame_key, text.stage_id,
-                    text.surface, place_name, tuple(sorted(account.names.items())), "draft")
+                    surface, place_name, tuple(sorted(account.names.items())), "draft")
     return replace(tablet, seal=_seal(event, tablet, text))
 
 
@@ -92,8 +94,11 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
 
 
 def _verify(
-    definition: WorldDefinition, grammar: LanguageGrammar, event: WorldEventRecord, tablet: Tablet,
-) -> None:
+    world: World, definition: WorldDefinition, grammar: LanguageGrammar,
+    event: WorldEventRecord, tablet: Tablet, *, restoring: bool,
+) -> Tablet:
+    if not world.get_location_by_id(tablet.site_id):
+        raise ValueError(f"Missing tablet site {tablet.site_id}")
     if event.kind in PUBLICATION_KINDS:
         if (not is_publication(event) or tablet.frame_key != "annals_reading"
                 or tablet.culture_key != event.render_params["chronicle"].get("culture")):
@@ -102,14 +107,21 @@ def _verify(
     if (not seed or seed.language_key != tablet.language_key
             or local_culture(definition, tablet.site_id) != tablet.culture_key):
         raise ValueError(f"Unknown tablet community at {tablet.site_id}")
-    text = read_text(grammar, tablet, event.year)
-    if (text.surface != tablet.surface or text.stage_id != tablet.stage_id
-            or _seal(event, tablet, text) != tablet.seal):
+    clause = bound_clause(grammar, tablet, event.year)
+    if clause.stage_id != tablet.stage_id or _seal(event, tablet, clause) != tablet.seal:
         raise ValueError(f"Invalid tablet text or source on {event.record_id}")
+    spelling = spell_names(grammar, clause).surface
+    if tablet.surface == spelling:
+        return tablet
+    if restoring and tablet.surface == clause.surface:
+        # Only a byte-for-byte match with the old literal rendering may be upgraded.
+        return replace(tablet, surface=spelling)
+    raise ValueError(f"Invalid tablet text or source on {event.record_id}")
 
 
 def validate_tablets(
     world: World, proposed: WorldDefinition | None = None, *, reset: bool = False, characters: bool = False,
+    restoring: bool = False,
 ) -> None:
     """Check deposited evidence against the same history at save, load and setting edits."""
     grammar = None
@@ -123,8 +135,8 @@ def validate_tablets(
         if grammar is None:
             grammar = (scribal_grammar(world) if proposed is None
                        else proposed_grammar(proposed, [] if reset else world.language_evolution_history))
-        for tablet in event.tablets:
-            if not world.get_location_by_id(tablet.site_id):
-                raise ValueError(f"Missing tablet site {tablet.site_id}")
-            _verify(definition, grammar, event, tablet)
+        checked = tuple(_verify(world, definition, grammar, event, tablet, restoring=restoring)
+                        for tablet in event.tablets)
+        if restoring:
+            event.tablets = checked
     validate_research(world, grammar, characters=characters)

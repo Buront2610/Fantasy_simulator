@@ -335,5 +335,5 @@ def hydrate_world_state(
     world.assets = AssetLedger.from_dict(data.get("assets", {}))
     if character_data is not None:
         hydrate_roster(world, character_data)
-    validate_world_evidence(world, characters=character_data is not None)
+    validate_world_evidence(world, characters=character_data is not None, restoring=True)
     return world
