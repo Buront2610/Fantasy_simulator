@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..app.teaching import teaching_options
 from ..app.watch import advance_until_watch
 from ..chronicles.accounts import is_publication
 from ..chronicles.archive import BURIAL_YEARS, Archive, Key
@@ -27,17 +28,25 @@ def has_chronicles(sim: Simulator) -> bool:
     return any(record.tablets for record in sim.world.event_records)
 
 
-def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> Key | None:
+def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> tuple[bool, Key | None]:
     world = sim.world
     links = show_page(world, archive, key, ctx)
-    if not links:
-        return None
-    thread = choose(ctx, tr("chronicle.see"), [(item, thread_title(world, item)) for item in links])
-    if thread is None:
-        return None
+    plans = teaching_options(sim, archive, source=key)
+    actions = [(index, thread_title(world, item)) for index, item in enumerate(links)]
+    if plans:
+        actions.append((len(links), tr("chronicle.teach_page")))
+    if not actions:
+        return False, None
+    pick = choose(ctx, tr("chronicle.see"), actions)
+    if pick is None:
+        return False, None
+    if pick == len(links):
+        # Reopen the same page with its new link to the teacher's account.
+        return choose_lesson(sim, ctx, archive, plans=plans), key
+    thread = links[pick]
     rows = [(k, tr("chronicle.entry", site=world.location_name(k.site_id), status=status(world, archive, k)))
             for k in thread.copies]
-    return choose(ctx, thread_title(world, thread), rows)
+    return False, choose(ctx, thread_title(world, thread), rows)
 
 
 def _browse(sim: Simulator, ctx: UIContext, key: Key | None, reader: str | None = None) -> bool:
@@ -64,7 +73,8 @@ def _browse(sim: Simulator, ctx: UIContext, key: Key | None, reader: str | None 
             archive = Archive.current(sim.world)
             if key not in archive.published:
                 break
-        key = _follow(sim, ctx, archive, key)
+        updated, key = _follow(sim, ctx, archive, key)
+        changed |= updated
         reader = None
     return changed
 

@@ -39,9 +39,13 @@ def _label(world: World, archive: Archive, plan: Teaching) -> str:
               language=language(world, lesson.recipient), old=lesson.previous or tr("chronicle.lost"), new=lesson.form)
 
 
-def choose_lesson(sim: Simulator, ctx: UIContext, archive: Archive) -> bool:
+def choose_lesson(
+    sim: Simulator, ctx: UIContext, archive: Archive, *, plans: list[Teaching] | None = None,
+) -> bool:
     world = sim.world
-    options = [(plan, _label(world, archive, plan)) for plan in teaching_options(sim, archive)]
+    if plans is None:
+        plans = teaching_options(sim, archive)
+    options = [(plan, _label(world, archive, plan)) for plan in plans]
     if not options:
         ctx.out.print_dim(tr("chronicle.no_lesson"))
         return False

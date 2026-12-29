@@ -49,6 +49,13 @@ def measure(sim: Simulator) -> dict[str, Any]:
         "new_reader": sum(r["finder"] != r["reader"] for r in reads),
         "age_200": sum(r["read"] - r["written"] >= 200 for r in reads),
         "unfamiliar_language": sum(not r["knew_language"] for r in reads),
+        "arrival_reports": sum(e.kind == "migrant_speech" for e in sources),
+        "quoted_arrivals": sum(t.frame_key == "annals_arrival_quote" for t in texts),
+        "borrowings": Counter(entry.cause_key for entry in world.language_evolution_history
+                              if entry.kind == "borrowing"),
+        "known_quotations": len(archive.quotations),
+        "word_comparisons": sum(len(note.render_params["chronicle"].get("comparisons", {}))
+                                for notes in archive.notes.values() for note in notes),
         "transmission_chains": len(transmission(archive)),
         "readings": reads,
     }

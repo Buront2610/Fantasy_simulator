@@ -56,8 +56,10 @@ def _can_inscribe(grammar: LanguageGrammar, lesson: Lesson, speaker: str, year: 
     return True
 
 
-def _sources(archive: Archive, roots: set[str]) -> Iterator[tuple[Key, str, str, bool]]:
+def _sources(archive: Archive, roots: set[str], source: Key | None) -> Iterator[tuple[Key, str, str, bool]]:
     for key, note in archive.published.items():
+        if source is not None and key != source:
+            continue
         original = archive.originals[key]
         for root in sorted(roots.intersection(note.render_params["chronicle"]["words"])):
             yield key, note.record_id, root, False
@@ -65,7 +67,9 @@ def _sources(archive: Archive, roots: set[str]) -> Iterator[tuple[Key, str, str,
                 yield key, note.record_id, root, True
 
 
-def teaching_options(sim: Simulator, archive: Archive | None = None) -> list[Teaching]:
+def teaching_options(
+    sim: Simulator, archive: Archive | None = None, *, source: Key | None = None,
+) -> list[Teaching]:
     """Only the public translation travels. The teacher has to speak the language at the lesson site."""
     if sim.get_pending_adventure_choices():
         return []
@@ -76,7 +80,9 @@ def teaching_options(sim: Simulator, archive: Archive | None = None) -> list[Tea
     grammar = scribal_grammar(world)
     cursor = len(world.language_evolution_history)
     options = []
-    sources = list(_sources(archive, roots))
+    sources = list(_sources(archive, roots, source))
+    if not sources:
+        return []
     for actor, site, language, skill in _teachers(sim):
         for key, publication, root, quoted in sources:
             pair = propose(grammar, archive.originals[key], root, language, world.year, cursor, publication, skill,
@@ -93,7 +99,7 @@ def teaching_options(sim: Simulator, archive: Archive | None = None) -> list[Tea
 def teach(sim: Simulator, plan: Teaching) -> WorldEventRecord:
     world = sim.world
     archive = Archive.current(world)
-    if not isinstance(plan, Teaching) or plan not in teaching_options(sim, archive):
+    if not isinstance(plan, Teaching) or plan not in teaching_options(sim, archive, source=plan.source):
         raise ValueError("Unavailable or stale teaching")
     teacher = world.get_character_by_id(plan.teacher_id)
     if teacher is None:

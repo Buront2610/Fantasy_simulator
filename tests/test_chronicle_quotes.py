@@ -10,7 +10,7 @@ from fantasy_simulator.app.teaching import teaching_options
 from fantasy_simulator.chronicles.archive import Archive
 from fantasy_simulator.chronicles.evidence import validate_research
 from fantasy_simulator.chronicles.grammar import FRAMES, scribal_grammar
-from fantasy_simulator.i18n import use_locale
+from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.language.grammar_schema import UtteranceFrame
 from fantasy_simulator.language.state import LanguageEvolutionRecord as Change
 from fantasy_simulator.language.syntax import linearize
@@ -18,6 +18,7 @@ from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.ui.chronicle_presenter import show_citations, show_page
 from fantasy_simulator.ui.chronicle_teaching import choose_lesson
 from fantasy_simulator.ui.chronicle_words import Entry, entries, loan_route, show_history
+from fantasy_simulator.ui.screen_chronicles import _browse
 from tests.test_adventure_decisions import _ctx
 from tests.test_chronicle_words import WOOD, _dig
 from tests.test_language_arrivals import CITY, KEEP, _arrive, _game, population
@@ -227,6 +228,34 @@ def test_the_teacher_can_choose_whose_word_for_traveller_the_next_generation_wil
         saved["render_params"]["lesson"]["quoted"] = not quoted
         with pytest.raises(ValueError, match="teaching|tablet"):
             Simulator.from_dict(state)
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_teaching_directly_from_the_page_shows_only_that_tablet_and_returns_to_the_new_loan(locale):
+    sim, (key, reader), (other, second) = _two_sites()
+    original = study(sim, key, reader.char_id)
+    assert not teaching_options(sim, source=other)
+    study(sim, other, second.char_id)
+    archive = Archive.current(sim.world)
+    options = teaching_options(sim, archive)
+    scoped = teaching_options(sim, archive, source=key)
+    assert scoped and scoped == [plan for plan in options if plan.source == key] and len(scoped) < len(options)
+    visitor = next(plan for plan in scoped if plan.lesson.quoted)
+    with use_locale(locale):
+        before = deepcopy(sim.to_dict())
+        links = show_page(sim.world, archive, key, _ctx())
+        action, plan = str(len(links) + 1), str(scoped.index(visitor) + 1)
+        ctx = _ctx(action, plan, "", "")
+        assert not _browse(sim, ctx, key)
+        assert sim.to_dict() == before
+        ctx = _ctx(action, plan, "1", "")
+        assert _browse(sim, ctx, key)
+        lesson, = sim.world.get_events_by_kind("word_taught")
+        assert lesson.render_params["lesson"]["quoted"]
+        assert lesson.cause_event_ids == [original.record_id]
+        assert tr("chronicle.teach_page") in ctx.out.text
+        where = sim.world.location_name(lesson.location_id)
+        assert tr("chronicle.lesson", site=where, year=lesson.year) in ctx.out.text
 
 
 def test_the_quote_is_dropped_when_the_host_has_already_adopted_this_pronunciation():
