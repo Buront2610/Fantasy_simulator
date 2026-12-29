@@ -130,6 +130,9 @@ def thread_title(world: World, thread: Thread) -> str:
         return title
     if thread.reason == "arrival":
         return tr("chronicle.arrival_link", year=event.year, site=world.location_name(thread.copies[0].site_id))
+    if event.kind in {"migrant_speech", "word_taught"}:
+        label = "chronicle.other_arrival" if event.kind == "migrant_speech" else "chronicle.other_lesson"
+        return tr(label, year=event.year, site=world.location_name(thread.copies[0].site_id))
     if thread.reason == "interpreter":
         return tr("chronicle.interpreter", year=event.year, name=event.render_params["name"])
     text = (tr("chronicle.war_marker") if event.kind == "war_battle"
@@ -196,6 +199,13 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
             out.print_dim(tr("chronicle.place", then=then, now=now))
     links = follow(archive, key, grammar)
     for link in links:
+        if link.reason == "arrival" and link.copies[0] in archive.published:
+            companion = link.copies[0]
+            witness = archive.originals[companion]
+            out.print_line(tr("chronicle.second_account", year=witness.event.year, surface=witness.tablet.surface,
+                              site=world.location_name(companion.site_id)))
+            out.print_line(tr("chronicle.compare", text=_translation(world, archive, companion)))
+            _show_arrival(world, witness, grammar, ctx)
         if link.reason == "same":
             for copy in link.copies:
                 if copy in archive.published:

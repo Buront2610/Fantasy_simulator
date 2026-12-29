@@ -11,7 +11,6 @@ from .chronicle_actions import choose
 from .chronicle_presenter import status
 
 if TYPE_CHECKING:
-    from ..world_event.models import WorldEventRecord
     from .screen_simulation import Simulator
     from .ui_context import UIContext
 
@@ -31,14 +30,22 @@ _TOPICS = {
 }
 
 
-def _leads(archive: Archive, year: int) -> Iterator[WorldEventRecord]:
+def _leads(archive: Archive, year: int) -> Iterator[tuple[str, list[Key]]]:
+    arrivals: dict[str, Key] = {}
     for original in archive.originals.values():
         event = original.event
-        if (event.kind in _TOPICS and original.buried_long_enough(year)
-                and event.tablets[0].site_id == original.tablet.site_id
-                and len({t.language_key for t in event.tablets}) > 1
-                and len({t.culture_key for t in event.tablets}) > 1):
-            yield event
+        if not original.buried_long_enough(year) or not event.location_id:
+            continue
+        if event.kind == "migrant_speech":
+            # This is a dated link between two independent speakers, even if no loan resulted.
+            previous = arrivals.get(event.render_params["arrival_speech"]["earlier"])
+            if previous:
+                yield "arrivals", [previous, original.key]
+            arrivals[event.record_id] = original.key
+        elif (event.kind in _TOPICS and event.tablets[0].site_id == original.tablet.site_id
+              and len({t.language_key for t in event.tablets}) > 1
+              and len({t.culture_key for t in event.tablets}) > 1):
+            yield _TOPICS[event.kind], [Key(event.record_id, t.site_id) for t in event.tablets]
 
 
 def has_inquiries(archive: Archive, year: int) -> bool:
@@ -58,15 +65,16 @@ def choose_inquiry(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | No
         return priority, key.site_id
 
     leads = []
-    for event in _leads(archive, world.year):
-        if not event.location_id:
-            continue
-        keys = sorted((Key(event.record_id, t.site_id) for t in event.tablets), key=rank)
-        topic = _TOPICS[event.kind]
+    for topic, pair in _leads(archive, world.year):
+        earlier = archive.originals[pair[0]].event
+        event = archive.originals[pair[-1]].event
+        keys = sorted(pair, key=rank)
         read = sum(k in archive.published for k in keys)
         here = on_site(keys[0])
-        label = tr("chronicle.inquiry", year=event.year, site=world.location_name(event.location_id),
-                   question=tr("chronicle.ask." + topic), read=read, total=len(keys))
+        question = (tr("chronicle.ask.arrivals", first=earlier.year) if topic == "arrivals"
+                    else tr("chronicle.ask." + topic))
+        label = tr("chronicle.inquiry", year=event.year, site=world.location_name(event.location_id or ""),
+                   question=question, read=read, total=len(keys))
         if here:
             label = tr("chronicle.nearby", text=label)
         leads.append(((not here, read == len(keys), event.year, event.month, event.day), topic, keys, label))
@@ -82,7 +90,10 @@ def choose_inquiry(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | No
     if not selected:
         return None
     rows = []
+    separate_dates = selected[0].source_id != selected[-1].source_id
     for key in selected:
         label = tr("chronicle.entry", site=world.location_name(key.site_id), status=status(world, archive, key))
+        if separate_dates:
+            label = tr("chronicle.thread", year=archive.originals[key].event.year, text=label)
         rows.append((key, tr("chronicle.nearby", text=label) if on_site(key) else label))
     return choose(ctx, tr("chronicle.locate"), rows)

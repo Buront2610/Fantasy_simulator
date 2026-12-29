@@ -1,6 +1,10 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.ask.arrivals": "{first}年に来た人と、今回の旅人はそれぞれ何と名乗った？",
+    "chronicle.other_arrival": "{year}年　{site}に旅人が来た記録がある。",
+    "chronicle.other_lesson": "{year}年　{site}で古語を教えた記録がある。",
+    "chronicle.second_account": "{year}年　{site}の旅人の記録　{surface}",
     "chronicle.later_use": "{year}年　この教えを受け継いだ語の手掛かりが{site}にある。",
     "chronicle.earlier_lesson": "{year}年　この語を広めた人の手掛かりが{site}にある。",
     "chronicle.lesson_forms": "{title}　教えた語 {taught} → 記録に残る語 {used}",
@@ -203,6 +207,10 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.ask.arrivals": "What did this traveller and the one from {first} call themselves?",
+    "chronicle.other_arrival": "{year}  A traveller arrived at {site}.",
+    "chronicle.other_lesson": "{year}  Someone taught an ancient word at {site}.",
+    "chronicle.second_account": "{year}  Another arrival at {site}  ·  {surface}",
     "chronicle.later_use": "{year}  Follow a word from this lesson to {site}.",
     "chronicle.earlier_lesson": "{year}  Trace this word back to a lesson at {site}.",
     "chronicle.lesson_forms": "{title}  Taught as {taught} → recorded as {used}",
