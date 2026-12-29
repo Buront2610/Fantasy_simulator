@@ -228,6 +228,11 @@ to investigate a letter costs a day and may reveal a different road.
   to examine it at the place of death. Nothing is copied before arrival.
   Compare travel times and reading scores to see who could translate the
   full inscription. The original stays in the estate.
+- Choose **1 → 4** to help Tess, then **5 → 6 → 3 → 1** to show Mira
+  the two lines Ivo wrote in Khazic. Compare the words on the signs.
+  Which entrance should she search first? Use **5 → 1** twice to follow
+  the rescue and the journey home. In later centuries, a reader can
+  [trace the change in a single vowel](docs/chronicles.md#イヴォはどちらの入口にいるか).
 - `--medicine` starts a 20-day delivery. Repair a closed road, hurry along a
   detour, or put Selka's only dose in Luin's hands. Choose **3 → 1** to follow
   the entrusted dose. After the return, **1** follows both accounts to 1300.

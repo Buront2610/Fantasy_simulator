@@ -252,6 +252,38 @@ tablet and studying it to see its translation. The archive records which
 published comparison or sequence of transfers helped a reader. See the
 [worked example in Japanese](chronicles.md#古代の旅人が自分をどう呼んだか).
 
+### Reading a call for help
+
+A stranded leader can leave two clauses in their strongest known language
+(proficiency 35 or more) when one road leads home and another goes elsewhere.
+The speaker waits at the homeward entrance. One clause names that entrance and
+the other rules out the alternative. Clause order and the list of signs are independent.
+The genitive on the place name stays inside the locative phrase. Both names
+use the endonyms on the day of injury. The report preserves the corresponding
+map labels and the exact cursor in the language history.
+
+The rescue list always gives a person and a settlement. The leader can read
+the details at proficiency 35. A free, healthy adult at the departure site
+can also translate with 35 in that language and in one shared with the leader.
+Without a reader the player can compare the signs and guess. The ordinary
+rescue option remains available. A first choice saves or costs one third of
+the rescue interval rounded down, up to two days. It changes the search at
+the reported site. Travel, treatment requirements and risks still apply.
+
+The dispatch and rescue cite the initial report. After publication, compare
+the clauses with the tablet. A sound change appears when exactly one recorded
+sound change connects the two attested locatives in the same language.
+Where a reopening is the cause, identify its endpoints on the witness's map.
+The [Japanese example](chronicles.md#イヴォはどちらの入口にいるか) traces this
+through a translation three centuries later.
+
+A published page also links to the exact texts the researcher cited and to
+later studies that used this work. Look at each step, since a reader may
+cite their own earlier notes in the final translation. Show the first
+citation for each pair in each direction. Both tablets must have public
+translations. A single word identified on an untranslated rubbing can
+still help someone else read without revealing the rest of the text.
+
 ### Reading portable inscriptions
 
 An inscription preserves the original text and a history cursor, including
