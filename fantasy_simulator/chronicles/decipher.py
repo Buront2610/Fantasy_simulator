@@ -87,7 +87,8 @@ def _legible(
 # The bystander's account of a battle identifies the belligerents but cannot
 # supply the missing victor. Only equivalent or inverse voices are a key.
 _INVERSE = ({"annals_victory", "annals_loss"}, {"annals_rescue", "annals_survival"},
-            {"annals_challenge", "annals_summons"})
+            {"annals_challenge", "annals_summons"}, {"annals_treat", "annals_treated"},
+            {"annals_late", "annals_waited"})
 
 
 def _parallel(archive: Archive, key: Key) -> str | None:

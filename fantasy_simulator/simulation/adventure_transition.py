@@ -12,6 +12,8 @@ from ..adventure.search import prior_discovery
 from ..adventure.itinerary import affected_location_ids
 from ..adventure.roles import role_holders
 from ..adventure.cargo import settle_cargo
+from ..adventure.medicine import assigned_medicine
+from ..assets.medicine import healed_requests
 from ..adventure.cargo_validation import validate_cargo_shipment
 
 from ..adventure.results import AdventureStepResult, step_fact_result
@@ -65,6 +67,8 @@ class AdventureDraftWorld:
                             and run.state == "exploring" else None)
         self.prior_discovery = prior_discovery(world, run)
         self.repair_is_current = still_closed(world, run)
+        medicine = assigned_medicine(run)
+        self.patient_recovered = bool(medicine and medicine.request_id in healed_requests(world.event_records))
         self.crossing = repaired_crossing(world, run, self.travel_network)
         self.original_characters = {member.char_id: member for member in affected_characters(world, run)}
         self.characters = {key: deepcopy(member) for key, member in self.original_characters.items()}

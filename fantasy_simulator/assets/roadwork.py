@@ -44,19 +44,8 @@ def spend_silver(ledger: Any, order: RepairOrder, owner: AssetRef, adventure_id:
     key = f"cargo:{adventure_id}:deliver"
     request = {"kind": "road_repair", "resource": "moon_silver", "quantity": ROAD_SILVER,
                "owner": owner.to_dict(), "holder": owner.to_dict(), "tick": tick, "repair": order.to_dict()}
-    if key in ledger.operations:
-        raise ValueError("Shipment has already been received")
-    ledger._validate_tick(tick)
     validate_repair_receipt(ledger, key, request)
-    source = ("moon_silver", owner, owner)
-    remaining = ledger.stocks.get(source, 0) - ROAD_SILVER
-    if remaining < 0:
-        raise ValueError("Insufficient carried silver")
-    if remaining:
-        ledger.stocks[source] = remaining
-    else:
-        del ledger.stocks[source]
-    ledger.operations[key] = {**request, "event_id": None}
+    ledger._spend_carried(key, request)
     return key
 
 

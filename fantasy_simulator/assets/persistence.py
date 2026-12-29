@@ -6,6 +6,7 @@ from collections import Counter
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
+from .medicine import MedicineOrder, validate_dose, validate_medicine_history
 from .models import Artifact, AssetRef, RESOURCES, identifier
 from .roadwork import validate_repair_events, validate_repair_receipt, validate_road_history
 
@@ -43,8 +44,8 @@ def _validate_stocks(ledger: Any) -> None:
             raise ValueError("Invalid stock owner or custodian")
         totals[resource] += quantity
     for operation in ledger.operations.values():
-        if operation["kind"] == "road_repair":
-            totals["moon_silver"] += operation["quantity"]
+        if operation["kind"] in ("road_repair", "medicine_used"):
+            totals[operation["resource"]] += operation["quantity"]
     expected = {"moon_silver": 20 * len(ledger.seeded_sites), "monster_trophy": 6 * len(ledger.seeded_sites)}
     if any(totals[resource] != quantity for resource, quantity in expected.items()):
         raise ValueError("Finite stock conservation violated")
@@ -74,7 +75,7 @@ def validate_ledger(ledger: Any) -> None:
 
 
 def _validate_operations(ledger: Any) -> None:
-    kinds = ("initial_cache", "stock_transfer", "artifact_move", "ward_used", "road_repair")
+    kinds = ("initial_cache", "stock_transfer", "artifact_move", "ward_used", "road_repair", "medicine_used")
     for key, operation in ledger.operations.items():
         identifier(key, "asset operation")
         if operation.get("kind") not in kinds:
@@ -96,6 +97,8 @@ def _validate_operations(ledger: Any) -> None:
 def _validate_operation_provenance(ledger: Any, key: str, operation: dict[str, Any]) -> None:
     if operation["kind"] == "road_repair":
         validate_repair_receipt(ledger, key, operation)
+    if operation["kind"] == "medicine_used":
+        validate_dose(ledger, key, operation)
     if operation["kind"] in ("artifact_move", "ward_used"):
         if operation.get("artifact_id") not in ledger.artifacts:
             raise ValueError("Asset operation references an unknown artifact")
@@ -113,9 +116,10 @@ def _validate_stock_history(ledger: Any) -> None:
         expected[("moon_silver", site, site)] += 20
         expected[("monster_trophy", site, site)] += 6
     for operation in ledger.operations.values():
-        if operation["kind"] == "road_repair":
+        if operation["kind"] in ("road_repair", "medicine_used"):
             owner = AssetRef.from_dict(operation["owner"])
-            expected[("moon_silver", owner, owner)] -= operation["quantity"]
+            holder = AssetRef.from_dict(operation["holder"])
+            expected[(operation["resource"], owner, holder)] -= operation["quantity"]
         if operation["kind"] == "stock_transfer":
             resource, quantity = operation["resource"], operation["quantity"]
             source = (resource, AssetRef.from_dict(operation["owner"]), AssetRef.from_dict(operation["holder"]))
@@ -173,11 +177,12 @@ def _ledger_refs(ledger: Any) -> set[AssetRef]:
 def _validate_shipment_start(key: str, load: dict[str, Any], start: WorldEventRecord) -> None:
     """Keep the original authorization verifiable after pruning the adventure."""
     params = start.render_params
-    owner = AssetRef("character", identifier(start.primary_actor_id, "cargo owner")).to_dict()
+    carrier = AssetRef("character", identifier(start.primary_actor_id, "cargo carrier")).to_dict()
+    owner = MedicineOrder.from_dict(params["medicine"]).owner.to_dict() if "medicine" in params else carrier
     site = AssetRef("site", identifier(start.location_id, "cargo origin")).to_dict()
     if (start.kind != "adventure_started" or load["kind"] != "stock_transfer" or start.absolute_day != load["tick"]
             or load.get("holder") not in (owner, site) or load.get("owner") != owner
-            or load.get("new_owner") != owner or load.get("new_holder") != owner):
+            or load.get("new_owner") != owner or load.get("new_holder") != carrier):
         raise ValueError("Shipment has an inconsistent authorization or holder")
     # Earlier starts stored the load id and optional repair, without localized display fields.
     if not start.summary_key and "adventure_id" not in params and "quantity" not in params:
@@ -207,11 +212,21 @@ def validate_asset_references(
         if operation["kind"] == "road_repair":
             opening_id = validate_repair_events(world, key, operation, records)
             paid_openings[opening_id] = records[operation["event_id"]]
-        event_id = operation.get("event_id")
-        if event_id is not None:
-            record = records.get(event_id)
-            if record is None or key not in record.render_params.get("asset_operations", []):
-                raise ValueError("Asset history disagrees with its canonical event")
-            if key.startswith("cargo:") and key.endswith(":load"):
-                _validate_shipment_start(key, operation, record)
+        _validate_receipt_event(key, operation, records)
+    validate_medicine_history(world, records, characters=characters)
     validate_road_history(world, records, paid_openings, characters=characters)
+
+
+def _validate_receipt_event(key: str, operation: dict[str, Any], records: dict[str, WorldEventRecord]) -> None:
+    event_id = operation.get("event_id")
+    if operation["kind"] == "medicine_used":
+        evidence = records.get(identifier(event_id, "medicine event"))
+        if (not evidence or evidence.kind != "adventure_medicine_given"
+                or key != f"cargo:{evidence.render_params.get('adventure_id')}:deliver"):
+            raise ValueError("Medicine expenditure requires a dated treatment")
+    if event_id is not None:
+        record = records.get(event_id)
+        if record is None or key not in record.render_params.get("asset_operations", []):
+            raise ValueError("Asset history disagrees with its canonical event")
+        if key.startswith("cargo:") and key.endswith(":load"):
+            _validate_shipment_start(key, operation, record)

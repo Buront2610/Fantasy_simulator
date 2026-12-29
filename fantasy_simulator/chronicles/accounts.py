@@ -140,7 +140,14 @@ def rescuers_and_patients(event: WorldEventRecord) -> tuple[str, str] | None:
 
 
 def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
-    if event.kind == "marriage":
+    if event.kind in ("adventure_medicine_given", "adventure_medicine_missed"):
+        if event.kind == "adventure_medicine_missed" and event.render_params.get("reason") != "late":
+            return
+        a = event.primary_actor_id
+        b = event.secondary_actor_ids[0] if len(event.secondary_actor_ids) == 1 else None
+        x, y = _value(event, "name"), _value(event, "patient")
+        normal, reverse = ("treat", "treated") if event.kind == "adventure_medicine_given" else ("late", "waited")
+    elif event.kind == "marriage":
         a = event.primary_actor_id
         b = event.secondary_actor_ids[0] if len(event.secondary_actor_ids) == 1 else None
         normal = reverse = "wedding"
@@ -183,6 +190,8 @@ WRITERS = {
     **dict.fromkeys((*DEATH_KINDS, "birth"), _life),
     **dict.fromkeys(("marriage", "adventure_rescued", "dying_rescued"), _pair),
     **dict.fromkeys(("route_blocked", "route_reopened", "adventure_road_repaired"), _road),
+    "adventure_medicine_given": _pair,
+    "adventure_medicine_missed": _pair,
     "location_renamed": _rename,
     "location_faction_changed": _government,
 }

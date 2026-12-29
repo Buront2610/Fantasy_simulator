@@ -35,6 +35,8 @@ _FACTS = frozenset({
 
 def _seal(event: WorldEventRecord, tablet: Tablet, text: GlossedUtterance) -> str:
     facts = {k: v for k, v in event.render_params.items() if k in _FACTS}
+    if event.kind in ("adventure_medicine_given", "adventure_medicine_missed"):
+        facts.update({k: event.render_params.get(k) for k in ("medicine", "patient", "reason", "before", "after")})
     # The literal clause is the witness cited by digs and studies, including earlier saves.
     # Check the written spelling separately so old citations survive a transcription fix.
     words = [(token.segments, token.root_keys, token.underlying) for token in text.tokens]
@@ -113,8 +115,8 @@ def _verify(
     spelling = spell_names(grammar, clause).surface
     if tablet.surface == spelling:
         return tablet
-    if restoring and tablet.surface == clause.surface:
-        # Only a byte-for-byte match with the old literal rendering may be upgraded.
+    if restoring and tablet.surface in (clause.surface, spell_names(grammar, clause, legacy=True).surface):
+        # Only exact historical renderings may be upgraded, including earlier kana transcriptions.
         return replace(tablet, surface=spelling)
     raise ValueError(f"Invalid tablet text or source on {event.record_id}")
 

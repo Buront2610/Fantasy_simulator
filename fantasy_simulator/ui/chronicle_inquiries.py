@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 _TOPICS = {
     "adventure_rescued": "rescue",
     "dying_rescued": "rescue",
+    "adventure_medicine_given": "remedy",
+    "adventure_medicine_missed": "remedy",
     "war_battle": "battle",
     "war_declared": "war",
     "location_faction_changed": "transfer",

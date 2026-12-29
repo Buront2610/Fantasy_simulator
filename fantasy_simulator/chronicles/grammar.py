@@ -40,6 +40,10 @@ _CLAUSES = (
     _pair("wedding", "wed"),
     _pair("rescue", "save"),
     _pair("survival", "saved_by"),
+    _pair("treat", "give_remedy"),
+    _pair("treated", "receive_remedy"),
+    _pair("late", "reach_too_late"),
+    _pair("waited", "miss_remedy"),
     _clause("birth", "be_born", theme="$person", place="$place", adposition="at"),
     _clause("death", "die", theme="$person", place="$place", adposition="at"),
     _road("closed", "close"),
@@ -58,6 +62,7 @@ FRAMES = {frame.frame_key: frame for frame in _CLAUSES}
 _VERBS = (
     "declare_war", "receive_war", "defeat", "fall_to", "end_war", "wed",
     "saved_by", "be_born", "repair", "become", "lose", "fight",
+    "give_remedy", "receive_remedy", "reach_too_late", "miss_remedy",
 )
 
 

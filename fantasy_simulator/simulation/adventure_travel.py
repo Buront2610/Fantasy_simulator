@@ -128,8 +128,8 @@ class TransportEstimate(NamedTuple):
 def estimate_transport(world: Any, carrier: Any, destination: str, interval: int, *,
                        after_repair: dict[str, tuple[TravelLeg, ...]] | None = None,
                        network: dict[str, tuple[TravelLeg, ...]] | None = None,
-                       purpose: str = "transport") -> TransportEstimate:
-    """Single-carrier, standard pace. No encounter rolls, bookings, or inventory changes."""
+                       purpose: str = "transport", swift: bool = False) -> TransportEstimate:
+    """Single-carrier estimate. No encounter rolls, bookings, or inventory changes."""
     if network is None:
         network = capture_travel_network(world)
     outward = shortest_itinerary(network, carrier.location_id, destination)
@@ -144,7 +144,7 @@ def estimate_transport(world: Any, carrier: Any, destination: str, interval: int
     travel, work = mission_intervals(purpose, interval, world._setting_bundle.world_definition.route_days_per_cost)
 
     def days(legs: list[TravelLeg]) -> int:
-        return route_duration(legs, travel, PACE_DURATION["standard"], scout)
+        return route_duration(legs, travel, PACE_DURATION["swift" if swift else "standard"], scout)
 
     return TransportEstimate(
         (carrier.location_id, *(leg.destination for leg in outward)),

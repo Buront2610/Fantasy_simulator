@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..assets.medicine import healed_requests
 from ..character import MAX_RELATION_TAG_SOURCE_EVENTS
 from ..world_event.injury import DEATH_KINDS
 from ..world_event.models import WorldEventRecord
@@ -26,6 +27,8 @@ RECENT_ADVENTURE_COMBAT_LOGS = 12
 OLD_ADVENTURE_COMBAT_LOGS = 2
 
 _ESSENTIAL_EVENT_KINDS = {
+    "medicine_requested",
+    "adventure_medicine_missed",
     "birth",
     *DEATH_KINDS,
     "marriage",
@@ -120,6 +123,7 @@ def protected_event_ids(world: Any) -> set[str]:
     """
     ids = {record.record_id for record in world.event_records if _is_required_record(record)}
     ids.update(_referenced_event_ids(world))
+    ids.update(healed_requests(world.event_records).values())
     return ids
 
 

@@ -6,6 +6,7 @@ from typing import Any
 
 from ..assets.models import AssetRef
 from ..assets.roadwork import require_survey, spend_silver
+from .medicine import give_medicine, require_collection
 from .roadwork import available_repairs, is_local_repair
 from ..character_model.life_stages import require_departure
 from ..i18n import tr
@@ -27,12 +28,15 @@ def load_cargo(world: Any, run: Any, tick: int) -> list[str]:
             or carrier.injury_status != "none" or carrier.location_id != run.origin
             or run.member_ids != [run.character_id] or (run.origin == run.destination and not cargo.repair)):
         raise ValueError("Transport requires one available healthy owner and a remote destination or local repair")
-    owner = AssetRef("character", run.character_id)
+    if cargo.medicine is not None:
+        require_collection(world, run, tick)
+    courier = AssetRef("character", run.character_id)
+    owner = cargo.owner(courier)
     source = owner if cargo.source_kind == "character" else AssetRef("site", run.origin)
     # Starts mutate live objects inside AdventureTransaction: replace, never mutate its retained ledger.
     ledger = deepcopy(world.assets)
     operation = f"cargo:{run.adventure_id}:load"
-    ledger.transfer_stock(cargo.resource, owner, source, owner, owner, cargo.quantity,
+    ledger.transfer_stock(cargo.resource, owner, source, owner, courier, cargo.quantity,
                           operation_id=operation, tick=tick)
     world.assets = ledger
     cargo.state = "in_transit"
@@ -47,13 +51,16 @@ def deliver_cargo(world: Any, run: Any) -> AdventureStepResult | None:
     if (goal.status != "active" or cargo.state != "in_transit"
             or run.itinerary.current_site_id != run.destination or run.itinerary.active_leg is not None):
         raise ValueError("Delivery requires a pending shipment physically at its destination")
-    owner, site = AssetRef("character", run.character_id), AssetRef("site", run.destination)
-    if world.assets.stocks.get((cargo.resource, owner, owner), 0) < cargo.quantity:
+    courier, site = AssetRef("character", run.character_id), AssetRef("site", run.destination)
+    owner = cargo.owner(courier)
+    if world.assets.stocks.get((cargo.resource, owner, courier), 0) < cargo.quantity:
         goal.status, run.state = "failed", "returning"
         result = step_fact_result(run, "adventure_cargo_missing", "summary_adventure_cargo_missing",
                                   {"name": run.character_name}, severity=2)
         run._record(result.facts[0].description, result.facts[0].description)
         return result
+    if cargo.medicine is not None:
+        return give_medicine(world, run)
     if cargo.repair is not None:
         if not world.repair_is_current or cargo.repair.destination != run.destination:
             raise ValueError("Repair authorization is no longer current")
@@ -67,7 +74,7 @@ def deliver_cargo(world: Any, run: Any) -> AdventureStepResult | None:
                                    **survey}, severity=3)
     else:
         operation = f"cargo:{run.adventure_id}:deliver"
-        world.assets.transfer_stock(cargo.resource, owner, owner, owner, site, cargo.quantity,
+        world.assets.transfer_stock(cargo.resource, owner, courier, owner, site, cargo.quantity,
                                     operation_id=operation, tick=world.tick)
         result = step_fact_result(run, "adventure_cargo_delivered", "summary_adventure_cargo_delivered",
                                   {"name": run.character_name, "resource": tr(f"assets.kind_{cargo.resource}"),
@@ -112,13 +119,14 @@ def settle_cargo(world: Any, run: Any, result: AdventureStepResult) -> Adventure
     cargo = run.objective.cargo if run.objective is not None else None
     if cargo is None or cargo.state != "in_transit" or not run.is_resolved:
         return result
-    owner = AssetRef("character", run.character_id)
+    courier = AssetRef("character", run.character_id)
+    owner = cargo.owner(courier)
     carrier = world.get_character_by_id(run.character_id)
-    quantity = min(cargo.quantity, world.assets.stocks.get((cargo.resource, owner, owner), 0))
+    quantity = min(cargo.quantity, world.assets.stocks.get((cargo.resource, owner, courier), 0))
     operations = []
     if carrier.alive and carrier.location_id == run.origin and quantity:
         operation = f"cargo:{run.adventure_id}:return"
-        world.assets.transfer_stock(cargo.resource, owner, owner, owner, return_holder(run, owner), quantity,
+        world.assets.transfer_stock(cargo.resource, owner, courier, owner, return_holder(run, owner), quantity,
                                     operation_id=operation, tick=world.tick)
         operations.append(operation)
         cargo.state = "returned" if quantity == cargo.quantity else "stranded"

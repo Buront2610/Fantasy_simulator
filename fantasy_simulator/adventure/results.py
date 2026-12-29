@@ -15,6 +15,7 @@ AdventureFactKind = Literal[
     "adventure_travel", "adventure_route_blocked", "adventure_rescued", "adventure_objective_invalidated",
     "adventure_target_moved", "adventure_cargo_delivered", "adventure_cargo_missing", "adventure_cargo_returned",
     "adventure_prepared", "adventure_work_ended",
+    "adventure_medicine_given", "adventure_medicine_missed",
     "adventure_road_repaired", "adventure_repair_cancelled", "adventure_repaired_crossing",
     "archive_consulted", "adventure_study_returned", "inscription_studied",
     "tablet_excavated", "excavation_returned",

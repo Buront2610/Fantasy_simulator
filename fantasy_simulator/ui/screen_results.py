@@ -18,7 +18,7 @@ from .screen_adventures import (
 )
 from .screen_crossroads import play_opening
 from .screen_dashboard import _show_world_dashboard
-from .screen_cargo import request_cargo_transport
+from .screen_medicine import has_medicine, transport_menu
 from .screen_studies import show_studies
 from .screen_combat_logs import _show_combat_logs
 from .screen_history import (
@@ -77,7 +77,7 @@ def _result_menu_options(sim: Simulator | None = None) -> list[tuple[str, str]]:
         ("all_character_stories", tr("all_character_stories")),
         ("simulation_summary", tr("simulation_summary")),
         ("location_history", tr("location_history_menu")),
-        ("transport_cargo", tr("cargo.menu")),
+        ("transport_cargo", tr("medicine.menu" if isinstance(sim, Simulator) and has_medicine(sim) else "cargo.menu")),
         ("studies", tr("study.menu")),
         ("back_to_main", tr("back_to_main")),
     ]
@@ -119,7 +119,7 @@ def _update_dirty_state_for_action(
     if action == "studies":
         return show_studies(sim, ctx) or current_dirty
     if action == "transport_cargo":
-        return request_cargo_transport(sim, ctx) or current_dirty
+        return transport_menu(sim, ctx) or current_dirty
     if action == "advance_1_day":
         _advance_days(sim, 1, ctx=ctx, live=True)
         return True

@@ -68,6 +68,23 @@ class AssetLedger:
         self.operations[operation_id] = {**request, "event_id": None}
         return True
 
+    def _spend_carried(self, key: str, receipt: dict[str, Any]) -> None:
+        """Post a validated repair or treatment, preserving who owned and who carried it."""
+        identifier(key, "asset operation")
+        if key in self.operations:
+            raise ValueError("Shipment has already been received")
+        self._validate_tick(receipt["tick"])
+        owner, holder = (AssetRef.from_dict(receipt[name]) for name in ("owner", "holder"))
+        source = (receipt["resource"], owner, holder)
+        remaining = self.stocks.get(source, 0) - receipt["quantity"]
+        if remaining < 0:
+            raise ValueError("Insufficient carried stock")
+        if remaining:
+            self.stocks[source] = remaining
+        else:
+            del self.stocks[source]
+        self.operations[key] = {**receipt, "event_id": None}
+
     def move_artifact(self, artifact_id: str, owner: AssetRef | None, holder: AssetRef, *,
                       operation_id: str, tick: int, reason: str) -> bool:
         if reason not in ("discovered", "recovered", "transferred", "dropped"):

@@ -180,6 +180,7 @@ Neither command changes the CI targets.
 python -m fantasy_simulator --crossroads
 python -m fantasy_simulator --crossroads --lang en
 python -m fantasy_simulator --crossroads --legacy
+python -m fantasy_simulator --crossroads --medicine
 python -m fantasy_simulator --crossroads --chronicles
 python -m fantasy_simulator --crossroads --chronicles my-world.json
 ```
@@ -227,6 +228,12 @@ to investigate a letter costs a day and may reveal a different road.
   to examine it at the place of death. Nothing is copied before arrival.
   Compare travel times and reading scores to see who could translate the
   full inscription. The original stays in the estate.
+- `--medicine` starts a 20-day delivery. Repair a closed road, hurry along a
+  detour, or put Selka's only dose in Luin's hands. Choose **3 → 1** to follow
+  the entrusted dose. After the return, **1** follows both accounts to 1300.
+  Pass a save path to resume. In a normal campaign, **24** also offers requests
+  when an injured resident and private supplies are in different settlements.
+  See [the route comparison and tablet readings](docs/chronicles.md#一服の傷薬を追う).
 - `--chronicles` simulates the Crossroads history up to 1300. Pass a save
   path to open that world's archive directly. In a regular campaign use
   **25** once people have made their first clay tablets.

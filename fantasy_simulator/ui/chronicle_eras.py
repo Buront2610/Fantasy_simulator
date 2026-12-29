@@ -76,7 +76,7 @@ def read_lineage(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | None
 
 
 def follow_into_future(
-    sim: Simulator, ctx: UIContext, archive: Archive, key: Key | None = None,
+    sim: Simulator, ctx: UIContext, archive: Archive, key: Key | None = None, *, announce: bool = True,
 ) -> tuple[bool, Key | None]:
     """Return a site to investigate, including the case where other people already found it."""
     if sim.get_pending_adventure_choices() or tracked_journeys(sim):
@@ -87,7 +87,8 @@ def follow_into_future(
     if not event or world.year - event.year >= BURIAL_YEARS:
         return False, None
     target = event.year + FOLLOW_YEARS
-    ctx.out.print_heading(render_event_record(event, world=world))
+    if announce:
+        ctx.out.print_heading(render_event_record(event, world=world))
     if event.year == world.year:
         show_scribes(sim, ctx, archive, event)
     ctx.out.print_warning(tr("chronicle.future_risk", years=target - world.year))

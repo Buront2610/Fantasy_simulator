@@ -159,6 +159,8 @@ def rescue_source_run(world: Any, run: Any) -> Any:
 
 def objective_participants(world: Any, run: Any) -> list[Any]:
     goal = run.objective
+    if goal and goal.cargo and goal.cargo.medicine:
+        return [world.get_character_by_id(goal.cargo.medicine.patient_id)]
     if goal is None or goal.purpose != "rescue":
         return []
     target = world.get_character_by_id(goal.target_id)

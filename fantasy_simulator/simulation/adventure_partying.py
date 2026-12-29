@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from typing import Any
 
     from ..character import Character
+    from ..assets.medicine import MedicineOrder
     from ..assets.roadwork import RepairOrder
     from ..world import World
     from ..world_event.models import WorldEventRecord
@@ -42,6 +43,32 @@ if TYPE_CHECKING:
 _MAX_PARTY_SIZE = 3
 # Probability that a new adventure attempt forms a party (vs solo)
 _PARTY_FORMATION_CHANCE = 0.30
+
+
+def _medicine_params(world: World, order: MedicineOrder, destination: str) -> dict[str, Any]:
+    donor = world.get_character_by_id(order.donor_id)
+    patient = world.get_character_by_id(order.patient_id)
+    if donor is None or patient is None:
+        raise ValueError("Missing donor or patient")
+    return dict(medicine=order.to_dict(), cause_event_id=order.request_id, donor=donor.name, patient=patient.name,
+                deadline=order.deadline, destination_id=destination)
+
+
+def _repair_departure(world: World, run: AdventureRun, repair: RepairOrder,
+                      params: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    cargo = run.objective.cargo if run.objective else None
+    if cargo is None:
+        raise ValueError("Missing repair cargo")
+    params.update(repair=repair.to_dict(), other=world.location_name(repair.other_end))
+    if repair.closure_event_id:
+        params["cause_event_id"] = repair.closure_event_id
+    if cargo.survey_id:
+        params.update(survey_id=cargo.survey_id, cause_event_ids=[cargo.survey_id])
+        if cargo.cautious_work:
+            params["cautious_work"] = True
+    if is_local_repair(run):
+        return "events.local_repair_departure.summary", params
+    return "events.repair_departure.summary", params
 
 
 def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, dict[str, Any]]:
@@ -66,20 +93,14 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
     cargo = goal.cargo
     if cargo is not None:
         params["quantity"] = cargo.quantity
+        if cargo.medicine is not None:
+            params.update(_medicine_params(world, cargo.medicine, run.destination), resource_key=cargo.resource)
+            return "events.medicine_departure.summary", params
         repair = assigned_repair(run)
         if repair is None:
             params.update(resource_key=cargo.resource, resource=tr(f"assets.kind_{cargo.resource}"))
             return "events.cargo_departure.summary", params
-        params.update(repair=repair.to_dict(), other=world.location_name(repair.other_end))
-        if repair.closure_event_id:
-            params["cause_event_id"] = repair.closure_event_id
-        if cargo.survey_id:
-            params.update(survey_id=cargo.survey_id, cause_event_ids=[cargo.survey_id])
-            if cargo.cautious_work:
-                params["cautious_work"] = True
-        if is_local_repair(run):
-            return "events.local_repair_departure.summary", params
-        return "events.repair_departure.summary", params
+        return _repair_departure(world, run, repair, params)
     if source := dig_source(world, run):
         params.update(excavation_id=goal.excavation_id, dig_site_id=run.destination, layer=source.event.year)
         return "events.excavation_departure.summary", params
@@ -146,10 +167,11 @@ class AdventureStartMixin:
 
     def start_cargo_transport(self, carrier_id: str, destination: str, resource: str, quantity: int,
                               *, source_kind: str = "character", repair: RepairOrder | None = None,
-                              survey_id: str | None = None, cautious_work: bool = False) -> AdventureRun:
+                              survey_id: str | None = None, cautious_work: bool = False,
+                              medicine: MedicineOrder | None = None) -> AdventureRun:
         from .cargo_dispatch import start_transport
         return start_transport(self, carrier_id, destination, resource, quantity, source_kind=source_kind,
-                               repair=repair, survey_id=survey_id, cautious_work=cautious_work)
+                               repair=repair, survey_id=survey_id, cautious_work=cautious_work, medicine=medicine)
 
     @restore_start_rng_on_failure
     def _maybe_start_adventure(self, year_fraction: float = 1.0) -> None:

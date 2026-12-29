@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 
 from .schedule import PACE_DURATION
 from .cargo_model import CargoLoad
+from ..assets.medicine import MedicineOrder
 from ..assets.roadwork import RepairOrder
 
 
@@ -71,6 +72,9 @@ class AdventureObjective:
             self.cargo.validate()
             if self.cargo.repair is not None and self.cargo.repair.closure_event_id != self.evidence_event_id:
                 raise ValueError("Repair evidence disagrees with the requested closure")
+            order = self.cargo.medicine
+            if order is not None and (self.evidence_event_id != order.request_id or self.pace != order.pace):
+                raise ValueError("Medicine must cite the patient's request and authorized pace")
             if (self.status == "completed") != (self.cargo.state == "delivered"):
                 raise ValueError("Transport completion requires delivery")
             if self.cargo.state in ("returned", "stranded") and self.status != "failed":
@@ -93,6 +97,8 @@ class AdventureObjective:
         else:
             if self.cargo.repair is None:
                 result["cargo"].pop("repair")
+            if self.cargo.medicine is None:
+                result["cargo"].pop("medicine")
             if not self.cargo.cautious_work:
                 result["cargo"].pop("cautious_work")
             if self.cargo.survey_id is None:
@@ -106,6 +112,8 @@ class AdventureObjective:
             manifest = dict(data["cargo"])
             if manifest.get("repair") is not None:
                 manifest["repair"] = RepairOrder.from_dict(manifest["repair"])
+            if manifest.get("medicine") is not None:
+                manifest["medicine"] = MedicineOrder.from_dict(manifest["medicine"])
             data["cargo"] = CargoLoad(**manifest)
         result = cls(**data)
         result.validate()

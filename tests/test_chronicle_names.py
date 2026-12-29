@@ -25,6 +25,20 @@ def _rescue(world, first=None, second=None):
     ))
 
 
+def test_earlier_kana_spellings_remain_readable_after_a_scenario_adopts_those_names():
+    sim = new_crossroads()
+    event = _rescue(sim.world, "ルイン", "ローワン")
+    data = sim.to_dict()
+    raw = next(e for e in data["world"]["event_records"] if e["record_id"] == event.record_id)
+    for row in raw["tablets"]:
+        row["surface"] = row["surface"].replace("Luin", "Ruin").replace("Rowan", "Roowan")
+    restored = Simulator.from_dict(data)
+    assert restored.world.get_event_by_id(event.record_id).tablets == event.tablets
+    raw["tablets"][0]["surface"] += "!"
+    with pytest.raises(ValueError):
+        Simulator.from_dict(data)
+
+
 def test_scribes_use_the_same_names_in_either_ui_and_keep_the_japanese_reading():
     with use_locale("ja"):
         world = new_crossroads().world

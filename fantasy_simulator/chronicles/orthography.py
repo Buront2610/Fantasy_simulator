@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 # Frozen spellings, independent of the current UI locale and future translation edits.
 _COURIERS = {"テス": "Tess", "イヴォ": "Ivo", "ミラ": "Mira"}
+_MEDICINE = {"セルカ": "Selka", "ルイン": "Luin", "ローワン": "Rowan"}
 _JAPANESE = re.compile(r"[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uf900-\ufaff\uff01-\uff9f\U00020000-\U000323af]")
 _KANA = {
     kana: roman
@@ -71,9 +72,11 @@ def _kana(match: re.Match[str]) -> str:
     return "".join(parts).capitalize() if parts and not doubled else word
 
 
-def _spelling(grammar: LanguageGrammar, language: str, name: str) -> str:
+def _spelling(grammar: LanguageGrammar, language: str, name: str, legacy: bool) -> str:
     word = unicodedata.normalize("NFKC", name).replace("・", " ")
     word = "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in word)
+    if not legacy and word in _MEDICINE:
+        return _MEDICINE[word]
     spelling = re.sub("[ァ-ヶー]+", _kana, word).strip()
     if spelling and not _has_japanese(spelling):
         return spelling
@@ -83,14 +86,14 @@ def _spelling(grammar: LanguageGrammar, language: str, name: str) -> str:
     return format_name(inventory.coin(language, "name", name) + inventory.coin(language, "name-end", name, short=True))
 
 
-def spell_names(grammar: LanguageGrammar, text: GlossedUtterance) -> GlossedUtterance:
+def spell_names(grammar: LanguageGrammar, text: GlossedUtterance, *, legacy: bool = False) -> GlossedUtterance:
     """Change just the written segments. Glosses and role hypotheses retain the attested names."""
     if not any(_has_japanese(name) for name in text.translation_params.values()):
         return text
     tokens = []
     for token in text.tokens:
         if token.root_keys == ("name",) and _has_japanese(token.surface):
-            spelling = _spelling(grammar, text.language_key, token.surface)
+            spelling = _spelling(grammar, text.language_key, token.surface, legacy)
             token = replace(token, surface=spelling, segments=(spelling,))
         tokens.append(token)
     return replace(text, tokens=tuple(tokens))

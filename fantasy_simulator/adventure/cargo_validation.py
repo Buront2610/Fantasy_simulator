@@ -8,13 +8,20 @@ from ..world_event.queries import recent_record, recent_records
 from .cargo import return_holder
 from .choices import segment_mode
 from .constants import CHOICE_PRESS_ON, CHOICE_PROCEED_CAUTIOUSLY
+from .medicine import assigned_medicine
 from .roadwork import assigned_repair
 
 
 def validate_cargo_shipments(world: Any) -> None:
     reserved = set()
+    patients = set()
     for run in (*world.active_adventures, *world.completed_adventures):
         validate_cargo_shipment(world, run)
+        medicine = assigned_medicine(run)
+        if medicine is not None:
+            if medicine.patient_id in patients:
+                raise ValueError("Multiple doses assigned to one patient")
+            patients.add(medicine.patient_id)
         repair = assigned_repair(run)
         if repair is not None:
             if repair.route_id in reserved:
@@ -34,23 +41,35 @@ def validate_cargo_shipment(world: Any, run: Any) -> None:
     expected_resolved = cargo.state in ("returned", "stranded")
     if cargo.state != "delivered" and run.is_resolved != expected_resolved:
         raise ValueError("Cargo state conflicts with adventure resolution")
-    owner = AssetRef("character", run.character_id)
+    courier = AssetRef("character", run.character_id)
+    owner = cargo.owner(courier)
     source = owner if cargo.source_kind == "character" else AssetRef("site", run.origin)
-    _require_transfer(world, run, "load", owner, source, owner)
+    _require_transfer(world, run, "load", owner, source, courier)
     _validate_order(world, run, cargo)
     if cargo.cautious_work and run.state in ("traveling", "waiting_for_choice", "exploring"):
         _validate_survey_schedule(world, run)
+    _validate_delivery(world, run, courier)
+    if cargo.state == "returned":
+        _require_transfer(world, run, "return", owner, courier, return_holder(run, owner))
+
+
+def _validate_delivery(world: Any, run: Any, courier: AssetRef) -> None:
+    cargo = run.objective.cargo
+    owner = cargo.owner(courier)
     delivery = world.assets.operations.get(f"cargo:{run.adventure_id}:deliver")
     if cargo.state == "delivered":
-        if cargo.repair is None:
+        if cargo.medicine is not None:
+            if (not delivery or delivery.get("kind") != "medicine_used" or not delivery.get("event_id")
+                    or delivery.get("medicine") != cargo.medicine.to_dict()
+                    or delivery.get("holder") != courier.to_dict()):
+                raise ValueError("Missing or mismatched medicine receipt")
+        elif cargo.repair is None:
             _require_transfer(world, run, "deliver", owner, owner, AssetRef("site", run.destination))
         elif (not delivery or delivery.get("kind") != "road_repair" or not delivery.get("event_id")
               or delivery.get("repair") != cargo.repair.to_dict() or delivery.get("owner") != owner.to_dict()):
             raise ValueError("Missing or mismatched road repair receipt")
     elif delivery is not None:
         raise ValueError("Delivery receipt conflicts with shipment state")
-    if cargo.state == "returned":
-        _require_transfer(world, run, "return", owner, owner, return_holder(run, owner))
 
 
 def _validate_survey_schedule(world: Any, run: Any) -> None:
@@ -87,13 +106,27 @@ def _validate_order(world: Any, run: Any, cargo: Any) -> None:
     order = cargo.repair
     if (record is None or record.kind != "adventure_started" or record.primary_actor_id != run.character_id
             or record.location_id != run.origin or record.render_params.get("survey_id") != cargo.survey_id
+            or record.render_params.get("medicine") != (cargo.medicine.to_dict() if cargo.medicine else None)
             or record.render_params.get("cautious_work", False) is not cargo.cautious_work
             or record.render_params.get("repair") != (order.to_dict() if order is not None else None)):
         raise ValueError("Shipment disagrees with its original authorization")
+    if cargo.medicine is not None:
+        if cargo.state == "in_transit":
+            holder = AssetRef("character", run.character_id)
+            if world.assets.stocks.get((cargo.resource, cargo.medicine.owner, holder), 0) < cargo.quantity:
+                raise ValueError("Courier no longer holds the entrusted dose")
+        request = recent_record(world.event_records, cargo.medicine.request_id)
+        cargo.medicine.require_request(request, run.destination, load["tick"])
+        if record.render_params.get("destination_id") != run.destination:
+            raise ValueError("Medicine destination changed")
     if order is None:
         if run.origin == run.destination:
             raise ValueError("A deposit requires a distinct destination")
         return
+    _validate_repair_order(world, run, record, order)
+
+
+def _validate_repair_order(world: Any, run: Any, record: Any, order: Any) -> None:
     if order.destination != run.destination or not any(
         route.route_id == order.route_id and route.other_end(run.destination) == order.other_end
         for route in world.get_routes_for_site(run.destination)

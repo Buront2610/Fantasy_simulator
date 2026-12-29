@@ -8,6 +8,7 @@ from ..assets.models import AssetRef
 from ..assets.roadwork import ROAD_SILVER
 from ..i18n import set_locale, tr
 from ..app.archive_visits import archive_visits
+from ..app.medicine_opening import new_medicine
 from ..app.crossroads import (
     JOURNEYS, LEGACY_YEARS, OPENING_DAYS,
     crossroads_legacy, new_crossroads, opening_hazards, opening_repairs, opening_surveys,
@@ -22,6 +23,7 @@ from .inscription_presenter import inscription_lines, lesson_word, repair_loan_l
 from .screen_adventures import prompt_adventure_option
 from .screen_cargo import repair_lines, risk_percent, show_cautious_work, work_plan
 from .screen_chronicles import show_chronicles
+from .screen_medicine import play_medicine, transport_menu
 from .screen_input import _get_numeric_choice
 from .screen_simulation import Simulator, read_snapshot
 from .screen_studies import print_writer_history
@@ -255,15 +257,25 @@ def start_crossroads(argv: list[str], ctx: UIContext) -> Simulator:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--legacy", action="store_true", help=tr("crossroads.legacy.help", years=LEGACY_YEARS))
     mode.add_argument("--chronicles", nargs="?", const="", metavar="SAVE", help=tr("chronicle.start"))
+    mode.add_argument("--medicine", nargs="?", const="", metavar="SAVE", help=tr("medicine.start"))
     args = parser.parse_args(argv)
-    if args.chronicles is not None:
-        path = args.chronicles
+    if args.chronicles is not None or args.medicine is not None:
+        path = args.medicine or args.chronicles
         if path:
             game, error = read_snapshot(path, restore_locale=False)
             if game is None:
                 parser.error(error)
+        elif args.medicine is not None:
+            game = new_medicine()
         else:
             game = _centuries(ctx)
+        if args.medicine is not None:
+            requests = game.world.get_events_by_kind("medicine_requested")
+            if len(requests) == 1:
+                play_medicine(game, ctx, requests[0])
+            else:
+                transport_menu(game, ctx)
+            return game
         ctx.out.print_dim(tr("chronicle.opening"))
         show_chronicles(game, ctx)
         return game

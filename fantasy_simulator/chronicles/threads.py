@@ -23,7 +23,8 @@ class Thread:
 def _people(event: WorldEventRecord) -> set[str]:
     if is_publication(event) and event.primary_actor_id:
         return {event.primary_actor_id}
-    if event.kind in {"birth", "marriage", "adventure_road_repaired"}:
+    if event.kind in {"birth", "marriage", "adventure_road_repaired",
+                      "adventure_medicine_given", "adventure_medicine_missed"}:
         return {person for person in (event.primary_actor_id, *event.secondary_actor_ids) if person}
     if pair := rescuers_and_patients(event):
         return set(pair)
