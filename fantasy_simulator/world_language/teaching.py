@@ -5,11 +5,12 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
+from ..chronicles.archive import Original
+from ..chronicles.comparison import quotation
 from ..language.lexeme import DeletedRoot
 from ..language.loan_history import TEACHING
 
 if TYPE_CHECKING:
-    from ..chronicles.model import Tablet
     from ..content.setting_bundle_schema import WorldDefinition
     from ..language.grammar import LanguageGrammar
     from ..language.state import LanguageEvolutionRecord
@@ -28,6 +29,7 @@ class Lesson:
     previous: str
     form: str
     fluency: int
+    quoted: bool = False
 
     @property
     def voice(self) -> str:
@@ -44,12 +46,15 @@ class Lesson:
         return names
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if not self.quoted:
+            del data["quoted"]
+        return data
 
 
 def propose(
-    grammar: LanguageGrammar, tablet: Tablet, root: str, recipient: str, year: int,
-    cursor: int, publication: str, fluency: int, event_id: str = "",
+    grammar: LanguageGrammar, original: Original, root: str, recipient: str, year: int,
+    cursor: int, publication: str, fluency: int, event_id: str = "", *, quoted: bool = False,
 ) -> tuple[Lesson, LanguageEvolutionRecord] | None:
     entry = grammar.lexicon.roots.get(root)
     if not entry or entry.part_of_speech != "noun" or not 35 <= fluency <= 100:
@@ -64,19 +69,25 @@ def propose(
         previous = grammar.lexeme(recipient, root, cursor=cursor).surface
     except DeletedRoot:
         previous = ""
-    loan = grammar.borrowing(recipient, root, source_language=tablet.language_key, source_root=root,
-                             cursor=cursor, source_cursor=tablet.cursor, year=year,
+    donor, written = original.tablet.language_key, original.tablet.cursor
+    if quoted:
+        quote = quotation(grammar, original, root)
+        if not quote:
+            return None
+        donor, written = quote.word.language_key, quote.cursor
+    loan = grammar.borrowing(recipient, root, source_language=donor, source_root=root,
+                             cursor=cursor, source_cursor=written, year=year,
                              cause_key=TEACHING, cause_event_id=event_id)
     form = loan.payload["form"]
     if form == previous:
         return None
-    lesson = Lesson(publication, root, loan.payload["source_form"], recipient, previous, form, fluency)
+    lesson = Lesson(publication, root, loan.payload["source_form"], recipient, previous, form, fluency, quoted)
     return lesson, loan
 
 
 def _source(
     events: dict[str, WorldEventRecord], event: WorldEventRecord, data: dict[str, Any],
-) -> Tablet:
+) -> Original:
     publication = events.get(data["publication"])
     if (not publication or publication.absolute_day > event.absolute_day
             or event.cause_event_ids != [publication.record_id]):
@@ -84,13 +95,13 @@ def _source(
     note = publication.render_params.get("chronicle")
     if (not isinstance(note, dict) or note.get("action") != "study" or note.get("published") is not True
             or not isinstance(note.get("words"), dict) or not isinstance(note.get("source_id"), str)
-            or note["words"].get(data["root"]) != data.get("original")):
+            or data["root"] not in note["words"] or type(data.get("quoted", False)) is not bool):
         raise ValueError("A lesson requires a translated word")
     source = events.get(note["source_id"])
     if source:
         for tablet in source.tablets:
             if tablet.site_id == note.get("site_id") and tablet.seal == note.get("seal"):
-                return tablet
+                return Original(source, tablet)
     raise ValueError("Missing tablet for a lesson")
 
 
@@ -106,9 +117,9 @@ def _verify(
             or event.visibility != "public" or len(event.tablets) != 1 or event.year != change.year
             or not isinstance(event.render_params.get("name"), str)):
         raise ValueError("Invalid teaching event")
-    tablet = _source(events, event, data)
-    result = propose(grammar, tablet, data["root"], site.language_key, event.year, index,
-                     data["publication"], data["fluency"], event.record_id)
+    original = _source(events, event, data)
+    result = propose(grammar, original, data["root"], site.language_key, event.year, index,
+                     data["publication"], data["fluency"], event.record_id, quoted=data.get("quoted", False))
     if not result or result[0].to_dict() != data or result[1] != change:
         raise ValueError("The teaching does not match the attested word or its adaptation")
     _verify_inscription(event, result[0], grammar, index)

@@ -1,6 +1,9 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.visitor_form": "{gloss}（{speaker}の自称・{language}）",
+    "chronicle.local_form": "{gloss}（地元の人が{speaker}を呼んだ語・{language}）",
+    "chronicle.taught_quote": "{detail}　出典は{speaker}が{language}で名乗った言葉。",
     "chronicle.clue.quotation_loan": "{old} に添えられた ‹{quoted}› と {language} の {modern} を結ぶ借用の記録　{route}",
     "chronicle.loan_sound": "{year}年　{language} の発音が {old} → {new} に変化",
     "chronicle.returned": "{year}年　{old} は他の言語を経て、{new} として {language} に戻った。",
@@ -197,6 +200,9 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.visitor_form": "{gloss} ({speaker}’s own word in {language})",
+    "chronicle.local_form": "{gloss} (the local word for {speaker} in {language})",
+    "chronicle.taught_quote": "{detail} The source was {speaker}’s own word in {language}.",
     "chronicle.clue.quotation_loan": "A loan connects ‹{quoted}› beside {old} to {modern} in {language}.  {route}",
     "chronicle.loan_sound": "{year}  Sound change in {language}  {old} → {new}",
     "chronicle.returned": "{year}  {old} has returned to {language} as {new} through another language.",

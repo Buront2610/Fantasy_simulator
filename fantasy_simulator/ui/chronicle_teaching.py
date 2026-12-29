@@ -27,6 +27,12 @@ def _label(world: World, archive: Archive, plan: Teaching) -> str:
     roots = world._setting_bundle.world_definition.semantic_roots
     root = next(r for r in roots if r.root_key == lesson.root)
     gloss = (root.gloss_ja if get_locale() == "ja" else "") or root.gloss_en
+    if lesson.root == "traveller" and item.tablet.frame_key == "annals_arrival_quote":
+        speaker = item.event.render_params["name"]
+        source = item.event.render_params["arrival_speech"]
+        who = "chronicle.visitor_form" if lesson.quoted else "chronicle.local_form"
+        origin = source["donor"] if lesson.quoted else item.tablet.language_key
+        gloss = tr(who, speaker=speaker, language=language(world, origin), gloss=gloss)
     return tr("chronicle.lesson_label", gloss=gloss, year=item.event.year,
               source=world.location_name(plan.source.site_id),
               original=lesson.original, speaker=teacher.name, site=world.location_name(plan.site),

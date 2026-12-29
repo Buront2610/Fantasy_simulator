@@ -56,6 +56,15 @@ def _can_inscribe(grammar: LanguageGrammar, lesson: Lesson, speaker: str, year: 
     return True
 
 
+def _sources(archive: Archive, roots: set[str]) -> Iterator[tuple[Key, str, str, bool]]:
+    for key, note in archive.published.items():
+        original = archive.originals[key]
+        for root in sorted(roots.intersection(note.render_params["chronicle"]["words"])):
+            yield key, note.record_id, root, False
+            if root == "traveller" and original.tablet.frame_key == "annals_arrival_quote":
+                yield key, note.record_id, root, True
+
+
 def teaching_options(sim: Simulator, archive: Archive | None = None) -> list[Teaching]:
     """Only the public translation travels. The teacher has to speak the language at the lesson site."""
     if sim.get_pending_adventure_choices():
@@ -67,17 +76,17 @@ def teaching_options(sim: Simulator, archive: Archive | None = None) -> list[Tea
     grammar = scribal_grammar(world)
     cursor = len(world.language_evolution_history)
     options = []
+    sources = list(_sources(archive, roots))
     for actor, site, language, skill in _teachers(sim):
-        for key, note in archive.published.items():
-            original = archive.originals[key].tablet
-            for root in sorted(roots.intersection(note.render_params["chronicle"]["words"])):
-                pair = propose(grammar, original, root, language, world.year, cursor, note.record_id, skill)
-                if not pair:
-                    continue
-                lesson, _ = pair
-                if not _can_inscribe(grammar, lesson, actor.name, world.year):
-                    continue
-                options.append(Teaching(sim.elapsed_days, world.year, cursor, key, actor.char_id, site, lesson))
+        for key, publication, root, quoted in sources:
+            pair = propose(grammar, archive.originals[key], root, language, world.year, cursor, publication, skill,
+                           quoted=quoted)
+            if not pair:
+                continue
+            lesson, _ = pair
+            if not _can_inscribe(grammar, lesson, actor.name, world.year):
+                continue
+            options.append(Teaching(sim.elapsed_days, world.year, cursor, key, actor.char_id, site, lesson))
     return options
 
 
@@ -92,7 +101,7 @@ def teach(sim: Simulator, plan: Teaching) -> WorldEventRecord:
     lesson = plan.lesson
     params = dict(name=teacher.name, location=world.location_name(plan.site), lesson=lesson.to_dict(),
                   player_action=True)
-    source = archive.originals[plan.source].tablet
+    source = archive.originals[plan.source]
     with study_day(sim):
         # The quotation is inscribed before the community switches its dictionary entry.
         event = sim._record_world_event(
@@ -103,8 +112,9 @@ def teach(sim: Simulator, plan: Teaching) -> WorldEventRecord:
         if not event.tablets:
             raise ValueError("The lesson could not be recorded")
         grammar = scribal_grammar(world)
-        loan = grammar.borrowing(lesson.recipient, lesson.root, source_language=source.language_key,
-                                 source_root=lesson.root, year=world.year, cursor=plan.cursor,
-                                 source_cursor=source.cursor, cause_key=TEACHING, cause_event_id=event.record_id)
-        world.language_evolution_history.append(loan)
+        result = propose(grammar, source, lesson.root, lesson.recipient, world.year, plan.cursor,
+                         lesson.publication, lesson.fluency, event.record_id, quoted=lesson.quoted)
+        if not result or result[0] != lesson:
+            raise ValueError("The published source has changed")
+        world.language_evolution_history.append(result[1])
         return event

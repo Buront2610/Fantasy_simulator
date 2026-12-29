@@ -38,10 +38,14 @@ def _teaching_route(world: World, cursor: int) -> str:
         raise ValueError("Missing source for a lesson")
     data = change.payload
     same = data["source_form"] == data["form"]
-    return tr("chronicle.taught_same" if same else "chronicle.taught_as",
-              year=change.year, speaker=lesson.render_params["name"], layer=original.year,
-              site=world.location_name(key.site_id), source=data["source_form"],
-              language=language(world, change.language_key), form=data["form"])
+    detail = tr("chronicle.taught_same" if same else "chronicle.taught_as",
+                year=change.year, speaker=lesson.render_params["name"], layer=original.year,
+                site=world.location_name(key.site_id), source=data["source_form"],
+                language=language(world, change.language_key), form=data["form"])
+    if lesson.render_params["lesson"].get("quoted"):
+        return tr("chronicle.taught_quote", detail=detail, speaker=original.render_params["name"],
+                  language=language(world, data["source_language_key"]))
+    return detail
 
 
 def loan_route(world: World, transfers: Iterable[int]) -> str:

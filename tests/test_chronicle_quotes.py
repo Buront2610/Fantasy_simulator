@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 
 from fantasy_simulator.app.archaeology import preview, study
+from fantasy_simulator.app.teaching import teaching_options
 from fantasy_simulator.chronicles.archive import Archive
 from fantasy_simulator.chronicles.evidence import validate_research
 from fantasy_simulator.chronicles.grammar import FRAMES, scribal_grammar
@@ -15,7 +16,8 @@ from fantasy_simulator.language.state import LanguageEvolutionRecord as Change
 from fantasy_simulator.language.syntax import linearize
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.ui.chronicle_presenter import show_citations, show_page
-from fantasy_simulator.ui.chronicle_words import Entry, entries, show_history
+from fantasy_simulator.ui.chronicle_teaching import choose_lesson
+from fantasy_simulator.ui.chronicle_words import Entry, entries, loan_route, show_history
 from tests.test_adventure_decisions import _ctx
 from tests.test_chronicle_words import WOOD, _dig
 from tests.test_language_arrivals import CITY, KEEP, _arrive, _game, population
@@ -117,6 +119,7 @@ def test_no_translation_from_an_unpublished_quotation_or_an_unrelated_homograph(
     assert not preview(sim, target, reader.char_id).known
     archive = Archive.current(world)
     assert not archive.quotations and not any(entry.quoted for entry in entries(world, archive))
+    assert not teaching_options(sim)
     with pytest.raises(ValueError, match="published"):
         show_history(world, archive, Entry(source, "traveller", "", True), _ctx())
     quoted = dict(Archive.current(world).originals[source].tablet.names)["word"]
@@ -187,6 +190,43 @@ def test_a_reader_speaking_only_the_intermediate_language_stops_at_the_first_loa
     reader.known_languages = {"aethic_common": 90}
     clue = preview(sim, key, reader.char_id).clues["traveller"]
     assert (clue.language, clue.modern, clue.transfers) == ("aethic_common", "ni", (1,))
+
+
+@pytest.mark.parametrize("quoted, locale", [(False, "en"), (True, "ja")])
+def test_the_teacher_can_choose_whose_word_for_traveller_the_next_generation_will_use(quoted, locale):
+    sim, reader, key = _homecoming()
+    reader.known_languages = {"sindral": 45, "aethic_common": 90}
+    publication = study(sim, key, reader.char_id)
+    archive = Archive.current(sim.world)
+    tablet = archive.originals[key].tablet
+    options = teaching_options(sim)
+    local, visitor = (p.lesson for p in options)
+    assert not local.quoted and visitor.quoted
+    assert (local.original, visitor.original) == ("rewuh", "ne")
+    with use_locale(locale):
+        ctx = _ctx("2" if quoted else "1", "1")
+        assert choose_lesson(sim, ctx, archive)
+        assert all(word in ctx.out.text for word in ("rewuh", "ne", "Aethic Common", "Sindral", reader.name))
+        assert not teaching_options(sim)
+        state = sim.to_dict()
+        world = Simulator.from_dict(deepcopy(state)).world
+        grammar = scribal_grammar(world)
+        loan = world.language_evolution_history[-1]
+        source = "sindral" if quoted else "aethic_common"
+        expected = visitor if quoted else local
+        assert grammar.lexeme("aethic_common", "traveller").surface == expected.form
+        assert loan.payload["source_language_key"] == source
+        assert loan.payload["source_form"] == expected.original
+        event = world.get_event_by_id(loan.cause_event_id)
+        assert event.cause_event_ids == [publication.record_id]
+        assert expected.form in event.tablets[0].surface.split()
+        assert Archive.current(world).originals[key].tablet == tablet
+        route = loan_route(world, [len(world.language_evolution_history)])
+        assert expected.original in route and ("Sindral" in route) == quoted
+        saved = next(e for e in state["world"]["event_records"] if e["record_id"] == event.record_id)
+        saved["render_params"]["lesson"]["quoted"] = not quoted
+        with pytest.raises(ValueError, match="teaching|tablet"):
+            Simulator.from_dict(state)
 
 
 def test_the_quote_is_dropped_when_the_host_has_already_adopted_this_pronunciation():
