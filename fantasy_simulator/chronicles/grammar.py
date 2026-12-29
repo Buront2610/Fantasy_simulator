@@ -35,7 +35,18 @@ def _road(key: str, verb: str) -> UtteranceFrame:
     return _clause(key, verb, theme="road", theme_gen="$here", place="$there", adposition="toward")
 
 
+def _cargo(verb: str, goods: str) -> UtteranceFrame:
+    key = f"{verb}_{goods}"
+    return UtteranceFrame(
+        "annals_" + key, verb,
+        dict(agent="$person", agent_title="merchant", patient="load", patient_gen=goods,
+             place="market", place_gen="$place", adposition="toward" if verb == "carry" else "at"),
+        translation_key="chronicle.text." + key, plural=("patient",),
+    )
+
+
 _CLAUSES = (
+    *(_cargo(verb, goods) for verb in ("carry", "give") for goods in ("salt", "iron", "bread")),
     _pair("challenge", "declare_war"),
     _pair("summons", "receive_war"),
     _pair("clash", "fight"),

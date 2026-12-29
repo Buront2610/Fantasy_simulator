@@ -33,6 +33,8 @@ def validate_setting_bundle(bundle: SettingBundle, *, source: str) -> None:
         raise ValueError(f"{source}: route_days_per_cost must be a positive integer")
     site_ids, canonical_ids = validate_site_seeds(world, source=source)
     validate_culture_rules(world, canonical_ids)
+    if type(world.regional_annals) is not bool:
+        raise ValueError(f"{source}: regional_annals must be a boolean")
     validate_route_seeds(world, canonical_ids, source=source)
     validate_faction_relationships(world, canonical_ids, source=source)
     validate_naming_rules(world, source=source)

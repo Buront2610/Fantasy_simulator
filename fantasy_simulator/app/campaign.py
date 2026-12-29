@@ -21,6 +21,7 @@ def campaign_world(
         bundle = world.setting_bundle
         bundle.world_definition.lifecycle_reference_lifespan_years = reference
         bundle.world_definition.culture_rules = campaign_customs()
+        bundle.world_definition.regional_annals = True
         bundle.world_definition.semantic_roots.extend(campaign_vocabulary())
         bundle.world_definition.language_innovations.extend(campaign_innovations())
         world.apply_setting_bundle(bundle)

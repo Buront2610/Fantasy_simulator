@@ -55,6 +55,8 @@ def _encode_simulation_rules(definition: WorldDefinition) -> Dict[str, Any]:
         payload["culture_rules"] = [rule.to_dict() for rule in definition.culture_rules]
     if definition.language_innovations:
         payload["language_innovations"] = [rule.to_dict() for rule in definition.language_innovations]
+    if definition.regional_annals:
+        payload["regional_annals"] = True
     return payload
 
 
@@ -68,6 +70,7 @@ def _decode_simulation_rules(data: Dict[str, Any]) -> Dict[str, Any]:
         "lifecycle_minimum_stages": dict(rules),
         "route_days_per_cost": data.get("route_days_per_cost"),
         "culture_rules": decode_culture_rules(data.get("culture_rules", [])),
+        "regional_annals": data.get("regional_annals", False),
         "language_innovations": [
             LanguageInnovation.from_dict(item)
             for item in collection(data.get("language_innovations", []), "language_innovations")
@@ -140,6 +143,7 @@ class WorldDefinition:
     route_days_per_cost: int | None = None
     culture_rules: List[CultureRule] = field(default_factory=list)
     language_innovations: List[LanguageInnovation] = field(default_factory=list)
+    regional_annals: bool = False
 
     def site_seed_index(self) -> Dict[str, SiteSeedDefinition]:
         """Return location_id -> site seed lookup for authoring helpers."""

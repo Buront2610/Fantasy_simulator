@@ -41,13 +41,16 @@ def campaign_customs() -> list[CultureRule]:
 
 
 def campaign_vocabulary() -> list[SemanticRootDefinition]:
-    """Opt into the instrumental phrase without changing any imported root inventory."""
+    """Goods and measures used in new campaigns. Imported root inventories stay intact."""
     words = []
     for root, part in (("remedy", "noun"), ("with_tool", "particle")):
         gloss = "medicine.word." + root
         words.append(SemanticRootDefinition(
             root, root, tr_for_locale("en", gloss), tr_for_locale("ja", gloss), part_of_speech=part,
         ))
+    words.append(SemanticRootDefinition(
+        "load", "load", tr_for_locale("en", "chronicle.load"), tr_for_locale("ja", "chronicle.load"),
+    ))
     return words
 
 

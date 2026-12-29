@@ -75,6 +75,13 @@ def _rename(world: World, event: WorldEventRecord, site: str) -> Iterator[Accoun
         yield Account(site, "rename", dict(old=old, new=new))
 
 
+def _journey(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    if batch := event.render_params.get("consignment"):
+        names = dict(person=_value(event, "name"), place=inscribed_name(world, site))
+        yield Account(_value(event, "from_location_id"), "carry_" + batch["goods"], names)
+        yield Account(site, "give_" + batch["goods"], names)
+
+
 def _road(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
     left, right = _value(event, "from_location_id"), _value(event, "to_location_id")
     verb = "closed" if event.kind == "route_blocked" else "open"
@@ -193,6 +200,7 @@ WRITERS = {
     **dict.fromkeys(("marriage", "adventure_rescued", "dying_rescued"), _pair),
     **dict.fromkeys(("route_blocked", "route_reopened", "adventure_road_repaired"), _road),
     "migrant_speech": _arrival,
+    "journey": _journey,
     "word_taught": _lesson,
     "adventure_medicine_given": _pair,
     "adventure_medicine_missed": _pair,

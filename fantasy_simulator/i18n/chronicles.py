@@ -1,6 +1,16 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.load": "荷",
+    "chronicle.goods.salt": "市で塩を{loads}荷、引き渡した。",
+    "chronicle.goods.iron": "市で鉄を{loads}荷、引き渡した。",
+    "chronicle.goods.bread": "市でパンを{loads}荷、引き渡した。",
+    "chronicle.text.carry_salt": "商人{person}は塩の荷をいくつも{place}の市へ運んだ。",
+    "chronicle.text.carry_iron": "商人{person}は鉄の荷をいくつも{place}の市へ運んだ。",
+    "chronicle.text.carry_bread": "商人{person}はパンの荷をいくつも{place}の市へ運んだ。",
+    "chronicle.text.give_salt": "{place}の市で商人{person}が塩の荷をいくつも引き渡した。",
+    "chronicle.text.give_iron": "{place}の市で商人{person}が鉄の荷をいくつも引き渡した。",
+    "chronicle.text.give_bread": "{place}の市で商人{person}がパンの荷をいくつも引き渡した。",
     "chronicle.references": "解読でつながった原板を開く（{count}件）",
     "chronicle.cited": "参照した研究　{year}年の{name} ｜ {site}の{layer}年の板　{text}",
     "chronicle.used_by": "この研究を使った人　{year}年の{name} ｜ {site}の{layer}年の板　{text}",
@@ -217,6 +227,16 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.load": "load",
+    "chronicle.goods.salt": "Delivered {loads} loads of salt at market.",
+    "chronicle.goods.iron": "Delivered {loads} loads of iron at market.",
+    "chronicle.goods.bread": "Delivered {loads} loads of bread at market.",
+    "chronicle.text.carry_salt": "The merchant {person} carried loads of salt to the market at {place}.",
+    "chronicle.text.carry_iron": "The merchant {person} carried loads of iron to the market at {place}.",
+    "chronicle.text.carry_bread": "The merchant {person} carried loads of bread to the market at {place}.",
+    "chronicle.text.give_salt": "The merchant {person} delivered loads of salt at the market in {place}.",
+    "chronicle.text.give_iron": "The merchant {person} delivered loads of iron at the market in {place}.",
+    "chronicle.text.give_bread": "The merchant {person} delivered loads of bread at the market in {place}.",
     "chronicle.references": "Follow the research to other tablets ({count})",
     "chronicle.cited": "Cited study by {name} in {year} · {site}, year {layer} · {text}",
     "chronicle.used_by": "Used by {name} in {year} · {site}, year {layer} · {text}",
