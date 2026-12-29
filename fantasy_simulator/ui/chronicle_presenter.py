@@ -121,6 +121,9 @@ def thread_title(world: World, thread: Thread) -> str:
     if thread.reason == "same":
         return tr("chronicle.same")
     event = thread.event
+    if thread.research:
+        return tr("chronicle." + thread.reason, year=event.year, site=world.location_name(thread.copies[0].site_id),
+                  reader=thread.research.render_params["name"], read=thread.research.year)
     if thread.reason == "source":
         return tr("chronicle.origin", year=event.year, site=world.location_name(thread.copies[0].site_id))
     if thread.reason in {"lesson", "later_use", "earlier_lesson"}:

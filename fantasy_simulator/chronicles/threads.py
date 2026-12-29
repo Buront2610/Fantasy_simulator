@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from ..world_event.injury import death_subject
 from .accounts import is_publication, rescuers_and_patients
 from .archive import Archive, Key, citation
-from .attestations import attestations
+from .attestations import attestations, reader_visits
 
 if TYPE_CHECKING:
     from ..language.grammar import LanguageGrammar
@@ -21,6 +21,7 @@ class Thread:
     reason: str
     copies: tuple[Key, ...]
     forms: tuple[str, str] | None = None
+    research: WorldEventRecord | None = None
 
 
 def _people(event: WorldEventRecord) -> set[str]:
@@ -102,6 +103,20 @@ def _word_links(archive: Archive, key: Key, grammar: LanguageGrammar | None) -> 
     return links
 
 
+def _research_links(
+    archive: Archive, key: Key, grammar: LanguageGrammar | None,
+) -> tuple[list[Thread], set[str]]:
+    links = _word_links(archive, key, grammar)
+    visited: set[str] = set()
+    if grammar:
+        for page, visit, note in reader_visits(grammar, archive, key):
+            other_key = visit if page == key else page
+            reason = "reader_visit" if page == key else "visitor_study"
+            links.append(Thread(archive.originals[other_key].event, reason, (other_key,), research=note))
+            visited.add(other_key.source_id)
+    return links, visited
+
+
 def follow(archive: Archive, key: Key, grammar: LanguageGrammar | None = None) -> list[Thread]:
     """An entry point requires an earned translation. Public history can point to other deposits.
 
@@ -113,8 +128,7 @@ def follow(archive: Archive, key: Key, grammar: LanguageGrammar | None = None) -
     source = archive.originals[key].event
     publications = {p.record_id: k for k, p in archive.published.items()}
     cited = _source_key(source, publications)
-    links = _word_links(archive, key, grammar)
-    visited: set[str] = set()
+    links, visited = _research_links(archive, key, grammar)
     for item in archive.originals.values():
         other = item.event
         if other.record_id in visited:
@@ -132,7 +146,7 @@ def follow(archive: Archive, key: Key, grammar: LanguageGrammar | None = None) -
             if copies:
                 links.append(Thread(other, reason, copies))
     priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3, "arrival": 3, "lesson": 3,
-                "later_use": 2, "earlier_lesson": 2}
+                "later_use": 2, "earlier_lesson": 2, "reader_visit": 2, "visitor_study": 2}
     return sorted(links, key=lambda t: (priority.get(t.reason, 4), t.event.year, t.event.month, t.event.day))
 
 

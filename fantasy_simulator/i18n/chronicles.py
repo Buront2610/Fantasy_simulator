@@ -1,6 +1,8 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.reader_visit": "{year}年　{reader}が{site}に来た時の言葉が、{read}年に本人の解読を助けた。",
+    "chronicle.visitor_study": "{read}年　この旅人の言葉が、本人による{site}の{year}年の記録の解読に役立った。",
     "chronicle.ask.arrivals": "{first}年に来た人と、今回の旅人はそれぞれ何と名乗った？",
     "chronicle.other_arrival": "{year}年　{site}に旅人が来た記録がある。",
     "chronicle.other_lesson": "{year}年　{site}で古語を教えた記録がある。",
@@ -207,6 +209,8 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.reader_visit": "{year}  A word {reader} brought to {site} helped their own research in {read}.",
+    "chronicle.visitor_study": "{read}  This traveller used that word to study a text from {site} dated {year}.",
     "chronicle.ask.arrivals": "What did this traveller and the one from {first} call themselves?",
     "chronicle.other_arrival": "{year}  A traveller arrived at {site}.",
     "chronicle.other_lesson": "{year}  Someone taught an ancient word at {site}.",
