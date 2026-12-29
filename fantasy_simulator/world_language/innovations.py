@@ -10,6 +10,7 @@ from ..language.history_validation import validate_language_history
 from ..language.innovation_rules import (
     FIELDS, MEDICINE_CONTACT, MIGRATION_CONTACT, ROAD_CONTACT, SPOKEN_LOANS, TRIGGERS, LanguageInnovation,
 )
+from ..language.loan_history import TEACHING
 from ..language.state import LanguageEvolutionRecord
 from ..world_event.queries import recent_record, recent_records
 from .arrivals import earlier_arrival, repeated_arrival
@@ -235,7 +236,9 @@ def apply_innovations(world: World, event: WorldEventRecord, language_key: str) 
     for rule in _matching_rules(rules, context):
         if any(item.language_key == context.recipient and item.kind == rule.kind and (
             item.cause_event_id == event.record_id or (
-                SPOKEN_LOANS.get(item.cause_key) == SPOKEN_LOANS.get(context.trigger)
+                # Lessons have their own interval per noun. They never postpone a road or spoken loan.
+                item.cause_key != TEACHING
+                and SPOKEN_LOANS.get(item.cause_key) == SPOKEN_LOANS.get(context.trigger)
                 and event.year - item.year < rule.min_interval_years
             )
         ) for item in history):

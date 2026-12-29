@@ -41,6 +41,17 @@ def _plan(sim, teacher="rowan"):
     return next(plan for plan in teaching_options(sim) if plan.teacher_id == teacher and plan.lesson.root == "remedy")
 
 
+def test_teaching_an_ancient_remedy_does_not_delay_road_contact_for_salt():
+    sim, _, _ = _open()
+    teach(sim, _plan(sim))
+    world = Simulator.from_dict(sim.to_dict()).world
+    assert world.apply_route_blocked_change("route_014", True)
+    reopening = world.apply_route_blocked_change("route_014", False)
+    transfers = [entry.payload["root_key"] for entry in world.language_evolution_history
+                 if entry.kind == "borrowing" and entry.cause_event_id == reopening.record_id]
+    assert transfers == ["salt"]
+
+
 def test_the_community_can_readopt_its_pre_contact_form_and_excavate_the_lesson_another_300_years_later():
     sim, key, publication = _open()
     world = sim.world
