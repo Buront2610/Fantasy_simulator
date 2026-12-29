@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from ..chronicles.accounts import is_publication
 from ..chronicles.archive import BURIAL_YEARS, Archive, Key, citation
 from ..chronicles.grammar import read_text, scribal_grammar
-from ..chronicles.threads import Thread, follow, milestones
+from ..chronicles.threads import Reference, Thread, follow, milestones
 from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
 from ..world_event.rendering import render_event_record
@@ -56,6 +56,26 @@ def show_original(world: World, archive: Archive, key: Key, ctx: UIContext) -> N
             method = tr("chronicle.rejected_name", guess=receipt["guess"])
         ctx.out.print_dim(tr("chronicle.note", year=note.year, name=note.render_params["name"],
                              culture=culture(world, receipt["culture"]), method=method))
+
+
+def reference_titles(
+    world: World, archive: Archive, key: Key, links: list[Reference],
+) -> list[tuple[Key, str]]:
+    rows = []
+    for link in links:
+        incoming = citation(link.source) == key
+        note = link.reader if incoming else link.source
+        page = citation(note)
+        role = "chronicle.used_by" if incoming else "chronicle.cited"
+        title = tr(role, name=note.render_params["name"], year=note.year, site=world.location_name(page.site_id),
+                   layer=archive.originals[page].event.year, text=_translation(world, archive, page))
+        data = link.reader.render_params["chronicle"]
+        for root, proof in data.get("comparisons", {}).items():
+            if proof["publication"] == link.source.record_id:
+                title = tr("chronicle.word_pair", title=title, old=proof["form"],
+                           new=proof.get("target_quote") or data["words"][root])
+        rows.append((page, title))
+    return rows
 
 
 def _translation(world: World, archive: Archive, key: Key) -> str:

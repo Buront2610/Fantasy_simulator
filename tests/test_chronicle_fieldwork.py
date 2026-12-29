@@ -11,6 +11,7 @@ from fantasy_simulator.app.archaeology import (
 )
 from fantasy_simulator.app.campaign import campaign_world
 from fantasy_simulator.chronicles.archive import BURIAL_YEARS, Archive, Key, citation
+from fantasy_simulator.chronicles.threads import references
 from fantasy_simulator.persistence.save_load import load_simulation, save_simulation
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.world_event.models import WorldEventRecord
@@ -137,7 +138,14 @@ def test_decode_word_by_word_refute_a_reading_then_use_a_parallel_text_and_inher
     assert inherited.method == "pattern" and first.record_id in inherited.citations
     study(sim, new_key, b)
     compact_world_history(sim.world, max_event_records=1, recent_years=0)
-    assert len(Archive.current(_reload(sim).world).published) == 3
+    library = Archive.current(_reload(sim).world)
+    assert len(library.published) == 3
+    # The other side of this battle and a different battle each used exactly this text.
+    assert {citation(link.reader) for link in references(library, key)} == {enemy, new_key}
+    parallel, = references(library, enemy)
+    assert citation(parallel.source) == key and parallel.source.record_id == published.record_id
+    inherited_link, = references(library, new_key)
+    assert inherited_link.source.record_id == first.record_id
 
 
 def test_researcher_infers_subject_and_destination_from_order_without_access_to_the_answer():

@@ -5,17 +5,18 @@ from copy import deepcopy
 import pytest
 
 from fantasy_simulator.app.archaeology import excavate, excavation_options, preview, study
-from fantasy_simulator.chronicles.archive import Archive, Key
+from fantasy_simulator.chronicles.archive import Archive, Key, citation
 from fantasy_simulator.chronicles.decipher import analyse
 from fantasy_simulator.chronicles.grammar import scribal_grammar
+from fantasy_simulator.chronicles.threads import references
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.language.grammar import LanguageGrammar
 from fantasy_simulator.language.state import LanguageEvolutionRecord as Change
 from fantasy_simulator.language.word_history import changes_after, surviving_loans
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.ui.chronicle_presenter import show_citations, show_page
+from fantasy_simulator.ui.chronicle_presenter import reference_titles, show_citations, show_page
 from fantasy_simulator.ui.chronicle_words import entries, show_history
-from fantasy_simulator.ui.screen_chronicles import _index
+from fantasy_simulator.ui.screen_chronicles import _follow, _index
 from fantasy_simulator.world import World
 from tests.test_adventure_decisions import _ctx
 from tests.test_language_arrivals import CITY, KEEP, _arrive, _game
@@ -75,6 +76,10 @@ def test_a_translation_of_one_event_can_help_a_stranger_read_another_century(loc
         assert world.get_event_by_id(key.source_id).render_params["name"] not in ctx.out.text
         partial = study(sim, key, reader.char_id)
         assert source.record_id in partial.cause_event_ids and key.source_id not in partial.cause_event_ids
+        unpublished = Archive.current(world)
+        assert not references(unpublished, citation(source))
+        with pytest.raises(ValueError, match="Unpublished"):
+            references(unpublished, key)
         note = partial
         for _ in range(5):
             if note.render_params["chronicle"]["published"]:
@@ -86,10 +91,37 @@ def test_a_translation_of_one_event_can_help_a_stranger_read_another_century(loc
         ctx = _ctx()
         show_page(world, Archive.current(world), key, ctx)
         assert "1030" in ctx.out.text and source.render_params["name"] in ctx.out.text
+        library = Archive.current(world)
+        links = references(library, key)
+        assert references(library, citation(source)) == links
+        link, = links
+        assert (link.source.record_id, link.reader.record_id) == (source.record_id, partial.record_id)
+        earlier_key, title = reference_titles(world, library, key, links)[0]
+        assert earlier_key == citation(source) and proof.form in title and "1000" in title
+        later_key, title = reference_titles(world, library, earlier_key, links)[0]
+        assert later_key == key and "1045" in title and reader.name in title
         wrong = next(e for e in state["world"]["event_records"] if e["record_id"] == partial.record_id)
         wrong["render_params"]["chronicle"]["comparisons"]["traveller"]["year"] += 1
         with pytest.raises(ValueError, match="Inconsistent tablet evidence"):
             Simulator.from_dict(state)
+
+
+def test_follow_the_original_used_for_a_word_then_return_without_changing_the_world():
+    sim, reader, key, source = _relay()
+    for _ in range(6):
+        note = study(sim, key, reader.char_id, preview(sim, key, reader.char_id).infer_role())
+        if note.render_params["chronicle"]["published"]:
+            break
+    before = deepcopy(sim.to_dict())
+    archive = Archive.current(sim.world)
+    for page, other in ((key, citation(source)), (citation(source), key)):
+        menu = _ctx("")
+        assert _follow(sim, menu, archive, page) == (False, None)
+        option = next(line for line in menu.out.text.splitlines() if tr("chronicle.references", count=1) in line)
+        ctx = _ctx(option.strip().split(".")[0], "1")
+        assert _follow(sim, ctx, archive, page) == (False, other)
+        assert "↔" in ctx.out.text
+    assert sim.to_dict() == before
 
 
 def test_a_new_homograph_breaks_the_link_to_the_other_publication():

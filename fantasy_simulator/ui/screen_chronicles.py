@@ -2,24 +2,26 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from ..app.teaching import teaching_options
 from ..app.watch import advance_until_watch
 from ..chronicles.accounts import is_publication
 from ..chronicles.archive import BURIAL_YEARS, Archive, Key
 from ..chronicles.grammar import read_text, scribal_grammar
+from ..chronicles.threads import references
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
-from .chronicle_actions import choose, read_rubbing, request_dig
+from .chronicle_actions import PAGE_SIZE, choose, read_rubbing, request_dig
 from .chronicle_eras import follow_into_future, read_lineage, show_scribes
 from .chronicle_inquiries import choose_inquiry, has_inquiries
-from .chronicle_presenter import heading, show_page, status, thread_title
+from .chronicle_presenter import heading, reference_titles, show_page, status, thread_title
 from .chronicle_teaching import choose_lesson
 from .chronicle_words import entries, show_history
 from .screen_adventures import _resolve_pending_adventure_choice
 
 if TYPE_CHECKING:
+    from ..chronicles.threads import Thread
     from .screen_simulation import Simulator
     from .ui_context import UIContext
 
@@ -32,18 +34,26 @@ def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> tuple
     world = sim.world
     links = show_page(world, archive, key, ctx)
     plans = teaching_options(sim, archive, source=key)
-    actions = [(index, thread_title(world, item)) for index, item in enumerate(links)]
+    actions: list[tuple[Thread | Literal["teach", "references"], str]] = [
+        (item, thread_title(world, item)) for item in links
+    ]
     if plans:
-        actions.append((len(links), tr("chronicle.teach_page")))
+        actions.append(("teach", tr("chronicle.teach_page")))
+    evidence = references(archive, key)
+    title = tr("chronicle.references", count=len(evidence))
+    if evidence:
+        actions.insert(PAGE_SIZE - 1, ("references", title))
     if not actions:
         return False, None
     pick = choose(ctx, tr("chronicle.see"), actions)
     if pick is None:
         return False, None
-    if pick == len(links):
+    if pick == "teach":
         # Reopen the same page with its new link to the teacher's account.
         return choose_lesson(sim, ctx, archive, plans=plans), key
-    thread = links[pick]
+    if pick == "references":
+        return False, choose(ctx, title, reference_titles(world, archive, key, evidence))
+    thread = pick
     rows = [(k, tr("chronicle.entry", site=world.location_name(k.site_id), status=status(world, archive, k)))
             for k in thread.copies]
     return False, choose(ctx, thread_title(world, thread), rows)

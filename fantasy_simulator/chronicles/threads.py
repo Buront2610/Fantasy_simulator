@@ -24,6 +24,38 @@ class Thread:
     research: WorldEventRecord | None = None
 
 
+@dataclass(frozen=True)
+class Reference:
+    """Two field notes, one cited by the other. Their original tablets can be centuries apart."""
+
+    source: WorldEventRecord
+    reader: WorldEventRecord
+
+
+def references(archive: Archive, key: Key) -> list[Reference]:
+    """Trace the first citation in either direction for each pair of published texts."""
+    if key not in archive.published:
+        raise ValueError("Unpublished tablet")
+    # The final translation can cite the reader's own earlier notes. Those may
+    # contain the only surviving citation of another scholar's vocabulary.
+    notes = {step.record_id: step for page in archive.published for step in archive.notes[page]}
+    sources: dict[Key, Reference] = {}
+    uses: dict[Key, Reference] = {}
+    for reader in notes.values():
+        page = citation(reader)
+        for record_id in reader.render_params["chronicle"].get("citations", ()):
+            source = notes.get(record_id)
+            if source is None:
+                continue  # A word can be known while its original is still untranslated.
+            origin = citation(source)
+            if page != origin:
+                if page == key:
+                    sources.setdefault(origin, Reference(source, reader))
+                elif origin == key:
+                    uses.setdefault(page, Reference(source, reader))
+    return [*sources.values(), *uses.values()]
+
+
 def _people(event: WorldEventRecord) -> set[str]:
     if is_publication(event) and event.primary_actor_id:
         return {event.primary_actor_id}

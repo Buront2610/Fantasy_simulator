@@ -1,6 +1,10 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.references": "解読でつながった原板を開く（{count}件）",
+    "chronicle.cited": "参照した研究　{year}年の{name} ｜ {site}の{layer}年の板　{text}",
+    "chronicle.used_by": "この研究を使った人　{year}年の{name} ｜ {site}の{layer}年の板　{text}",
+    "chronicle.word_pair": "{title} ｜ 照合した語　{old} ↔ {new}",
     "event_type_migrant_speech": "旅人の名乗り",
     "event_type_word_taught": "古語の伝授",
     "chronicle.other_reading": "{year}年　{name}は{site}で出土した{layer}年の粘土板を解読した。",
@@ -203,7 +207,7 @@ CHRONICLES_JA = {
     "chronicle.text.rescue": "{place}で、{first}は{second}を救った。",
     "chronicle.text.survival": "{place}で、{first}は{second}に救われた。",
     "chronicle.text.birth": "{place}で、{person}が生まれた。",
-    "chronicle.text.death": "{place}に、{person}は没した。",
+    "chronicle.text.death": "{person}は{place}で没した。",
     "chronicle.text.closed": "{here}から{there}へ通じる道は閉ざされた。",
     "chronicle.text.open": "{here}から{there}へ通じる道は開かれた。",
     "chronicle.text.repair": "{person}は{here}から{there}への道を直した。",
@@ -213,6 +217,10 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.references": "Follow the research to other tablets ({count})",
+    "chronicle.cited": "Cited study by {name} in {year} · {site}, year {layer} · {text}",
+    "chronicle.used_by": "Used by {name} in {year} · {site}, year {layer} · {text}",
+    "chronicle.word_pair": "{title} · Compared {old} ↔ {new}",
     "event_type_migrant_speech": "Traveller’s introduction",
     "event_type_word_taught": "Ancient word taught",
     "chronicle.other_reading": "{year}  {name} translated a tablet from {layer} found at {site}.",
