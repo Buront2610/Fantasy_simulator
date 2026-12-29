@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Iterator
 from ..character_model.culture import local_culture
 from ..content.aethoria_customs import TRADITIONAL_SEATS
 from ..world_event.injury import DEATH_KINDS, death_subject, rescue_pair
+from ..world_language.teaching import Lesson
 
 if TYPE_CHECKING:
     from ..world import World
@@ -113,6 +114,11 @@ def _kin_seat(world: World, actor_id: str, site: str) -> str:
                  if rule.culture_key == actor.culture_key and rule.home_site_ids), "")
 
 
+def _lesson(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    lesson = Lesson(**event.render_params["lesson"])
+    yield Account(site, lesson.voice, lesson.bindings(_value(event, "name")))
+
+
 def _arrival(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
     if event.primary_actor_id and not event.secondary_actor_ids and "arrival_speech" in event.render_params:
         yield Account(site, "arrival", dict(person=_value(event, "name"), place=_place(world, site)))
@@ -196,6 +202,7 @@ WRITERS = {
     **dict.fromkeys(("marriage", "adventure_rescued", "dying_rescued"), _pair),
     **dict.fromkeys(("route_blocked", "route_reopened", "adventure_road_repaired"), _road),
     "migrant_speech": _arrival,
+    "word_taught": _lesson,
     "adventure_medicine_given": _pair,
     "adventure_medicine_missed": _pair,
     "location_renamed": _rename,

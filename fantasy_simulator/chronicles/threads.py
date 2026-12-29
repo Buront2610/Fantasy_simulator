@@ -23,7 +23,7 @@ class Thread:
 def _people(event: WorldEventRecord) -> set[str]:
     if is_publication(event) and event.primary_actor_id:
         return {event.primary_actor_id}
-    if event.kind in {"birth", "marriage", "migrant_speech", "adventure_road_repaired",
+    if event.kind in {"birth", "marriage", "migrant_speech", "word_taught", "adventure_road_repaired",
                       "adventure_medicine_given", "adventure_medicine_missed"}:
         return {person for person in (event.primary_actor_id, *event.secondary_actor_ids) if person}
     if pair := rescuers_and_patients(event):
@@ -77,6 +77,14 @@ def _reason(anchor: WorldEventRecord, other: WorldEventRecord) -> str | None:
     return None
 
 
+def _source_key(event: WorldEventRecord, publications: dict[str, Key]) -> Key | None:
+    if is_publication(event):
+        return citation(event)
+    if event.kind == "word_taught":
+        return publications.get(event.render_params["lesson"]["publication"])
+    return None
+
+
 def follow(archive: Archive, key: Key) -> list[Thread]:
     """An entry point requires an earned translation. Public history can point to other deposits.
 
@@ -86,6 +94,8 @@ def follow(archive: Archive, key: Key) -> list[Thread]:
     if key not in archive.published:
         raise ValueError("Unpublished tablet")
     source = archive.originals[key].event
+    publications = {p.record_id: k for k, p in archive.published.items()}
+    cited = _source_key(source, publications)
     links = []
     visited: set[str] = set()
     for item in archive.originals.values():
@@ -93,17 +103,18 @@ def follow(archive: Archive, key: Key) -> list[Thread]:
         if other.record_id in visited:
             continue
         visited.add(other.record_id)
-        if is_publication(source) and citation(source).source_id == other.record_id:
+        if cited and cited.source_id == other.record_id:
             # Cite precisely the text this interpreter actually read, not every other account of it.
-            links.append(Thread(other, "source", (citation(source),)))
+            links.append(Thread(other, "source", (cited,)))
             continue
-        reason = "interpreter" if is_publication(other) and citation(other) == key else _reason(source, other)
+        relation = "lesson" if other.kind == "word_taught" else "interpreter"
+        reason = relation if _source_key(other, publications) == key else _reason(source, other)
         if reason:
             others = tuple(Key(other.record_id, t.site_id) for t in other.tablets)
             copies = tuple(k for k in others if k != key)
             if copies:
                 links.append(Thread(other, reason, copies))
-    priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3, "arrival": 3}
+    priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3, "arrival": 3, "lesson": 3}
     return sorted(links, key=lambda t: (priority.get(t.reason, 4), t.event.year, t.event.month, t.event.day))
 
 

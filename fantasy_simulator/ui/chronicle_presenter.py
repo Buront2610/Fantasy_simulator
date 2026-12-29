@@ -123,6 +123,8 @@ def thread_title(world: World, thread: Thread) -> str:
     event = thread.event
     if thread.reason == "source":
         return tr("chronicle.origin", year=event.year, site=world.location_name(thread.copies[0].site_id))
+    if thread.reason == "lesson":
+        return tr("chronicle." + thread.reason, year=event.year, site=world.location_name(thread.copies[0].site_id))
     if thread.reason == "arrival":
         return tr("chronicle.arrival_link", year=event.year, site=world.location_name(thread.copies[0].site_id))
     if thread.reason == "interpreter":

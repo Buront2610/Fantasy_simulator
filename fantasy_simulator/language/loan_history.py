@@ -12,6 +12,23 @@ if TYPE_CHECKING:
     from .state import LanguageEvolutionRecord
 
 
+TEACHING = "word_taught"
+
+
+def donor_prefix(change: LanguageEvolutionRecord, index: int) -> int:
+    """Speech is contemporary. A word taught from a tablet cites the exact written stage."""
+    value = change.payload.get("source_cursor")
+    if change.cause_key != TEACHING:
+        if value is not None:
+            raise ValueError("Only a tablet can supply an earlier donor stage")
+        return index
+    if (change.kind != "borrowing" or not change.cause_event_id or not isinstance(value, str)
+            or not value.isascii() or not value.isdecimal() or len(value) > len(str(index))
+            or str(int(value)) != value or int(value) > index):
+        raise ValueError("Invalid written source cursor")
+    return int(value)
+
+
 @dataclass(frozen=True)
 class Loan:
     cursor: int
@@ -43,7 +60,7 @@ def loan_at(grammar: LanguageGrammar, cursor: int) -> Loan:
         raise ValueError("Expected a borrowing at the supplied history cursor")
     change = records[cursor - 1]
     data = change.payload
-    donor = grammar.history.stage(data["source_language_key"], cursor=cursor - 1)
+    donor = grammar.history.stage(data["source_language_key"], cursor=donor_prefix(change, cursor - 1))
     source = grammar.lexicon.lookup(donor, data["source_root_key"])
     if not donor.matches(data["source_stage_id"]) or source.surface != data["source_form"]:
         raise ValueError("Borrowing does not match its recorded source")
@@ -74,5 +91,5 @@ def transmission(grammar: LanguageGrammar, source: Lexeme, descendant: Lexeme, c
         chain.append(loan)
         if loan.carries(source):
             return tuple(reversed(chain))
-        word, cursor = loan.source, loan.cursor - 1
+        word, cursor = loan.source, donor_prefix(loan.change, loan.cursor - 1)
     return ()

@@ -14,6 +14,7 @@ from .chronicle_actions import choose, read_rubbing, request_dig
 from .chronicle_eras import follow_into_future, read_lineage, show_scribes
 from .chronicle_inquiries import choose_inquiry, has_inquiries
 from .chronicle_presenter import heading, show_page, status, thread_title
+from .chronicle_teaching import choose_lesson
 from .chronicle_words import entries, show_history
 from .screen_adventures import _resolve_pending_adventure_choice
 
@@ -146,6 +147,8 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         choices.append("lineage")
     if has_inquiries(archive, world.year):
         choices.append("inquiries")
+    if archive.published and not sim.get_pending_adventure_choices():
+        choices.append("teach")
     return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
 
 
@@ -158,6 +161,8 @@ def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
             return changed
         if section in {"watch", "decision"}:
             changed |= _watch(sim, ctx)
+        elif section == "teach":
+            changed |= choose_lesson(sim, ctx, archive)
         elif section == "fresh":
             _new_tablets(sim, ctx, archive)
         elif section == "inquiries":

@@ -10,6 +10,7 @@ from .chronology import Chronology, SoundEngine, Stage
 from .forks import compile_forks
 from .grammar_schema import MorphologyProfile, SyntaxProfile, UtteranceFrame
 from .lexeme import Lexeme, Lexicon
+from .loan_history import TEACHING
 from .state import LanguageEvolutionRecord
 from .utterance import GlossedToken, GlossedUtterance, GlossedWord
 
@@ -99,18 +100,29 @@ class LanguageGrammar:
 
     def borrowing(self, language_key: str, root_key: str, *, source_language: str, source_root: str,
                   year: int, overrides: Mapping[str, str] | None = None, cause_key: str = "",
-                  cause_event_id: str = "", cursor: int | None = None) -> LanguageEvolutionRecord:
-        """Borrow the attested donor form, never a pointer to the future donor."""
-        donor = self.lexeme(source_language, source_root, year=year, cursor=cursor)
+                  cause_event_id: str = "", cursor: int | None = None,
+                  source_cursor: int | None = None) -> LanguageEvolutionRecord:
+        """Use contemporary speech or the historical donor form attested by a tablet."""
+        if (source_cursor is not None) != (cause_key == TEACHING):
+            raise ValueError("A written source cursor requires a teaching event")
+        self.history.stage(language_key, year=year, cursor=cursor)
+        if source_cursor is not None:
+            limit = len(self.history.history) if cursor is None else cursor
+            if type(source_cursor) is not int or not 0 <= source_cursor <= limit:
+                raise ValueError("Invalid written source cursor")
+            if source_cursor and self.history.history[source_cursor - 1].year > year:
+                raise ValueError("Borrowing cannot predate the source")
+        prefix = cursor if source_cursor is None else source_cursor
+        donor = self.lexeme(source_language, source_root, year=year, cursor=prefix)
         if root_key not in self.lexicon.roots or language_key not in self.lexicon.languages:
             raise ValueError("Unknown borrowing target")
-        self.history.stage(language_key, year=year, cursor=cursor)
         shape = features.adapt(donor.surface, self.lexicon.inventory(source_language),
                                self.lexicon.inventory(language_key), overrides)
         return LanguageEvolutionRecord(
             year, language_key, kind="borrowing", cause_key=cause_key, cause_event_id=cause_event_id,
             payload={"root_key": root_key, "form": shape, "source_language_key": source_language,
-                     "source_root_key": source_root, "source_form": donor.surface, "source_stage_id": donor.stage_id},
+                     "source_root_key": source_root, "source_form": donor.surface, "source_stage_id": donor.stage_id,
+                     **({"source_cursor": str(source_cursor)} if source_cursor is not None else {})},
         )
 
     def distance(self, first: str, second: str, roots: Sequence[str] | None = None, *,

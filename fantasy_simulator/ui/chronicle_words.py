@@ -9,6 +9,7 @@ from ..chronicles.archive import Archive, Key, citation
 from ..chronicles.grammar import scribal_grammar
 from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
+from ..language.loan_history import TEACHING
 from ..language.word_history import changes_after, surviving_loans
 
 if TYPE_CHECKING:
@@ -21,10 +22,31 @@ def language(world: World, key: str) -> str:
     return next((item.display_name for item in languages if item.language_key == key), key)
 
 
+def _teaching_route(world: World, cursor: int) -> str:
+    change = world.language_evolution_history[cursor - 1]
+    lesson = world.get_event_by_id(change.cause_event_id)
+    publication = world.get_event_by_id(lesson.cause_event_ids[0]) if lesson else None
+    if not lesson or not publication:
+        raise ValueError("Missing teaching publication")
+    key = citation(publication)
+    original = world.get_event_by_id(key.source_id)
+    if not original:
+        raise ValueError("Missing source for a lesson")
+    data = change.payload
+    same = data["source_form"] == data["form"]
+    return tr("chronicle.taught_same" if same else "chronicle.taught_as",
+              year=change.year, speaker=lesson.render_params["name"], layer=original.year,
+              site=world.location_name(key.site_id), source=data["source_form"],
+              language=language(world, change.language_key), form=data["form"])
+
+
 def loan_route(world: World, transfers: Iterable[int]) -> str:
     parts = []
     for cursor in transfers:
         change = world.language_evolution_history[cursor - 1]
+        if change.cause_key == TEACHING:
+            parts.append(_teaching_route(world, cursor))
+            continue
         data = change.payload
         parts.append(tr("chronicle.loan_step", year=change.year,
                         donor=language(world, data["source_language_key"]), source=data["source_form"],
@@ -92,7 +114,8 @@ def show_history(world: World, archive: Archive, entry: Entry, ctx: UIContext) -
         old = change.before or tr("chronicle.lost")
         new = change.after or tr("chronicle.lost")
         if change.loan:
-            out.print_line(tr("chronicle.replaced", old=old, route=loan_route(world, [change.cursor])))
+            detail = loan_route(world, [change.cursor])
+            out.print_wrapped(tr("chronicle.replaced", old=old, route=detail) if change.before else detail)
         else:
             out.print_line(tr("chronicle.change." + change.kind, year=change.year, old=old, new=new))
     for current, route in surviving_loans(grammar, word, world.year):

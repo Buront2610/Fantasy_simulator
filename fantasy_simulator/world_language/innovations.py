@@ -15,6 +15,8 @@ from ..world_event.queries import recent_record, recent_records
 from .arrivals import earlier_arrival, repeated_arrival
 from .medicine import attested_exchange
 
+from .teaching import validate_lessons
+
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
     from ..world import World
@@ -111,6 +113,7 @@ def validate_world_language_history(world: World, definition: WorldDefinition) -
     """Check the history and its event sources against the same grammar snapshot."""
     history = world.language_evolution_history
     grammar = validate_language_history(definition, history, world.year)
+    validate_lessons(definition, grammar, world.event_records)
     if grammar is None:
         return
     changes = [(i, c) for i, c in enumerate(history)

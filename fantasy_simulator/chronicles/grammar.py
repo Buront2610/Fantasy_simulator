@@ -61,6 +61,8 @@ _CLAUSES = (
     _clause("repair", "repair", agent="$person", patient="road", patient_gen="$here",
             place="$there", adposition="toward"),
     _clause("reading", "read", agent="$person", patient="tablet", place="$findspot", adposition="from"),
+    _clause("revive", "teach", agent="$person", patient="$form", patient_adj="old"),
+    _clause("teach", "teach", agent="$person", patient="$form", place="$original", adposition="from"),
     _clause("rename", "become", theme="$old", patient="$new"),
     _clause("acquire", "take", agent="$ruler", patient="$place"),
     _clause("cede", "lose", agent="$ruler", patient="$place"),
@@ -72,7 +74,7 @@ FRAMES = {frame.frame_key: frame for frame in _CLAUSES}
 _VERBS = (
     "declare_war", "receive_war", "defeat", "fall_to", "end_war", "wed",
     "saved_by", "be_born", "repair", "become", "lose", "fight",
-    "give_remedy", "receive_remedy", "reach_too_late", "miss_remedy",
+    "give_remedy", "receive_remedy", "reach_too_late", "miss_remedy", "teach",
 )
 
 
