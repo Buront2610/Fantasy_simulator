@@ -48,6 +48,8 @@ def study_note(
     published = method not in {"trace", "reject"}
     words = reading.forms if published else {root: reading.forms[root] for root in known}
     proof = {} if reading.clues is None else {"clues": {k: c.to_dict() for k, c in reading.clues.items()}}
+    if reading.comparisons is not None:
+        proof["comparisons"] = {k: c.to_dict() for k, c in reading.comparisons.items()}
     return {**proof, "action": "study", **provenance(archive.originals[key], culture),
             "skills": skills, "cursor": cursor, "guess": guess, "method": method,
             "words": words, "published": published, "pattern": reading.pattern if published else None,

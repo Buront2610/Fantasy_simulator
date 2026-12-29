@@ -13,7 +13,8 @@ from ..world_event.rendering import render_event_record
 from .chronicle_actions import choose, read_rubbing, request_dig
 from .chronicle_eras import follow_into_future, read_lineage, show_scribes
 from .chronicle_inquiries import choose_inquiry, has_inquiries
-from .chronicle_presenter import dictionary, heading, show_page, status, thread_title
+from .chronicle_presenter import heading, show_page, status, thread_title
+from .chronicle_words import entries, show_history
 from .screen_adventures import _resolve_pending_adventure_choice
 
 if TYPE_CHECKING:
@@ -69,19 +70,23 @@ def _browse(sim: Simulator, ctx: UIContext, key: Key | None, reader: str | None 
 
 def _index(sim: Simulator, ctx: UIContext, archive: Archive, section: str) -> Key | None:
     if section == "words":
-        rows = dictionary(sim.world, archive)
-    else:
-        keys = list(archive.published if section == "read" else archive.unread())
-        grammar = scribal_grammar(sim.world)
-        rows = []
-        for key in reversed(keys):
-            title = heading(sim.world, archive, key)
-            item = archive.originals[key]
-            if section == "read":
-                text = read_text(grammar, item.tablet, item.event.year).translation(get_locale())
-            else:
-                text = item.tablet.surface
-            rows.append((key, f"{title}  ·  {text}"))
+        words = [(entry, entry.title) for entry in entries(sim.world, archive)]
+        selected = choose(ctx, tr("chronicle.words"), words)
+        if selected:
+            show_history(sim.world, archive, selected, ctx)
+            return selected.key
+        return None
+    keys = list(archive.published if section == "read" else archive.unread())
+    grammar = scribal_grammar(sim.world)
+    rows = []
+    for key in reversed(keys):
+        title = heading(sim.world, archive, key)
+        item = archive.originals[key]
+        if section == "read":
+            text = read_text(grammar, item.tablet, item.event.year).translation(get_locale())
+        else:
+            text = item.tablet.surface
+        rows.append((key, f"{title}  ·  {text}"))
     return choose(ctx, tr("chronicle." + section), rows)
 
 

@@ -34,7 +34,8 @@ def _verify_study(
     ):
         raise ValueError("Invalid reader languages")
     # Pre-comparative field notes record only forms, and used the earlier recognition rule.
-    reading = analyse(archive, key, grammar, skills, event.year, cursor, legacy="clues" not in note)
+    reading = analyse(archive, key, grammar, skills, event.year, cursor, legacy="clues" not in note,
+                      compare_texts="comparisons" in note)
     claim = study_note(archive, key, reading, skills, cursor, note.get("culture"), note.get("guess"))
     cited = sources(archive, key, claim)
     if not set(cited).issubset(event.cause_event_ids):

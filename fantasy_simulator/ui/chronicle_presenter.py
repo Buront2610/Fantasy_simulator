@@ -10,6 +10,7 @@ from ..chronicles.threads import Thread, follow, milestones
 from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
 from ..world_event.rendering import render_event_record
+from .chronicle_words import entries, language, loan_route, show_comparisons
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -23,11 +24,6 @@ if TYPE_CHECKING:
 def culture(world: World, key: str | None) -> str:
     entries = world._setting_bundle.world_definition.culture_entries()
     return next((e.display_name for e in entries if e.key == key), tr("chronicle.unknown"))
-
-
-def language(world: World, key: str) -> str:
-    languages = world._setting_bundle.world_definition.languages
-    return next((item.display_name for item in languages if item.language_key == key), key)
 
 
 def reader_label(world: World, actor: Character, origin: str) -> str:
@@ -76,15 +72,9 @@ def _show_clues(
         known = language(world, clue["language"])
         old, today = forms[root], clue["modern"]
         if clue["transfers"]:
-            parts = []
-            for cursor in clue["transfers"]:
-                change = world.language_evolution_history[cursor - 1]
-                data = change.payload
-                parts.append(tr("chronicle.loan_step", year=change.year,
-                                donor=language(world, data["source_language_key"]), source=data["source_form"],
-                                recipient=language(world, change.language_key), form=data["form"]))
+            route = loan_route(world, clue["transfers"])
             ctx.out.print_wrapped(tr("chronicle.clue." + clue["kind"], old=old, modern=today,
-                                     language=known, route="  ·  ".join(parts)))
+                                     language=known, route=route))
         else:
             pair = old if old == today else tr("chronicle.clue_pair", old=old, modern=today)
             groups.setdefault((clue["kind"], known), []).append(pair)
@@ -95,8 +85,13 @@ def _show_clues(
 def show_citations(world: World, archive: Archive, reading: Reading, ctx: UIContext) -> None:
     if reading.clues:
         _show_clues(world, reading.forms, {k: c.to_dict() for k, c in reading.clues.items()}, ctx)
+    if reading.comparisons:
+        show_comparisons(world, reading.forms, {k: p.to_dict() for k, p in reading.comparisons.items()}, ctx)
+    referenced = {proof.publication for proof in (reading.comparisons or {}).values()}
     seen = set()
     for record_id in reading.citations:
+        if record_id in referenced:
+            continue
         note = world.get_event_by_id(record_id)
         if not note:
             raise ValueError("Missing published field note")
@@ -152,6 +147,21 @@ def _show_arrival(world: World, item: Original, grammar: LanguageGrammar, ctx: U
                              word=change.payload["form"]))
 
 
+def _show_evidence(world: World, archive: Archive, key: Key, ctx: UIContext) -> None:
+    """Later turns cite the first reader's notes. Keep the original evidence visible."""
+    forms = archive.published[key].render_params["chronicle"]["words"]
+    clues: dict[str, dict[str, Any]] = {}
+    comparisons: dict[str, dict[str, Any]] = {}
+    for step in archive.notes[key]:
+        claim = step.render_params["chronicle"]
+        for root, clue in claim.get("clues", {}).items():
+            clues.setdefault(root, clue)
+        for root, proof in claim.get("comparisons", {}).items():
+            comparisons.setdefault(root, proof)
+    _show_clues(world, forms, clues, ctx)
+    show_comparisons(world, forms, comparisons, ctx)
+
+
 def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[Thread]:
     if key not in archive.published:
         raise ValueError("Missing publication")
@@ -166,9 +176,7 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
     out.print_success(tr("chronicle.translated", text=text.translation(get_locale())))
     if item.event.kind == "migrant_speech":
         _show_arrival(world, item, grammar, ctx)
-    publication = archive.published[key].render_params["chronicle"]
-    if clues := publication.get("clues"):
-        _show_clues(world, publication["words"], clues, ctx)
+    _show_evidence(world, archive, key, ctx)
     try:
         modern = read_text(grammar, item.tablet, world.year, modern=True).surface
     except DeletedRoot:
@@ -202,20 +210,4 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
 
 
 def dictionary(world: World, archive: Archive) -> list[tuple[Key, str]]:
-    grammar = scribal_grammar(world)
-    rows = []
-    for (lang, root, old), source in sorted(archive.words.items()):
-        note = world.get_event_by_id(source)
-        if note is None:
-            raise ValueError("Missing lexicon entry")
-        definition = grammar.lexicon.roots[root]
-        meaning = (definition.gloss_ja if get_locale() == "ja" else "") or definition.gloss_en
-        try:
-            modern = grammar.lexeme(lang, root, year=world.year).surface
-        except DeletedRoot:
-            modern = tr("chronicle.lost")
-        key = citation(note)
-        layer = archive.originals[key].event.year
-        rows.append((key, tr("chronicle.word", language=language(world, lang), gloss=meaning, old=old,
-                             layer=layer, new=modern, year=note.year, name=note.render_params["name"])))
-    return rows
+    return [(entry.key, entry.title) for entry in entries(world, archive)]

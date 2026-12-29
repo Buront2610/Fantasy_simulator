@@ -1,6 +1,12 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.match": "照合した語　{old} ↔ {year}年の原板にある {language} の {form}",
+    "chronicle.unchanged": "{year}年の記録から現在まで、{form} の語形は変わっていない。",
+    "chronicle.replaced": "{route}　この借用で、土地の古い語 {old} が置き換わった。",
+    "chronicle.change.sound": "{year}年　発音の変化　{old} → {new}",
+    "chronicle.change.lexical": "{year}年　新しい語への交代　{old} → {new}",
+    "chronicle.abroad": "{year}年　{old} は {language} にも伝わり、今は {new} と発音する。",
     "chronicle.migrant_speech": "{location}で、{name}は故郷の言葉で「旅人」を「{arrival_speech[form]}」と呼んだ。",
     "chronicle.arrival_link": "{year}年　{site}にも同じ言葉で「旅人」を名乗った人の記録がある",
     "chronicle.arrival_words": "{name}が使った「旅人」は {donor} の {word}。土地の書記は {recipient} で {local} と刻んだ。",
@@ -168,6 +174,12 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.match": "{old} matches {form} in a {language} text from {year}.",
+    "chronicle.unchanged": "{form} has kept its form since {year}.",
+    "chronicle.replaced": "{route}  The loan replaced the local term {old}.",
+    "chronicle.change.sound": "{year}  Sound change  {old} → {new}",
+    "chronicle.change.lexical": "{year}  A new term  {old} → {new}",
+    "chronicle.abroad": "{year}  {old} survives in {language} as {new}.",
     "chronicle.migrant_speech": "In {location}, {name} used the word “{arrival_speech[form]}” for traveller.",
     "chronicle.arrival_link": "{year}  Another arrival at {site} used the same word for traveller.",
     "chronicle.arrival_words": "{name} said {word} ({donor}) for traveller. The scribe wrote {local} ({recipient}).",

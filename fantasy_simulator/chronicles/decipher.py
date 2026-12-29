@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .archive import Archive, Key
+from .comparison import Comparison, compare
 from .grammar import read_text
 from .word_clues import WordClue, recognize
 
@@ -28,6 +29,7 @@ class Reading:
     choices: tuple[str, ...]
     answer: str
     clues: dict[str, WordClue] | None = None
+    comparisons: dict[str, Comparison] | None = None
 
     @property
     def unknown(self) -> tuple[str, ...]:
@@ -100,7 +102,7 @@ def _native_syntax(
 
 def _recognize(
     archive: Archive, key: Key, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int,
-    text: GlossedUtterance, legacy: bool,
+    text: GlossedUtterance, legacy: bool, references: dict[str, Comparison] | None,
 ) -> tuple[dict[str, str], list[str], list[str], dict[str, WordClue]]:
     original = archive.originals[key]
     tablet = original.tablet
@@ -120,12 +122,16 @@ def _recognize(
         elif previous := archive.words.get((language, root, word.surface)):
             citations.append(previous)
             known.append(root)
+        elif references is not None and (proof := compare(archive, grammar, word, tablet.cursor)):
+            references[root] = proof
+            citations.append(proof.publication)
+            known.append(root)
     return forms, known, citations, clues
 
 
 def analyse(
     archive: Archive, key: Key, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int,
-    *, legacy: bool = False,
+    *, legacy: bool = False, compare_texts: bool = True,
 ) -> Reading:
     if key not in archive.finds or key in archive.published:
         raise ValueError("A reading requires an excavated, unpublished tablet")
@@ -135,12 +141,16 @@ def analyse(
     text = read_text(grammar, tablet, original.event.year)
     syntax = grammar.syntax(language, year=original.event.year, cursor=tablet.cursor)
     pattern = syntax.clause_order + "/" + syntax.adposition
-    forms, known, citations, clues = _recognize(archive, key, grammar, skills, year, cursor, text, legacy)
+    parallel = _parallel(archive, key)
+    references: dict[str, Comparison] | None = {} if compare_texts and not legacy else None
+    forms, known, citations, clues = _recognize(
+        archive, key, grammar, skills, year, cursor, text, legacy, None if parallel else references,
+    )
     choices, answer = _role_question(text, tablet)
     native = _native_syntax(grammar, skills, syntax, language, year, cursor)
     if native and len(known) == len(forms):
         method = "fluent" if not citations else "lexicon"
-    elif parallel := _parallel(archive, key):
+    elif parallel:
         method = "parallel"
         citations = [parallel]
     elif len(known) < len(forms):
@@ -155,4 +165,4 @@ def analyse(
         choices = tuple(name for name in choices if name not in archive.rejected(key))
     return Reading(text, forms, tuple(known), syntax.clause_order, syntax.adposition, method,
                    tuple(dict.fromkeys(citations)), choices if method == "roles" else (), answer,
-                   None if legacy else clues)
+                   None if legacy else clues, references)
