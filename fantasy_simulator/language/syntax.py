@@ -15,13 +15,13 @@ from .naming import stable_seed
 class WordRequest:
     root: str
     features: tuple[str, ...] = ()
-    literal: bool = False
+    literal: str = ""
 
 
 def _slot(root: str, bindings: Mapping[str, str], features: tuple[str, ...] = ()) -> WordRequest:
     """All named slots are opaque forms, including places and modifiers."""
     if root.startswith("$"):
-        return WordRequest(require_key(bindings.get(root[1:]), root), literal=True)
+        return WordRequest(require_key(bindings.get(root[1:]), root), literal="name")
     return WordRequest(root, features)
 
 
@@ -67,7 +67,12 @@ def _noun_phrase(frame: UtteranceFrame, role: str, syntax: SyntaxProfile,
     features = (("PL",) if role in frame.plural else ()) + (("ACC",) if role == "patient" else ())
     phrase = [_slot(frame.roles[role], bindings, features)]
     if title := frame.roles.get(role + "_title"):
-        phrase.insert(0 if syntax.adjective_order == "adj_noun" else len(phrase), _slot(title, bindings))
+        pos = 0 if syntax.adjective_order == "adj_noun" else len(phrase)
+        phrase.insert(pos, _slot(title, bindings))
+        if quote := frame.roles.get(role + "_quote"):
+            # The visitor's word stays beside the local title, in either word order.
+            original = _slot(quote, bindings)
+            phrase.insert(pos + 1, WordRequest(f"‹{original.root}›", literal="quote"))
     if adj := frame.roles.get(role + "_adj"):
         phrase.insert(0 if syntax.adjective_order == "adj_noun" else len(phrase), _slot(adj, bindings))
     if gen := frame.roles.get(role + "_gen"):

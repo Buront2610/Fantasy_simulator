@@ -61,6 +61,15 @@ def _inscribe(
     key = "annals_" + account.voice
     if key + "_dose" in FRAMES and {"remedy", "with_tool"} <= grammar.lexicon.roots.keys():
         key += "_dose"
+    if key == "annals_arrival":
+        speech = event.render_params["arrival_speech"]
+        try:
+            local = grammar.lexeme(seed.language_key, "traveller", year=event.year)
+        except DeletedRoot:
+            return None
+        if speech["donor"] != seed.language_key and speech["form"] != local.surface:
+            key += "_quote"
+            account = replace(account, names={**account.names, "word": speech["form"]})
     frame = FRAMES[key]
     roots = {frame.predicate, *(r for r in frame.roles.values() if not r.startswith("$"))}
     if not roots <= grammar.lexicon.roots.keys():
@@ -99,14 +108,31 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
     return replace(event, tablets=tuple(originals.values())) if originals else event
 
 
+def _verify_arrival(
+    definition: WorldDefinition, grammar: LanguageGrammar, event: WorldEventRecord, tablet: Tablet,
+) -> None:
+    validate_arrival(definition, grammar, event)
+    data = event.render_params["arrival_speech"]
+    names = dict(tablet.names)
+    if (event.kind != "migrant_speech" or len(event.tablets) != 1 or tablet.site_id != event.location_id
+            or tablet.frame_key not in {"annals_arrival", "annals_arrival_quote"}
+            or names.get("person") != event.render_params.get("name") or tablet.language_key != data["recipient"]):
+        raise ValueError("Invalid record of an arrival")
+    if tablet.frame_key == "annals_arrival_quote":
+        title = grammar.lexeme(tablet.language_key, "traveller", cursor=tablet.cursor)
+        if (data["donor"] == tablet.language_key or names.get("word") != data["form"]
+                or title.surface == data["form"]):
+            raise ValueError("Unattested migrant quotation")
+
+
 def _verify(
     world: World, definition: WorldDefinition, grammar: LanguageGrammar,
     event: WorldEventRecord, tablet: Tablet, *, restoring: bool,
 ) -> Tablet:
     if not world.get_location_by_id(tablet.site_id):
         raise ValueError(f"Missing tablet site {tablet.site_id}")
-    if event.kind == "migrant_speech":
-        validate_arrival(definition, grammar, event)
+    if event.kind == "migrant_speech" or tablet.frame_key == "annals_arrival_quote":
+        _verify_arrival(definition, grammar, event, tablet)
     if event.kind in PUBLICATION_KINDS:
         if (not is_publication(event) or tablet.frame_key != "annals_reading"
                 or tablet.culture_key != event.render_params["chronicle"].get("culture")):

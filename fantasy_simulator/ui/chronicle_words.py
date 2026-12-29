@@ -58,7 +58,11 @@ def show_comparisons(
     world: World, forms: dict[str, str], proofs: dict[str, dict[str, Any]], ctx: UIContext,
 ) -> None:
     for root, proof in proofs.items():
-        ctx.out.print_wrapped(tr("chronicle.match", old=forms[root], year=proof["year"],
+        local = forms[root]
+        if quote := proof.get("target_quote"):
+            local = tr("chronicle.bilingual", title=local, word=quote)
+        label = "chronicle.quote_match" if proof.get("source_title") else "chronicle.match"
+        ctx.out.print_wrapped(tr(label, old=local, year=proof["year"], title=proof.get("source_title"),
                                  language=language(world, proof["language"]), form=proof["form"]))
         source = world.get_event_by_id(proof["publication"])
         if source is None:

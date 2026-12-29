@@ -1,0 +1,142 @@
+"""A traveller's quoted word survives even if nobody in town adopts it."""
+
+from copy import deepcopy
+from dataclasses import replace
+
+import pytest
+
+from fantasy_simulator.app.archaeology import preview, study
+from fantasy_simulator.chronicles.archive import Archive
+from fantasy_simulator.chronicles.grammar import FRAMES, scribal_grammar
+from fantasy_simulator.i18n import use_locale
+from fantasy_simulator.language.grammar_schema import UtteranceFrame
+from fantasy_simulator.language.state import LanguageEvolutionRecord as Change
+from fantasy_simulator.language.syntax import linearize
+from fantasy_simulator.simulation import Simulator
+from fantasy_simulator.ui.chronicle_presenter import show_citations, show_page
+from tests.test_adventure_decisions import _ctx
+from tests.test_chronicle_words import WOOD, _dig
+from tests.test_language_arrivals import CITY, KEEP, _arrive, _game
+
+
+def _two_sites():
+    sim = _game()
+    world = sim.world
+    visitor = _arrive(sim, 0, 1000, KEEP)
+    native = _arrive(sim, 1, 1010, WOOD)
+    assert not world.language_evolution_history
+    world.year = 1310
+    a, b = world.characters[:2]
+    left, right = _dig(sim, a, visitor), _dig(sim, b, native)
+    a.known_languages = {"aethic_common": 90}
+    b.known_languages = {"sindral": 90}
+    return sim, (left, a), (right, b)
+
+
+def test_the_quotation_stays_with_its_title_and_is_never_a_name_or_an_answer():
+    sim, (key, actor), _ = _two_sites()
+    original = Archive.current(sim.world).originals[key]
+    entry = original.event.render_params["arrival_speech"]
+    quote = "‹" + entry["form"] + "›"
+    grammar = scribal_grammar(sim.world)
+    assert quote in original.tablet.surface
+    frame = FRAMES[original.tablet.frame_key]
+    for order in ("adj_noun", "noun_adj"):
+        syntax = replace(grammar.syntax("aethic_common"), adjective_order=order)
+        words = linearize(frame, syntax, dict(original.tablet.names))
+        roots = [w.root for w in words]
+        assert roots.index(quote) == roots.index("traveller") + 1
+        assert words[roots.index(quote)].literal == "quote"
+    actor.known_languages = {"sindral": 35}
+    reading = preview(sim, key, actor.char_id)
+    assert reading.known == ("traveller",)
+    assert reading.clues["traveller"].kind == "quotation"
+    assert reading.unknown and quote not in reading.forms.values()
+    with use_locale("ja"):
+        ctx = _ctx()
+        show_citations(sim.world, Archive.current(sim.world), reading, ctx)
+        assert entry["form"] in ctx.out.text and reading.forms["traveller"] in ctx.out.text
+    for _ in range(5):
+        reading = preview(sim, key, actor.char_id)
+        if reading.choices:
+            assert len(reading.choices) == 2 and quote not in reading.choices
+            assert reading.infer_role() == actor.name
+        event = study(sim, key, actor.char_id, reading.infer_role())
+        if event.render_params["chronicle"]["published"]:
+            break
+    assert event.render_params["chronicle"]["published"]
+    assert Simulator.from_dict(sim.to_dict()).to_dict() == sim.to_dict()
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+@pytest.mark.parametrize("translate_local_first", [True, False])
+def test_a_published_bilingual_text_is_a_key_in_either_direction(locale, translate_local_first):
+    sim, local, native = _two_sites()
+    (source, reader), (key, other) = (local, native) if translate_local_first else (native, local)
+    other.known_languages = {}
+    assert not preview(sim, key, other.char_id).known
+    publication = study(sim, source, reader.char_id)
+    assert publication.render_params["chronicle"]["published"]
+    reading = preview(sim, key, other.char_id)
+    assert reading.known == ("traveller",) and reading.unknown
+    assert reading.citations == (publication.record_id,)
+    proof = reading.comparisons["traveller"]
+    assert bool(proof.source_title) == translate_local_first
+    assert bool(proof.target_quote) != translate_local_first
+    assert not proof.transfers
+    archive = Archive.current(sim.world)
+    quoted = archive.originals[local[0]].event.render_params["arrival_speech"]["form"]
+    with use_locale(locale):
+        ctx = _ctx()
+        show_citations(sim.world, archive, reading, ctx)
+        assert "‹" + quoted + "›" in ctx.out.text
+        first = study(sim, key, other.char_id)
+        for _ in range(5):
+            if key in Archive.current(sim.world).published:
+                break
+            study(sim, key, other.char_id, preview(sim, key, other.char_id).infer_role())
+        state = sim.to_dict()
+        restored = Simulator.from_dict(deepcopy(state)).world
+        ctx = _ctx()
+        show_page(restored, Archive.current(restored), key, ctx)
+        assert "‹" + quoted + "›" in ctx.out.text
+        note = next(e for e in state["world"]["event_records"] if e["record_id"] == first.record_id)
+        note["render_params"]["chronicle"]["comparisons"]["traveller"]["source_title"] = "unknown"
+        with pytest.raises(ValueError, match="Inconsistent tablet evidence"):
+            Simulator.from_dict(state)
+
+
+def test_no_translation_from_an_unpublished_quotation_or_an_unrelated_homograph():
+    sim, (source, speaker), (target, reader) = _two_sites()
+    world = sim.world
+    speaker.known_languages, reader.known_languages = {}, {}
+    partial = study(sim, source, speaker.char_id)
+    assert "traveller" in partial.render_params["chronicle"]["words"]
+    assert not preview(sim, target, reader.char_id).known
+    quoted = dict(Archive.current(world).originals[source].tablet.names)["word"]
+    world.language_evolution_history.append(Change(
+        world.year, "sindral", kind="lexical", payload={"root_key": "traveller", "form": quoted},
+    ))
+    # Start a fresh dig to exclude the first scholar's own notes.
+    fresh = _game()
+    e = _arrive(fresh, 0, 1000, KEEP)
+    fresh.world.year = 1310
+    fresh.world.language_evolution_history.extend(world.language_evolution_history)
+    actor = fresh.world.characters[0]
+    key = _dig(fresh, actor, e)
+    actor.known_languages = {"sindral": 90}
+    assert "traveller" not in preview(fresh, key, actor.char_id).known
+
+
+def test_the_quote_is_dropped_when_the_host_has_already_adopted_this_pronunciation():
+    sim = _game()
+    _arrive(sim, 0, 1000, KEEP)
+    wave = _arrive(sim, 1, 1030, CITY)
+    later = _arrive(sim, 2, 1060, KEEP)
+    assert "‹" in wave.tablets[0].surface
+    assert "‹" not in later.tablets[0].surface
+    assert later.tablets[0].frame_key == "annals_arrival"
+    with pytest.raises(ValueError):
+        UtteranceFrame("bad", "come", {"agent": "$person", "agent_quote": "$word"})
+    with pytest.raises(ValueError):
+        UtteranceFrame("bad", "come", {"agent": "$person", "agent_title": "traveller", "agent_quote": "road"})

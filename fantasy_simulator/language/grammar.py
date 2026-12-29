@@ -92,7 +92,7 @@ class LanguageGrammar:
         for word in syntax.linearize(frame, syntax.syntax_at(stage), values):
             if word.literal:
                 part = (word.root,)
-                tokens.append(GlossedToken(word.root, part, part, part, ("name",), part))
+                tokens.append(GlossedToken(word.root, part, part, part, (word.literal,), part))
             else:
                 tokens.extend(morphology.inflect(self.lexicon, stage, profile, word.root, word.features).tokens)
         return GlossedUtterance(language_key, frame.frame_key, year, tuple(tokens),

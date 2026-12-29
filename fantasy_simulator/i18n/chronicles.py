@@ -1,6 +1,9 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.quote_match": "照合した語　{old} ↔ {year}年の原板で {title} に添えられた {language} の ‹{form}›",
+    "chronicle.clue.quotation": "併記された旅人の言葉から判明（{language}）　{pairs}",
+    "chronicle.bilingual": "{title} ‹{word}›",
     "chronicle.taught_same": "{year}年　{speaker}が{layer}年の{site}の板から「{form}」を{language}に伝えた。",
     "chronicle.taught_as": "{year}年　{speaker}が{layer}年の{site}の板の「{source}」を{language}で「{form}」と教えた。",
     "chronicle.text.revive": "{person}は古い呼び名「{form}」を教えた。",
@@ -27,6 +30,7 @@ CHRONICLES_JA = {
     "chronicle.arrival_words": "{name}が使った「旅人」は {donor} の {word}。土地の書記は {recipient} で {local} と刻んだ。",
     "chronicle.arrival_adopted": "{year}年　別の旅人の証言と重なり、土地の呼び名が {old} から {word} に変わった。",
     "chronicle.text.arrival": "旅人{person}が{place}にやって来た。",
+    "chronicle.text.arrival_quote": "旅人{person}が{place}に来た。本人の言葉で旅人は「{word}」。",
     "chronicle.loan_step": "{year}年　{donor} {source} → {recipient} {form}",
     "chronicle.clue.native": "同じ言語の手掛かり（{language}）　{pairs}",
     "chronicle.clue.related": "近縁語の手掛かり（{language}）　{pairs}",
@@ -189,6 +193,9 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.quote_match": "{old} matches the {language} word ‹{form}› beside {title} on a tablet from {year}.",
+    "chronicle.clue.quotation": "Recognized through the traveller’s own words ({language})  {pairs}",
+    "chronicle.bilingual": "{title} ‹{word}›",
     "chronicle.taught_same": "{year}  {speaker} taught “{form}” in {language} from a {site} tablet of {layer}.",
     "chronicle.taught_as": "{year}  {speaker} taught “{source}” ({site}, {layer}) as “{form}” in {language}.",
     "chronicle.text.revive": "{person} taught the old word “{form}”.",
@@ -215,6 +222,7 @@ CHRONICLES_EN = {
     "chronicle.arrival_words": "{name} said {word} ({donor}) for traveller. The scribe wrote {local} ({recipient}).",
     "chronicle.arrival_adopted": "{year}  A second arrival helped {word} replace {old} in local speech.",
     "chronicle.text.arrival": "The traveller {person} came to {place}.",
+    "chronicle.text.arrival_quote": "{person} came to {place}, using “{word}” for traveller.",
     "chronicle.loan_step": "{year}  {donor} {source} → {recipient} {form}",
     "chronicle.clue.native": "Same language ({language})  {pairs}",
     "chronicle.clue.related": "Related language ({language})  {pairs}",

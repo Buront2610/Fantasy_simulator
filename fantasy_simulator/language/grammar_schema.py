@@ -26,7 +26,7 @@ SYNTAX_VALUES = {
 }
 ROLE_TYPES = {
     "agent": ("noun",), "theme": ("noun",), "patient": ("noun",),
-    "agent_title": ("noun",),
+    "agent_title": ("noun",), "agent_quote": (),
     "agent_adj": ("adj",), "theme_adj": ("adj",), "patient_adj": ("adj",),
     "agent_gen": ("noun",), "theme_gen": ("noun",), "patient_gen": ("noun",),
     "instrument": ("noun",), "instrument_adposition": ("particle",),
@@ -181,6 +181,10 @@ class UtteranceFrame:
             head = key.split("_")[0]
             if head not in self.roles or (key == "adposition" and "place" not in self.roles):
                 raise ValueError(f"Missing head for {key}")
+        if "agent_quote" in self.roles:
+            quote = self.roles["agent_quote"]
+            if "agent_title" not in self.roles or not quote.startswith("$") or len(quote) == 1:
+                raise ValueError("An apposed quotation requires a title and a literal binding")
         if any(k not in self.roles or k not in ("agent", "theme", "patient") for k in self.plural):
             raise ValueError("Invalid plural role")
 

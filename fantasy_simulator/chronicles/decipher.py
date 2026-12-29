@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .archive import Archive, Key
-from .comparison import Comparison, compare
+from .comparison import Comparison, compare, quotation
 from .grammar import read_text
 from .word_clues import WordClue, recognize
 
@@ -111,18 +111,22 @@ def _recognize(
     # sound changes, while an affixed surface may also contain boundary effects.
     words = {root: grammar.lexeme(language, root, year=original.event.year, cursor=tablet.cursor)
              for token in text.tokens for root in token.root_keys
-             if root != "name" and root in grammar.lexicon.roots}
+             if root not in ("name", "quote") and root in grammar.lexicon.roots}
     forms = {root: word.surface for root, word in words.items()}
     known, citations = [], []
     clues: dict[str, WordClue] = {}
     for root, word in words.items():
-        if clue := recognize(grammar, word, skills, year, cursor, tablet.cursor, legacy=legacy):
+        quote = None if legacy else quotation(grammar, original, root)
+        clue = recognize(grammar, word, skills, year, cursor, tablet.cursor, legacy=legacy)
+        if not clue and quote:
+            clue = quote.clue(grammar, skills, year, cursor)
+        if clue:
             clues[root] = clue
             known.append(root)
         elif previous := archive.words.get((language, root, word.surface)):
             citations.append(previous)
             known.append(root)
-        elif references is not None and (proof := compare(archive, grammar, word, tablet.cursor)):
+        elif references is not None and (proof := compare(archive, grammar, word, tablet.cursor, quote)):
             references[root] = proof
             citations.append(proof.publication)
             known.append(root)
