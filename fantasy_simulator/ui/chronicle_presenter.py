@@ -11,6 +11,7 @@ from ..chronicles.threads import Reference, Thread, follow, milestones
 from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
 from ..world_event.rendering import render_event_record
+from .chronicle_dialects import show_dialect
 from .chronicle_words import entries, language, loan_route, show_comparisons
 from .distress import show_message
 
@@ -231,6 +232,8 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
     out.print_success(tr("chronicle.translated", text=text.translation(get_locale())))
     if item.event.kind == "migrant_speech":
         _show_arrival(world, item, grammar, ctx)
+    dialect = item.event.render_params.get("arrival_speech", {}).get("dialect", {})
+    show_dialect(world, dialect.get("key", item.tablet.language_key), ctx)
     if "road_search" in item.event.render_params:
         show_message(world, grammar, item, ctx)
     _show_evidence(world, archive, key, ctx)

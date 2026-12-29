@@ -14,6 +14,7 @@ from ..rumor import generate_tracked_rumor_from_world_change
 from ..world_topology.connectivity import route_change_candidates
 from ..terrain import BIOME_TYPES
 from ..world_language import facade as world_language_facade
+from ..world_language.regional import local_language
 from ..world_arc.management import active_world_arcs, attach_record_to_arc, find_active_war_arc, last_arc_event_id
 from ..world_location.state import LocationState, clamp_state
 
@@ -142,7 +143,7 @@ def _rename_candidates(location: LocationState) -> list[str]:
 def _site_language_for_location(world: World, location_id: str) -> tuple[str, str]:
     for seed in world._setting_bundle.world_definition.site_seeds:
         if seed.location_id == location_id:
-            return seed.language_key, seed.region_type
+            return local_language(world, location_id), seed.region_type
     language = world.language_engine.resolve_language(region=location_id)
     return (language.language_key if language is not None else "", "")
 

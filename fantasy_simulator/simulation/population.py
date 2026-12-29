@@ -16,6 +16,7 @@ from ..world_actor.population import (
 )
 from ..world_language.arrivals import arrival_speech, arriving_languages, records_arrivals
 from ..world_language.innovations import apply_innovations
+from ..world_language.regional import settle
 from .calendar import annual_probability_to_fraction
 
 if TYPE_CHECKING:
@@ -189,8 +190,12 @@ def _record_speech(simulator: Any, actor: Character) -> None:
     if not speech:
         return
     params = dict(name=actor.name, location=world.location_name(actor.location_id), **speech)
+    data = speech["arrival_speech"]
+    causes = [data["earlier"], *data["dialect"]["barriers"]] if "dialect" in data else []
     event = simulator._record_world_event(
         tr("chronicle.migrant_speech", **params), summary_key="chronicle.migrant_speech", render_params=params,
         kind="migrant_speech", location_id=actor.location_id, primary_actor_id=actor.char_id, severity=1,
+        cause_event_ids=causes,
     )
+    settle(world, event, actor)
     apply_innovations(world, event, "")

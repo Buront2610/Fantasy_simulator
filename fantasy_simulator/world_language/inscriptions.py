@@ -12,6 +12,7 @@ from ..assets.models import Artifact
 from ..language.chronology import GENERATOR_VERSION
 from ..language.grammar import LanguageGrammar
 from ..language.utterance import GlossedUtterance
+from .regional import language_at
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -89,7 +90,8 @@ def inscribe_new_caches(world: World, draft: AssetLedger) -> None:
         # A custom frame may require authored names that a generated cache does not know.
         if any(root.startswith("$") for root in grammar.frames[frame].roles.values()):
             continue
-        text = grammar.utterance(seed.language_key, frame, year=world.year)
+        language = language_at(definition, grammar.history.history, site_id)
+        text = grammar.utterance(language, frame, year=world.year)
         draft.artifacts[item.artifact_id] = replace(
             item, creation_year=text.year, inscription=text.surface,
             inscription_language=text.language_key, inscription_stage=_reference(text),

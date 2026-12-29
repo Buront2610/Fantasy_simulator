@@ -9,6 +9,7 @@ from ..chronicles.archive import Original
 from ..chronicles.comparison import quotation
 from ..language.lexeme import DeletedRoot
 from ..language.loan_history import TEACHING
+from .regional import language_at
 
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
@@ -118,7 +119,8 @@ def _verify(
             or not isinstance(event.render_params.get("name"), str)):
         raise ValueError("Invalid teaching event")
     original = _source(events, event, data)
-    result = propose(grammar, original, data["root"], site.language_key, event.year, index,
+    target = language_at(definition, grammar.history.history, site.location_id, cursor=index)
+    result = propose(grammar, original, data["root"], target, event.year, index,
                      data["publication"], data["fluency"], event.record_id, quoted=data.get("quoted", False))
     if not result or result[0].to_dict() != data or result[1] != change:
         raise ValueError("The teaching does not match the attested word or its adaptation")

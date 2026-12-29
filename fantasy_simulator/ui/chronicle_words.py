@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 def language(world: World, key: str) -> str:
-    languages = world._setting_bundle.world_definition.languages
+    languages = world.language_engine.language_definitions
     return next((item.display_name for item in languages if item.language_key == key), key)
 
 

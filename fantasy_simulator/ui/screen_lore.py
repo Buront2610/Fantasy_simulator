@@ -8,6 +8,7 @@ from ..character_creator import CharacterCreator
 from ..content.setting_bundle import default_aethoria_bundle
 from ..i18n import tr, tr_term
 from ..world import World
+from .chronicle_dialects import show_dialect
 from .presenters import LanguagePresenter
 from .ui_context import UIContext, _default_ctx
 
@@ -56,6 +57,8 @@ def screen_world_lore(ctx: UIContext | None = None, *, world: World | None = Non
         for status in language_statuses:
             for line in LanguagePresenter.render_status(status):
                 out.print_line(line)
+            if world:
+                show_dialect(world, status["language_key"], ctx)
             out.print_line()
     ctx.inp.pause()
 

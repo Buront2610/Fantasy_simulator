@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..character_model.life_stages import LifeStages
+from ..character_model.life_stages import LifeStages, life_stages
+from ..world_language.regional import vernacular
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -25,9 +26,24 @@ def _present_parents(char: Character, world: World) -> list[Character]:
     return parents
 
 
-def _learn_languages(char: Character, parents: list[Character], stages: LifeStages) -> None:
+def _neighborhood(char: Character, world: World) -> str:
+    """A regional dialect can be learned from living adult speakers outside the household."""
+    site = world.character_presence_location_id(char)
+    if not site or not world._setting_bundle.world_definition.regional_annals:
+        return ""
+    key = vernacular(world.language_evolution_history, site, "")
+    if key and any(
+        adult is not char and adult.alive and adult.known_languages.get(key, 0) >= 35
+        and world.character_presence_location_id(adult) == site and life_stages(adult, world).mature(adult.age)
+        for adult in world.characters
+    ):
+        return key
+    return ""
+
+
+def _learn_languages(char: Character, parents: list[Character], stages: LifeStages, dialect: str) -> None:
     """Only accrue this year's portion. Returning parents do not backfill missed years."""
-    teaching: dict[str, int] = {}
+    teaching: dict[str, int] = {dialect: 90} if dialect else {}
     for parent in parents:
         for language, level in parent.known_languages.items():
             teaching[language] = max(teaching.get(language, 0), level)
@@ -46,7 +62,7 @@ def advance_childhood(char: Character, world: World, stages: LifeStages) -> dict
     if not stages.enabled or stages.mature(char.age - 1):
         return {}
     parents = _present_parents(char, world)
-    _learn_languages(char, parents, stages)
+    _learn_languages(char, parents, stages, _neighborhood(char, world))
     if char.skills or stages.stage(char.age) == "child":
         return {}
     # Stable ties must not depend on save key order or consume a simulation draw.

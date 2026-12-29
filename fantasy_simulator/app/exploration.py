@@ -15,6 +15,7 @@ from ..character_model.life_stages import can_depart, life_stages
 from ..simulation.adventure_transaction import restore_start_rng_on_failure
 from ..simulation.adventure_travel import TransportEstimate, estimate_transport
 from ..simulation.choice_estimates import OptionEstimate, first_work_estimate
+from ..world_language.regional import local_language
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -90,8 +91,7 @@ def _plan(
     sim: Simulator, leader: Character, site: LocationState, targets: tuple[str, ...], travel: TransportEstimate,
 ) -> ExplorationPlan:
     world = sim.world
-    seed = world.language_engine.world_definition.site_seed_by_id(site.id)
-    language = (seed.language_key if seed else None) or ""
+    language = local_language(world, site.id)
     # Both orders use the same skills. Preview the real arrival choices at today's conditions.
     run = exploration_run(leader, world, site, adventure_id="preview", sought_asset=targets[0])
     tick = sim.elapsed_days + 1

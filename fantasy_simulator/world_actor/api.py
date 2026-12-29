@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 from ..adventure.roles import validate_departure_stages
 from ..adventure.routing import validate_itinerary_references
 from ..character_model.culture import local_culture, validate_memberships
+from ..world_language.regional import vernacular
 from .index import (
     add_adventure as add_adventure_to_index,
     add_character as add_character_to_index,
@@ -115,7 +116,8 @@ class WorldActorMixin:
         identity = self.language_engine.resolve_language(race=character.race, region=home)
         skills: dict[str, int] = {}
         if seed and seed.language_key:
-            skills[seed.language_key] = 90
+            history = getattr(self, "language_evolution_history", ())
+            skills[vernacular(history, seed.location_id, seed.language_key)] = 90
         if identity is not None:
             skills.setdefault(identity.language_key, 45 if skills else 90)
         for group in definition.language_communities:

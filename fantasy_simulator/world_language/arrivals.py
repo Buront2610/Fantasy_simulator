@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from ..character_model.culture import local_culture
 from ..language.innovation_rules import MIGRATION_CONTACT
 from ..language.lexeme import DeletedRoot
+from .regional import founding, language_at, local_language
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -36,9 +37,8 @@ def arriving_languages(world: World, actor: Character) -> None:
     if native is None:
         return
     actor.known_languages = {native.language_key: 90}
-    site = definition.site_seed_by_id(actor.location_id)
-    if site and site.language_key:
-        actor.known_languages.setdefault(site.language_key, 45)
+    if language := local_language(world, actor.location_id):
+        actor.known_languages.setdefault(language, 45)
     for group in definition.language_communities:
         if group.is_lingua_franca:
             actor.known_languages.setdefault(group.language_key, 45)
@@ -68,11 +68,20 @@ def arrival_speech(world: World, actor: Character) -> dict[str, Any]:
         word = grammar.lexeme(donor, "traveller")
     except DeletedRoot:
         return {}
-    speech = dict(community=community, donor=donor, recipient=site.language_key, fluency=fluency,
-                  cursor=len(world.language_evolution_history), entry=word.introduced, form=word.surface)
-    previous = next((e for e in reversed(world.event_records)
-                     if _predecessor(e, world.year, actor.char_id, speech)), None)
-    return {"arrival_speech": {**speech, "earlier": previous.record_id if previous else ""}}
+    speech: dict[str, Any] = dict(
+        community=community, donor=donor, recipient=local_language(world, site.location_id), fluency=fluency,
+        cursor=len(world.language_evolution_history), entry=word.introduced, form=word.surface,
+    )
+    speech["earlier"] = ""
+    for event in reversed(world.event_records):
+        if not _predecessor(event, world.year, actor.char_id, speech):
+            continue
+        if not speech["earlier"]:
+            speech["earlier"] = event.record_id
+        if dialect := founding(world, site.location_id, speech, event):
+            speech.update(earlier=event.record_id, dialect=dialect)
+            break
+    return {"arrival_speech": speech}
 
 
 def validate_arrival(definition: WorldDefinition, grammar: LanguageGrammar, event: WorldEventRecord) -> None:
@@ -80,12 +89,15 @@ def validate_arrival(definition: WorldDefinition, grammar: LanguageGrammar, even
     site = definition.site_seed_by_id(event.location_id or "")
     if (not site or not site.language_key or not isinstance(data, dict) or not event.primary_actor_id
             or event.secondary_actor_ids or data.get("community") != local_culture(definition, site.location_id)
-            or data.get("recipient") != site.language_key or not isinstance(data.get("donor"), str)
+            or not isinstance(data.get("donor"), str)
             or data["donor"] not in grammar.lexicon.languages
             or type(data.get("fluency")) is not int or not 75 <= data["fluency"] <= 100
             or not isinstance(data.get("earlier"), str) or type(data.get("cursor")) is not int):
         raise ValueError("Invalid migrant language or destination")
     _validate_form(grammar, event.year, data)
+    language = language_at(definition, grammar.history.history, site.location_id, cursor=data["cursor"])
+    if data.get("recipient") != language:
+        raise ValueError("Invalid local language at arrival")
 
 
 def _validate_form(grammar: LanguageGrammar, year: int, data: dict[str, Any]) -> None:
@@ -113,4 +125,9 @@ def repeated_arrival(
             or prior.record_id != speech.get("earlier") or prior.record_id == event.record_id
             or not _predecessor(prior, event.year, event.primary_actor_id, speech)):
         return None
+    if "dialect" in speech:
+        dialect = speech["dialect"]
+        if not isinstance(dialect, dict) or not isinstance(dialect.get("key"), str):
+            raise ValueError("Malformed dialect of arrival")
+        return speech["donor"], dialect["key"]
     return speech["donor"], speech["recipient"]

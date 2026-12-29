@@ -12,6 +12,7 @@ from ..i18n import tr
 from ..language.lexeme import DeletedRoot
 from ..language.loan_history import TEACHING
 from ..simulation.study_day import study_day
+from ..world_language.regional import local_language
 from ..world_language.teaching import Lesson, propose
 from .archive_visits import available_readers
 
@@ -36,10 +37,9 @@ class Teaching:
 def _teachers(sim: Simulator) -> Iterator[tuple[Character, str, str, int]]:
     definition = sim.world._setting_bundle.world_definition
     for actor, site in available_readers(sim):
-        place = definition.site_seed_by_id(site)
-        if not place or not place.language_key or not local_culture(definition, site):
+        language = local_language(sim.world, site)
+        if not language or not local_culture(definition, site):
             continue
-        language = place.language_key
         skill = actor.known_languages.get(language, 0)
         if skill >= 35:
             yield actor, site, language, skill

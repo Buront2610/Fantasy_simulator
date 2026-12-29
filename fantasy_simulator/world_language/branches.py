@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 def register_daughter_language(
     world: World, *, parent_key: str, language_key: str, display_name: str,
     evolution_interval_years: int | None = None,
+    cause_key: str = "runtime_split", cause_event_id: str = "",
 ) -> LanguageEvolutionRecord:
     """Inherit the parent's history up to this call, not its future or its users.
 
@@ -31,6 +32,8 @@ def register_daughter_language(
     ):
         raise ValueError("Cannot date a language split without the history behind the legacy runtime cache")
     record = create_registration(parent, language_key, display_name, world.year, evolution_interval_years)
+    record.cause_key = cause_key
+    record.cause_event_id = cause_event_id
     next_history = [*world.language_evolution_history, record]
     validate_branch_dates(next_history, world.year)
     candidate = LanguageEngine(

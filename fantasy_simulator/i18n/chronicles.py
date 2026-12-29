@@ -64,6 +64,15 @@ CHRONICLES_JA = {
     "chronicle.change.lexical": "{year}年　新しい語への交代　{old} → {new}",
     "chronicle.abroad": "{year}年　{old} は {language} にも伝わり、今は {new} と発音する。",
     "chronicle.migrant_speech": "{location}で、{name}は故郷の言葉で「旅人」を「{arrival_speech[form]}」と呼んだ。",
+    "chronicle.dialect_news": "この土地では{dialect}が使われ始めた。",
+    "chronicle.dialect_origin": (
+        "{year}年、{site}で{parent}から{dialect}が分かれた。"
+        "{first}年の{earlier}、{year}年の{later}はともに{donor}の話者だった。"
+    ),
+    "chronicle.dialect_pass": "同じ言語を使う隣町への街道は{years}年以上、すべて閉じていた。",
+    "chronicle.dialect_border": "同じ言語を使う町へ直接通じる街道がなかった。",
+    "chronicle.dialect_speakers": "現在の話者は{count}人。そのうち{local}人が{site}にいる。",
+    "chronicle.dialect_order": "語順の変化　{before} → {after}　（S 主語、V 動詞、O 目的語と場所）",
     "chronicle.arrival_link": "{year}年　{site}にも同じ言葉で「旅人」を名乗った人の記録がある",
     "chronicle.arrival_words": "{name}が使った「旅人」は {donor} の {word}。土地の書記は {recipient} で {local} と刻んだ。",
     "chronicle.arrival_adopted": "{year}年　別の旅人の証言と重なり、土地の呼び名が {old} から {word} に変わった。",
@@ -294,6 +303,15 @@ CHRONICLES_EN = {
     "chronicle.change.lexical": "{year}  A new term  {old} → {new}",
     "chronicle.abroad": "{year}  {old} survives in {language} as {new}.",
     "chronicle.migrant_speech": "In {location}, {name} used the word “{arrival_speech[form]}” for traveller.",
+    "chronicle.dialect_news": "The community began using {dialect}.",
+    "chronicle.dialect_origin": (
+        "In {year}, {dialect} branched from {parent} in {site}. "
+        "Both {earlier} in {first} and {later} in {year} spoke {donor}."
+    ),
+    "chronicle.dialect_pass": "All roads to same-language neighbors were closed for at least {years} years.",
+    "chronicle.dialect_border": "No road led directly to another community speaking the same language.",
+    "chronicle.dialect_speakers": "{count} living speakers, including {local} in {site}.",
+    "chronicle.dialect_order": "Word order changed from {before} to {after} (S subject, V verb, O object and place).",
     "chronicle.arrival_link": "{year}  Another arrival at {site} used the same word for traveller.",
     "chronicle.arrival_words": "{name} said {word} ({donor}) for traveller. The scribe wrote {local} ({recipient}).",
     "chronicle.arrival_adopted": "{year}  A second arrival helped {word} replace {old} in local speech.",

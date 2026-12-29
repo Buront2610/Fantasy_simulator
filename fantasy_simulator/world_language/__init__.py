@@ -13,6 +13,7 @@ from ..language.forks import registration_keys
 from ..language.utterance import GlossedToken
 from ..language.state import LanguageEvolutionRecord, LanguageRuntimeState, LocationNameHistoryRecord
 from .innovations import apply_innovations
+from .regional import local_language
 
 if TYPE_CHECKING:
     from ..content.setting_bundle import WorldDefinition
@@ -311,7 +312,7 @@ def evolve_existing_endonyms(world: "World", record: LanguageEvolutionRecord) ->
     for seed in world._setting_bundle.world_definition.site_seeds:
         if seed.native_name.strip():
             continue
-        language_key = seed.language_key or _language_key_for_location(world, seed.location_id)
+        language_key = _language_key_for_location(world, seed.location_id)
         if language_key != record.language_key:
             continue
         site = world.get_location_by_id(seed.location_id)
@@ -440,9 +441,8 @@ def _apply_event_sound(
 def _language_key_for_world_event(world: Any, record: Any) -> str:
     location_id = _location_id_for_world_event(world, record)
     if isinstance(location_id, str) and location_id:
-        for seed in world._setting_bundle.world_definition.site_seeds:
-            if seed.location_id == location_id and seed.language_key:
-                return seed.language_key
+        if key := local_language(world, location_id):
+            return key
         language = world.language_engine.resolve_language(region=location_id)
         if language is not None:
             return language.language_key
@@ -561,8 +561,7 @@ def advance_world_languages_for_year(world: Any, year: int) -> None:
 
 
 def _language_key_for_location(world: Any, location_id: str) -> str:
-    for seed in world._setting_bundle.world_definition.site_seeds:
-        if seed.location_id == location_id and seed.language_key:
-            return seed.language_key
+    if key := local_language(world, location_id):
+        return key
     language = world.language_engine.resolve_language(region=location_id)
     return language.language_key if language is not None else ""

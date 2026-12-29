@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
 from ..language.grammar import LanguageGrammar
 from ..language.history_validation import validate_language_history
@@ -15,7 +15,7 @@ from ..language.state import LanguageEvolutionRecord
 from ..world_event.queries import recent_record, recent_records
 from .arrivals import earlier_arrival, repeated_arrival
 from .medicine import attested_exchange
-
+from .regional import language_at, validate_dialects
 from .teaching import validate_lessons
 
 if TYPE_CHECKING:
@@ -33,6 +33,7 @@ class _Context:
 
 def _contact(
     definition: WorldDefinition, event: WorldEventRecord, causes: list[WorldEventRecord],
+    history: Sequence[LanguageEvolutionRecord],
 ) -> _Context | None:
     """Only two attested endpoint languages qualify. Never use the lingua franca fallback."""
     params = event.render_params
@@ -52,8 +53,7 @@ def _contact(
         here, there = ends
         trigger = "road_repaired"
         break
-    languages = {s.location_id: s.language_key for s in definition.site_seeds}
-    recipient, donor = languages.get(here), languages.get(there)
+    recipient, donor = language_at(definition, history, here), language_at(definition, history, there)
     if not recipient:
         return None
     return _Context(trigger, recipient, donor if donor and donor != recipient else "")
@@ -62,11 +62,12 @@ def _contact(
 def _recorded_context(
     definition: WorldDefinition, events: dict[str, WorldEventRecord],
     event: WorldEventRecord, change: LanguageEvolutionRecord,
+    history: Sequence[LanguageEvolutionRecord],
 ) -> _Context:
     context: _Context | None
     if event.kind in SPOKEN_LOANS:
         if event.kind == MEDICINE_CONTACT:
-            exchange = attested_exchange(definition, event)
+            exchange = attested_exchange(definition, event, history)
         else:
             exchange = repeated_arrival(event, events.get(earlier_arrival(event)))
         if change.kind != "borrowing" or not exchange or change.payload.get("root_key") != SPOKEN_LOANS[event.kind]:
@@ -75,7 +76,7 @@ def _recorded_context(
         context = _Context(event.kind, recipient, donor)
     elif event.kind == "route_reopened":
         causes = [events[key] for key in event.cause_event_ids if key in events]
-        context = _contact(definition, event, causes)
+        context = _contact(definition, event, causes, history)
     else:
         if change.kind in ("syntax", "borrowing"):
             raise ValueError("Language innovation requires contact")
@@ -114,6 +115,7 @@ def validate_world_language_history(world: World, definition: WorldDefinition) -
     """Check the history and its event sources against the same grammar snapshot."""
     history = world.language_evolution_history
     grammar = validate_language_history(definition, history, world.year)
+    validate_dialects(definition, grammar, world.event_records)
     validate_lessons(definition, grammar, world.event_records)
     if grammar is None:
         return
@@ -131,7 +133,7 @@ def validate_world_language_history(world: World, definition: WorldDefinition) -
             raise ValueError("Language innovation has no matching event at that date")
         if change.cause_key not in TRIGGERS:
             continue
-        context = _recorded_context(definition, events, event, change)
+        context = _recorded_context(definition, events, event, change, history[:index])
         identity = (event.record_id, change.language_key, change.kind)
         if change.cause_key != context.trigger or identity in seen:
             raise ValueError("Language innovation conflicts with its trigger")
@@ -218,11 +220,11 @@ def _event_context(
         receipt = world.assets.operations.get(f"cargo:{mission}:deliver", {})
         if receipt.get("kind") != "medicine_used" or receipt.get("event_id") != stored.record_id:
             return None
-        exchange = attested_exchange(world._setting_bundle.world_definition, stored)
+        exchange = attested_exchange(world._setting_bundle.world_definition, stored, history)
         return _Context(MEDICINE_CONTACT, exchange[1], exchange[0]) if exchange else None
     if stored.kind == "route_reopened":
         causes = recent_records(world.event_records, stored.cause_event_ids)
-        return _contact(world._setting_bundle.world_definition, stored, causes)
+        return _contact(world._setting_bundle.world_definition, stored, causes, history)
     return _Context(stored.kind, language_key)
 
 

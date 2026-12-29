@@ -11,6 +11,7 @@ from ..character_model.culture import local_culture
 from ..language.lexeme import DeletedRoot
 from ..world_language.arrivals import validate_arrival
 from ..world_language.directions import verify_message
+from ..world_language.regional import language_at
 from .accounts import PUBLICATION_KINDS, WRITERS, Account, is_publication
 from .caravans import check_delivery, dispatch, journey_leg
 from .circulation import carry_copy
@@ -58,8 +59,8 @@ def _inscribe(
 ) -> Tablet | None:
     definition = world._setting_bundle.world_definition
     culture = local_culture(definition, account.site_id)
-    seed = definition.site_seed_by_id(account.site_id)
-    if not culture or not seed or not seed.language_key or not world.get_location_by_id(account.site_id):
+    language = language_at(definition, grammar.history.history, account.site_id)
+    if not culture or not language or not world.get_location_by_id(account.site_id):
         return None
     key = "annals_" + account.voice
     if key + "_dose" in FRAMES and {"remedy", "with_tool"} <= grammar.lexicon.roots.keys():
@@ -67,10 +68,10 @@ def _inscribe(
     if key == "annals_arrival":
         speech = event.render_params["arrival_speech"]
         try:
-            local = grammar.lexeme(seed.language_key, "traveller", year=event.year)
+            local = grammar.lexeme(language, "traveller", year=event.year)
         except DeletedRoot:
             return None
-        if speech["donor"] != seed.language_key and speech["form"] != local.surface:
+        if speech["donor"] != language and speech["form"] != local.surface:
             key += "_quote"
             account = replace(account, names={**account.names, "word": speech["form"]})
     frame = FRAMES[key]
@@ -78,7 +79,7 @@ def _inscribe(
     if not roots <= grammar.lexicon.roots.keys():
         return None
     try:
-        text = grammar.utterance(seed.language_key, frame, year=event.year, bindings=account.names)
+        text = grammar.utterance(language, frame, year=event.year, bindings=account.names)
     except DeletedRoot:
         return None
     surface = spell_names(grammar, text).surface
@@ -103,7 +104,15 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
                 if len(result.tablets) == 2:
                     return result
         return event
-    return _deposit(world, event)
+    result = _deposit(world, event)
+    if event.kind == "migrant_speech" and not result.tablets:
+        # A lost root can prevent the founding inscription. Do not announce
+        # a new dialect (or leave a pending split in an otherwise valid save).
+        speech = event.render_params.get("arrival_speech")
+        if isinstance(speech, dict) and "dialect" in speech:
+            spoken = {k: v for k, v in speech.items() if k != "dialect"}
+            return replace(result, render_params={**event.render_params, "arrival_speech": spoken}, cause_event_ids=[])
+    return result
 
 
 def _deposit(world: World, event: WorldEventRecord) -> WorldEventRecord:
@@ -157,8 +166,8 @@ def _verify(
         if (not is_publication(event) or tablet.frame_key != "annals_reading"
                 or tablet.culture_key != event.render_params["chronicle"].get("culture")):
             raise ValueError("Invalid commemoration of a reading")
-    seed = definition.site_seed_by_id(tablet.site_id)
-    if (not seed or seed.language_key != tablet.language_key
+    local = language_at(definition, grammar.history.history, tablet.site_id, cursor=tablet.cursor)
+    if (not local or local != tablet.language_key
             or local_culture(definition, tablet.site_id) != tablet.culture_key):
         raise ValueError(f"Unknown tablet community at {tablet.site_id}")
     clause = bound_clause(grammar, tablet, event.year)
