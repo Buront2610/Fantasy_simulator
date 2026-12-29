@@ -12,6 +12,17 @@ if TYPE_CHECKING:
     from ..world import World
 
 
+def inscribed_name(world: World, site: str) -> str:
+    """Use the contemporary endonym until an actual renaming supersedes it."""
+    location = world.get_location_by_id(site)
+    if location is None:
+        return ""
+    seed = world._setting_bundle.world_definition.site_seed_by_id(site)
+    if seed and location.canonical_name == seed.name:
+        return world.location_endonym(site) or seed.name
+    return location.canonical_name
+
+
 @dataclass(frozen=True)
 class ToponymComponent:
     """A display-facing piece of a location-name explanation."""

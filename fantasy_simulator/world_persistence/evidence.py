@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..adventure.road_search import validate_road_searches
 from ..assets.persistence import validate_asset_references
 from ..chronicles.writing import validate_tablets
 from ..world_arc.evidence import validate_world_arcs
@@ -24,3 +25,4 @@ def validate_world_evidence(world: World, *, characters: bool, restoring: bool =
                    for run in (*world.active_adventures, *world.completed_adventures))):
         validate_studies(world, records, characters=characters)
     validate_tablets(world, characters=characters, restoring=restoring)
+    validate_road_searches(world, records)

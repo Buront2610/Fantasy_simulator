@@ -26,6 +26,7 @@ class AdventureObjective:
     sought_asset: str | None = None
     study_estate: str | None = None
     excavation_id: str | None = None
+    first_exit_id: str | None = None
 
     @property
     def work_pace(self) -> str:
@@ -38,7 +39,7 @@ class AdventureObjective:
         if self.status not in ("active", "rescued", "completed", "failed", "invalidated"):
             raise ValueError("Unknown objective status")
         for value in (self.target_id, self.source_adventure_id, self.evidence_event_id, self.reason,
-                      self.study_root, self.study_recovery, self.study_estate, self.excavation_id):
+                      self.study_root, self.study_recovery, self.study_estate, self.excavation_id, self.first_exit_id):
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError("Objective references must be nonempty strings")
         if (self.purpose == "rescue") != (self.target_id is not None):
@@ -56,6 +57,8 @@ class AdventureObjective:
         self._validate_manifest()
 
     def _validate_search(self) -> None:
+        if self.first_exit_id and (self.purpose != "rescue" or not self.evidence_event_id):
+            raise ValueError("Choosing a road requires a rescue report")
         if self.excavation_id is not None and (
             self.sought_asset or self.purpose != "explore" or self.status == "rescued"
             or self.source_adventure_id or self.evidence_event_id or not self.excavation_id.strip()
@@ -82,6 +85,8 @@ class AdventureObjective:
 
     def to_dict(self) -> dict:
         result = asdict(self)
+        if self.first_exit_id is None:
+            result.pop("first_exit_id")
         if self.excavation_id is None:
             result.pop("excavation_id")
         if self.sought_asset is None:

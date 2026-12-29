@@ -4,6 +4,7 @@ from typing import Any
 
 from ..adventure.objective import AdventureObjective, default_objective
 from ..adventure.rescue import RESCUE_PACE, rescue_dispatch
+from ..adventure.road_search import check_exit, search_days
 from ..adventure.roles import choose_companions
 from ..character_model.life_stages import can_depart
 from ..world_event.injury import injury_patient, last_patient_events
@@ -119,6 +120,9 @@ def rescue_dispatch_params(world: Any, run: Any) -> dict[str, Any]:
         if event is None or injury_patient(event) != goal.target_id or event.location_id != run.destination:
             raise ValueError("Rescue evidence does not identify this patient and site")
         params["cause_event_id"] = event.record_id
+        if goal.first_exit_id:
+            check_exit(event, goal.first_exit_id)
+            params.update(first_exit_id=goal.first_exit_id, search_days=search_days(run.schedule.interval_days))
     return params
 
 
@@ -194,14 +198,19 @@ def try_start_rescue(simulator: Any, candidates: list[Any]) -> bool:
 
 
 def dispatch_rescue(sim: Any, members: list[Any], target: Any, evidence: str | None,
-                    *, requested: bool = False) -> Any:
+                    *, requested: bool = False, first_exit_id: str | None = None) -> Any:
     from ..adventure import AdventureRun, generate_adventure_id
 
+    if first_exit_id is not None:
+        if not requested or not evidence or not search_days(sim._adventure_interval()):
+            raise ValueError("Road search requires a player order and time to search")
+        check_exit(sim.world.get_event_by_id(evidence), first_exit_id)
     leader = members[0]
     run = AdventureRun(leader.char_id, leader.name, leader.location_id, target.location_id,
                        sim.world.year, adventure_id=generate_adventure_id(sim.id_rng),
                        member_ids=[member.char_id for member in members],
                        objective=AdventureObjective("rescue", RESCUE_PACE, target.char_id,
-                                                    target.active_adventure_id, evidence))
+                                                    target.active_adventure_id, evidence,
+                                                    first_exit_id=first_exit_id))
     sim._commit_adventure_start(run, members, requested=requested)
     return run

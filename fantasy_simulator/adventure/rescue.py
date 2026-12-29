@@ -26,6 +26,8 @@ def _fact(world: Any, run: Any, kind: Any, reason: str = "") -> AdventureStepRes
         location_id=run.itinerary.current_site_id, severity=3 if kind == "adventure_rescued" else 1,
     )
     fact = result.facts[0]
+    if kind == "adventure_rescued" and goal.first_exit_id and world.road_search:
+        fact = replace(fact, render_params={**fact.render_params, "road_search": world.road_search})
     roles = {**fact.render_params["participant_roles"], target.char_id: "rescue_target"}
     fact = replace(fact, secondary_actor_ids=tuple(dict.fromkeys([*fact.secondary_actor_ids, target.char_id])),
                    cause_event_ids=tuple(dict.fromkeys([*fact.cause_event_ids,

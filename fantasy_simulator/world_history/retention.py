@@ -104,7 +104,7 @@ def _compact_event_records(world: Any, *, max_records: int, recent_years: int) -
 
 
 def _is_required_record(record: WorldEventRecord) -> bool:
-    if record.tablets or "chronicle" in record.render_params:
+    if record.tablets or not {"chronicle", "distress", "first_exit_id", "road_search"}.isdisjoint(record.render_params):
         return True
     if record.kind in _ESSENTIAL_EVENT_KINDS or record.kind.startswith(_ESSENTIAL_KIND_PREFIXES):
         return True

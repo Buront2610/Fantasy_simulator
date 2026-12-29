@@ -9,6 +9,7 @@ from ..character_model.culture import local_culture
 from ..content.aethoria_customs import TRADITIONAL_SEATS
 from ..world_event.injury import DEATH_KINDS, death_subject, rescue_pair
 from ..world_language.teaching import Lesson
+from ..world_location.names import inscribed_name
 
 if TYPE_CHECKING:
     from ..world import World
@@ -25,16 +26,6 @@ class Account:
 def _value(event: WorldEventRecord, key: str) -> str:
     value = event.render_params.get(key)
     return value if isinstance(value, str) and value.strip() else ""
-
-
-def _place(world: World, site: str) -> str:
-    location = world.get_location_by_id(site)
-    if location is None:
-        return ""
-    seed = world._setting_bundle.world_definition.site_seed_by_id(site)
-    if seed and location.canonical_name == seed.name:
-        return world.location_endonym(site) or seed.name
-    return location.canonical_name
 
 
 def _seat(world: World, faction: str) -> str:
@@ -59,7 +50,7 @@ def _war(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
     left, right = _seat(world, _value(event, a)), _seat(world, _value(event, b))
     if not left or not right or left == right:
         return
-    x, y, place = _place(world, left), _place(world, right), _place(world, site)
+    x, y, place = inscribed_name(world, left), inscribed_name(world, right), inscribed_name(world, site)
     yield Account(left, first, dict(first=x, second=y, place=place))
     yield Account(right, second, dict(first=y, second=x, place=place))
     # The town witnessed the clash. It need not endorse either claim to victory.
@@ -70,10 +61,10 @@ def _war(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
 
 
 def _government(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
-    place = _place(world, site)
+    place = inscribed_name(world, site)
     for key, verb in (("new_faction_id", "acquire"), ("old_faction_id", "cede")):
         seat = _seat(world, _value(event, key))
-        if seat and (name := _place(world, seat)):
+        if seat and (name := inscribed_name(world, seat)):
             yield Account(seat, verb, dict(ruler=name, place=place))
             yield Account(site, verb, dict(ruler=name, place=place))
 
@@ -99,7 +90,7 @@ def _road(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]
     if not isinstance(right, str) or left == right or site not in (left, right):
         return
     for here, there in ((left, right), (right, left)):
-        yield Account(here, verb, dict(here=_place(world, here), there=_place(world, there), **extra))
+        yield Account(here, verb, dict(here=inscribed_name(world, here), there=inscribed_name(world, there), **extra))
 
 
 def _kin_seat(world: World, actor_id: str, site: str) -> str:
@@ -121,7 +112,7 @@ def _lesson(world: World, event: WorldEventRecord, site: str) -> Iterator[Accoun
 
 def _arrival(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
     if event.primary_actor_id and not event.secondary_actor_ids and "arrival_speech" in event.render_params:
-        yield Account(site, "arrival", dict(person=_value(event, "name"), place=_place(world, site)))
+        yield Account(site, "arrival", dict(person=_value(event, "name"), place=inscribed_name(world, site)))
 
 
 def _life(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
@@ -134,7 +125,7 @@ def _life(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]
         label, verb = ("loser" if event.kind == "battle_fatal" else "name"), "death"
     if not subject:
         return
-    names = dict(person=_value(event, label), place=_place(world, site))
+    names = dict(person=_value(event, label), place=inscribed_name(world, site))
     yield Account(site, verb, names)
     yield Account(_kin_seat(world, subject, site), verb, names)
 
@@ -172,7 +163,7 @@ def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]
             x, y = _value(event, "rescuer"), _value(event, "name")
     if not a or not b or a == b:
         return
-    place = _place(world, site)
+    place = inscribed_name(world, site)
     yield Account(_kin_seat(world, a, site), normal, dict(first=x, second=y, place=place))
     yield Account(_kin_seat(world, b, site), reverse, dict(first=y, second=x, place=place))
     yield Account(site, normal, dict(first=x, second=y, place=place))
@@ -192,7 +183,7 @@ def _reading(world: World, event: WorldEventRecord, site: str) -> Iterator[Accou
     if event.primary_actor_id and is_publication(event):
         home = _kin_seat(world, event.primary_actor_id, site)
         findspot = event.render_params["chronicle"]["site_id"]
-        yield Account(home, "reading", dict(person=_value(event, "name"), findspot=_place(world, findspot)))
+        yield Account(home, "reading", dict(person=_value(event, "name"), findspot=inscribed_name(world, findspot)))
 
 
 WRITERS = {

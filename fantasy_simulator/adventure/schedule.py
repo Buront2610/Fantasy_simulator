@@ -83,10 +83,10 @@ class AdventureSchedule:
         self.provisions = self.remaining_provisions(tick, members)
         self.last_tick = tick
 
-    def plan_next(self, state: str, tick: int) -> None:
+    def plan_next(self, state: str, tick: int, *, search_saved: int = 0) -> None:
         duration = 1 if state == "waiting_for_choice" else self.interval_days
         if state == "exploring":
-            duration = work_duration(duration, self.segment_mode)
+            duration = max(1, work_duration(duration, self.segment_mode) - search_saved)
         self.next_step_tick = tick + duration
         if state not in ("returning", "resolved"):
             self.next_step_tick = min(self.next_step_tick, max(tick + 1, self.deadline_tick))

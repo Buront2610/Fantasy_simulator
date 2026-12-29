@@ -17,6 +17,7 @@ from ..simulation.adventure_objectives import current_injuries, dispatch_rescue
 from ..simulation.adventure_transaction import restore_start_rng_on_failure
 from ..simulation.adventure_travel import route_duration
 from ..simulation.roadwork import outward_shortcut
+from .distress import DistressMessage, read_message
 from .inscription_studies import possible_rescue_words
 
 if TYPE_CHECKING:
@@ -73,9 +74,15 @@ class RescueCall:
     site_id: str
     plans: tuple[RescuePlan, ...]
     blocked: str | None
+    message: DistressMessage | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {**vars(self), "plans": [plan.to_dict() for plan in self.plans]}
+        result = {**vars(self), "plans": [plan.to_dict() for plan in self.plans]}
+        if self.message:
+            result["message"] = self.message.to_dict()
+        else:
+            result.pop("message")
+        return result
 
 
 def _can_lead(world: World, actor: Character, patient: Character) -> bool:
@@ -164,7 +171,8 @@ def _call(
     if words := possible_rescue_words(world, patient, {p.leader_id for p in plans}):
         plans = [replace(plan, possible_words=words.get(plan.leader_id, 0)) for plan in plans]
     plans.sort(key=lambda plan: (plan.treatment_day, plan.leader_id))
-    return RescueCall(report_id, patient.char_id, site, tuple(plans), None if plans else blocked)
+    return RescueCall(report_id, patient.char_id, site, tuple(plans), None if plans else blocked,
+                      read_message(sim, report_id, plans))
 
 
 def rescue_calls(sim: Simulator) -> list[RescueCall]:
@@ -183,11 +191,11 @@ def rescue_calls(sim: Simulator) -> list[RescueCall]:
 
 
 @restore_start_rng_on_failure
-def start_rescue(sim: Simulator, plan: RescuePlan) -> AdventureRun:
+def start_rescue(sim: Simulator, plan: RescuePlan, *, first_exit_id: str | None = None) -> AdventureRun:
     """Recheck evidence, availability and the itinerary before consuming an adventure id."""
     if (not isinstance(plan, RescuePlan) or not plan.has_integer_estimates()
             or not any(plan in call.plans for call in rescue_calls(sim))):
         raise ValueError("Unknown or stale rescue plan")
     leader = sim.world.get_character_by_id(plan.leader_id)
     target = sim.world.get_character_by_id(plan.target_id)
-    return dispatch_rescue(sim, [leader], target, plan.report_id, requested=True)
+    return dispatch_rescue(sim, [leader], target, plan.report_id, requested=True, first_exit_id=first_exit_id)

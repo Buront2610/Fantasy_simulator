@@ -31,7 +31,7 @@ _FACTS = frozenset({
     "winner_faction_id", "loser_faction_id", "aggressor_faction_id", "target_faction_id",
     "new_faction_id", "old_faction_id", "old_name", "new_name", "from_location_id", "to_location_id",
     "route_id", "repair", "name", "target", "target_id", "child_id", "child", "name1", "name2", "rescuer", "loser",
-    "chronicle", "medicine_speech", "arrival_speech", "lesson",
+    "chronicle", "medicine_speech", "arrival_speech", "lesson", "road_search",
 })
 
 

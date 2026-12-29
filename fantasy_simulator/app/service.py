@@ -142,14 +142,15 @@ class FantasyAppService:
         calls = rescue_calls(self._simulator)
         if name == "get_rescue_calls":
             return {"calls": [call.to_dict() for call in calls]}
-        if set(command) != {"command", "plan"} or not isinstance(command["plan"], dict):
+        if (set(command) - {"first_exit_id"} != {"command", "plan"} or not isinstance(command["plan"], dict)
+                or ("first_exit_id" in command and not isinstance(command["first_exit_id"], str))):
             raise ValueError("Expected a rescue plan")
         requested = command["plan"]
         plans = (p for call in calls for p in call.plans)
         plan = next((p for p in plans if _matches_offer(p.to_dict(), requested)), None)
         if plan is None:
             raise ValueError("Stale or invalid rescue plan")
-        run = start_rescue(self._simulator, plan)
+        run = start_rescue(self._simulator, plan, first_exit_id=command.get("first_exit_id"))
         return {"adventure_id": run.adventure_id}
 
     def _watch(self, name: str, command: Mapping[str, Any]) -> dict[str, Any]:

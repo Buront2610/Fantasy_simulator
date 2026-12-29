@@ -23,6 +23,7 @@ from ..world_language.estates import estate_page
 from ..world_language.medicine import bedside_speech
 from ..adventure.routing import capture_travel_network, validate_itinerary_references
 from ..adventure.rescue import finalize_objective, reassess_rescue
+from ..adventure.road_search import road_search
 from ..adventure.roadwork import abandon_stale_order, still_closed
 from .adventure_objectives import rescue_source_run
 from .choice_receipts import ChoiceReceipt, ChoiceRequest
@@ -61,6 +62,7 @@ class AdventureDraftWorld:
         previous_run = world.get_adventure_by_id(source_id) if source_id else None
         self.rescue_origin = previous_run.origin if previous_run is not None else None
         self.travel_network = capture_travel_network(world) if run.itinerary is not None else None
+        self.road_search = road_search(world, run)
         self.archive_source = visit_source(world, run)
         self.dig_source = dig_source(world, run) if run.state == "exploring" else None
         self.estate_page = (estate_page(world, self.archive_source, run.character_id)
@@ -259,7 +261,8 @@ def _plan_following_steps(draft: AdventureDraftWorld, tick: int) -> None:
         plan_departure(draft.travel_network, source, tick,
                        members=[draft.get_character_by_id(mid) for mid in source.member_ids])
     if draft.run.schedule is not None:
-        draft.run.schedule.plan_next(draft.run.state, tick)
+        saved = draft.road_search["saved"] if draft.road_search else 0
+        draft.run.schedule.plan_next(draft.run.state, tick, search_saved=saved)
         plan_departure(draft.travel_network, draft.run, tick,
                        members=[draft.get_character_by_id(mid) for mid in draft.run.member_ids])
 

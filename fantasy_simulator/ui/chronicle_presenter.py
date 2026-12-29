@@ -12,6 +12,7 @@ from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
 from ..world_event.rendering import render_event_record
 from .chronicle_words import entries, language, loan_route, show_comparisons
+from .distress import show_message
 
 if TYPE_CHECKING:
     from ..character import Character
@@ -191,6 +192,8 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
     out.print_success(tr("chronicle.translated", text=text.translation(get_locale())))
     if item.event.kind == "migrant_speech":
         _show_arrival(world, item, grammar, ctx)
+    if "road_search" in item.event.render_params:
+        show_message(world, grammar, item, ctx)
     _show_evidence(world, archive, key, ctx)
     try:
         modern = read_text(grammar, item.tablet, world.year, modern=True).surface

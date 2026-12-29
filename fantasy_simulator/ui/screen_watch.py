@@ -8,13 +8,14 @@ from ..adventure.detail_projection import adventure_status, local_worksite
 from ..assets.models import AssetRef
 from ..i18n import tr, tr_term
 from ..app.inscription_studies import departure_surveys, rescue_lessons
-from ..app.relief import RescueCall, rescue_calls, start_rescue
+from ..app.relief import RescueCall, rescue_calls
 from ..app.repair_outings import repair_outings
 from ..world_event.watch import WatchTarget
 from ..app.watch import advance_until_watch, departure_destination, tracked_journeys, watch_summary
 from ..world_event.rendering import render_event_record
 from ..world_history.repairs import repair_history
 from ..world_language.studies import saved_reading
+from .distress import dispatch_options, search_news
 from .inscription_presenter import lesson_word
 from .screen_exploration import outing_effect, request_exploration, request_repair_outing
 from .screen_input import _get_numeric_choice
@@ -161,6 +162,7 @@ def _last_journey(sim: Simulator, run: AdventureRun, number: int | None) -> list
     if goal and goal.cargo and goal.cargo.repair:
         lines.extend(_repair_news(sim, run, number))
     if goal and goal.purpose == "rescue":
+        lines.extend(search_news(world, run))
         for event in world.get_events_by_kind("adventure_repaired_crossing"):
             if event.record_id in run.related_event_ids:
                 lines.append(_dated(world, event))
@@ -185,6 +187,7 @@ def watch_lines(sim: Simulator, *, number: int | None = None, studies: int | Non
         run = world.get_adventure_by_id(item["adventure_id"])
         if run:
             lines.append(tr("watch.active", journey=_journey(world, run)))
+            lines.extend(search_news(world, run))
     if len(active) > 2:
         lines.append(tr("watch.more", count=len(active) - 2))
     if sim.watch_target:
@@ -265,12 +268,7 @@ def _send_help(sim: Simulator, ctx: UIContext, calls: list[RescueCall]) -> bool:
                 ctx.out.print_wrapped(line, indent=5)
     if not plans:
         return False
-    ctx.out.print_dim(tr("watch.risk"))
-    picked = _get_numeric_choice(tr("watch.dispatch"), len(plans), ctx=ctx, retry=True)
-    if picked is None:
-        return False
-    start_rescue(sim, plans[picked])
-    return True
+    return dispatch_options(sim, ctx, calls, plans)
 
 
 def _pick_target(sim: Simulator, ctx: UIContext, kind: str) -> bool:
