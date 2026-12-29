@@ -123,8 +123,11 @@ def thread_title(world: World, thread: Thread) -> str:
     event = thread.event
     if thread.reason == "source":
         return tr("chronicle.origin", year=event.year, site=world.location_name(thread.copies[0].site_id))
-    if thread.reason == "lesson":
-        return tr("chronicle." + thread.reason, year=event.year, site=world.location_name(thread.copies[0].site_id))
+    if thread.reason in {"lesson", "later_use", "earlier_lesson"}:
+        title = tr("chronicle." + thread.reason, year=event.year, site=world.location_name(thread.copies[0].site_id))
+        if thread.forms:
+            return tr("chronicle.lesson_forms", title=title, taught=thread.forms[0], used=thread.forms[1])
+        return title
     if thread.reason == "arrival":
         return tr("chronicle.arrival_link", year=event.year, site=world.location_name(thread.copies[0].site_id))
     if thread.reason == "interpreter":
@@ -191,7 +194,7 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
         now = world.location_name(item.event.location_id)
         if then != now:
             out.print_dim(tr("chronicle.place", then=then, now=now))
-    links = follow(archive, key)
+    links = follow(archive, key, grammar)
     for link in links:
         if link.reason == "same":
             for copy in link.copies:

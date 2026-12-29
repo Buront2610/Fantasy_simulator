@@ -77,6 +77,7 @@ def read_lineage(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | None
 
 def follow_into_future(
     sim: Simulator, ctx: UIContext, archive: Archive, key: Key | None = None, *, announce: bool = True,
+    linked: bool = False,
 ) -> tuple[bool, Key | None]:
     """Return a site to investigate, including the case where other people already found it."""
     if sim.get_pending_adventure_choices() or tracked_journeys(sim):
@@ -87,16 +88,17 @@ def follow_into_future(
     if not event or world.year - event.year >= BURIAL_YEARS:
         return False, None
     target = event.year + FOLLOW_YEARS
-    if announce:
+    if announce and not linked:
         ctx.out.print_heading(render_event_record(event, world=world))
-    if event.year == world.year:
+    if event.year == world.year and not linked:
         show_scribes(sim, ctx, archive, event)
     ctx.out.print_warning(tr("chronicle.future_risk", years=target - world.year))
     if not choose(ctx, tr("chronicle.future_prompt"), [(True, tr("chronicle.advance", year=target))]):
         return False, None
     advance_to_year(sim, ctx, target)
     later = Archive.current(world)
-    copies = [Key(event.record_id, t.site_id) for t in event.tablets]
+    # Following a find is a lead to a specific deposit. Other towns may have used different words.
+    copies = [key] if linked and key else [Key(event.record_id, t.site_id) for t in event.tablets]
     ctx.out.print_heading(tr("chronicle.arrival", year=event.year, now=world.year))
     rows = [(k, tr("chronicle.entry", site=world.location_name(k.site_id), status=status(world, later, k)))
             for k in copies]

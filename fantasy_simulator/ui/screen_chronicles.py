@@ -53,7 +53,7 @@ def _browse(sim: Simulator, ctx: UIContext, key: Key | None, reader: str | None 
                 break
             if not archive.originals[key].buried_long_enough(sim.world.year):
                 ctx.out.print_dim(status(sim.world, archive, key))
-                advanced, key = follow_into_future(sim, ctx, archive, key)
+                advanced, key = follow_into_future(sim, ctx, archive, key, linked=True)
                 changed |= advanced
                 continue
             updated, key, reader = request_dig(sim, ctx, key)

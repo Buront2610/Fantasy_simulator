@@ -1,6 +1,9 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.later_use": "{year}年　この教えを受け継いだ語の手掛かりが{site}にある。",
+    "chronicle.earlier_lesson": "{year}年　この語を広めた人の手掛かりが{site}にある。",
+    "chronicle.lesson_forms": "{title}　教えた語 {taught} → 記録に残る語 {used}",
     "chronicle.visitor_form": "{gloss}（{speaker}の自称・{language}）",
     "chronicle.local_form": "{gloss}（地元の人が{speaker}を呼んだ語・{language}）",
     "chronicle.taught_quote": "{detail}　出典は{speaker}が{language}で名乗った言葉。",
@@ -200,6 +203,9 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.later_use": "{year}  Follow a word from this lesson to {site}.",
+    "chronicle.earlier_lesson": "{year}  Trace this word back to a lesson at {site}.",
+    "chronicle.lesson_forms": "{title}  Taught as {taught} → recorded as {used}",
     "chronicle.visitor_form": "{gloss} ({speaker}’s own word in {language})",
     "chronicle.local_form": "{gloss} (the local word for {speaker} in {language})",
     "chronicle.taught_quote": "{detail} The source was {speaker}’s own word in {language}.",

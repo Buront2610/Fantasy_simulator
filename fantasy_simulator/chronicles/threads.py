@@ -8,8 +8,10 @@ from typing import TYPE_CHECKING
 from ..world_event.injury import death_subject
 from .accounts import is_publication, rescuers_and_patients
 from .archive import Archive, Key, citation
+from .attestations import attestations
 
 if TYPE_CHECKING:
+    from ..language.grammar import LanguageGrammar
     from ..world_event.models import WorldEventRecord
 
 
@@ -18,6 +20,7 @@ class Thread:
     event: WorldEventRecord
     reason: str
     copies: tuple[Key, ...]
+    forms: tuple[str, str] | None = None
 
 
 def _people(event: WorldEventRecord) -> set[str]:
@@ -85,7 +88,21 @@ def _source_key(event: WorldEventRecord, publications: dict[str, Key]) -> Key | 
     return None
 
 
-def follow(archive: Archive, key: Key) -> list[Thread]:
+def _word_links(archive: Archive, key: Key, grammar: LanguageGrammar | None) -> list[Thread]:
+    if not grammar or not any(change.cause_key == "word_taught" for change in grammar.history.history):
+        return []
+    source = archive.originals[key].event
+    forward = source.kind == "word_taught"
+    links = []
+    for other, form in dict(attestations(grammar, archive, key)).items():
+        event = archive.originals[other].event
+        lesson = source if forward else event
+        pair = (lesson.render_params["lesson"]["form"], form) if form else None
+        links.append(Thread(event, "later_use" if forward else "earlier_lesson", (other,), pair))
+    return links
+
+
+def follow(archive: Archive, key: Key, grammar: LanguageGrammar | None = None) -> list[Thread]:
     """An entry point requires an earned translation. Public history can point to other deposits.
 
     Never match display text, contemporary site ownership or a coincidental name.
@@ -96,7 +113,7 @@ def follow(archive: Archive, key: Key) -> list[Thread]:
     source = archive.originals[key].event
     publications = {p.record_id: k for k, p in archive.published.items()}
     cited = _source_key(source, publications)
-    links = []
+    links = _word_links(archive, key, grammar)
     visited: set[str] = set()
     for item in archive.originals.values():
         other = item.event
@@ -114,7 +131,8 @@ def follow(archive: Archive, key: Key) -> list[Thread]:
             copies = tuple(k for k in others if k != key)
             if copies:
                 links.append(Thread(other, reason, copies))
-    priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3, "arrival": 3, "lesson": 3}
+    priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3, "arrival": 3, "lesson": 3,
+                "later_use": 2, "earlier_lesson": 2}
     return sorted(links, key=lambda t: (priority.get(t.reason, 4), t.event.year, t.event.month, t.event.day))
 
 

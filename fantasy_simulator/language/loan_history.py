@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterator
 
 from .lexeme import DeletedRoot, Lexeme
 
@@ -78,9 +78,20 @@ def transmission(grammar: LanguageGrammar, source: Lexeme, descendant: Lexeme, c
     Each hop refers to a strictly earlier snapshot, including loans in one year.
     Only the specific entry that the source represents qualifies, never a homograph.
     """
-    chain: list[Loan] = []
-    word = descendant
-    while word.root_key == source.root_key:
+    if descendant.root_key != source.root_key:
+        return ()
+    chain = []
+    for loan in loan_chain(grammar, descendant, cursor):
+        chain.append(loan)
+        if loan.carries(source):
+            return tuple(reversed(chain))
+    return ()
+
+
+def loan_chain(grammar: LanguageGrammar, word: Lexeme, cursor: int) -> Iterator[Loan]:
+    """Walk back through the loans of one meaning, most recent first."""
+    root = word.root_key
+    while word.root_key == root:
         stage = grammar.history.stage(word.language_key, cursor=cursor)
         if stage.stage_id != word.stage_id:
             raise ValueError("Loan descendant does not belong to the requested stage")
@@ -88,8 +99,5 @@ def transmission(grammar: LanguageGrammar, source: Lexeme, descendant: Lexeme, c
         if not entry.change or entry.change.kind != "borrowing":
             break
         loan = loan_at(grammar, entry.cursor)
-        chain.append(loan)
-        if loan.carries(source):
-            return tuple(reversed(chain))
+        yield loan
         word, cursor = loan.source, donor_prefix(loan.change, loan.cursor - 1)
-    return ()
