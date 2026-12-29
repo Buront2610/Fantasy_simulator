@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ..chronicles.accounts import is_publication
 from ..chronicles.archive import BURIAL_YEARS, Archive, Key, citation
 from ..chronicles.grammar import read_text, scribal_grammar
 from ..chronicles.threads import Thread, follow, milestones
@@ -138,6 +139,9 @@ def thread_title(world: World, thread: Thread) -> str:
         return tr(label, year=event.year, site=world.location_name(thread.copies[0].site_id))
     if thread.reason == "interpreter":
         return tr("chronicle.interpreter", year=event.year, name=event.render_params["name"])
+    if is_publication(event):
+        return tr("chronicle.other_reading", year=event.year, name=event.render_params["name"],
+                  layer=event.render_params["layer"], site=world.location_name(citation(event).site_id))
     text = (tr("chronicle.war_marker") if event.kind == "war_battle"
             else render_event_record(event, world=world))
     if thread.reason == "reversed":

@@ -1,6 +1,7 @@
 """Historical accounts, field notes and the archive of recovered texts."""
 
 CHRONICLES_JA = {
+    "chronicle.other_reading": "{year}年　{name}は{site}で出土した{layer}年の粘土板を解読した。",
     "chronicle.teach_page": "この一枚から言葉を選んで教える",
     "chronicle.reader_visit": "{year}年　{reader}が{site}に来た時の言葉が、{read}年に本人の解読を助けた。",
     "chronicle.visitor_study": "{read}年　この旅人の言葉が、本人による{site}の{year}年の記録の解読に役立った。",
@@ -210,6 +211,7 @@ CHRONICLES_JA = {
 }
 
 CHRONICLES_EN = {
+    "chronicle.other_reading": "{year}  {name} translated a tablet from {layer} found at {site}.",
     "chronicle.teach_page": "Teach a word from this tablet",
     "chronicle.reader_visit": "{year}  A word {reader} brought to {site} helped their own research in {read}.",
     "chronicle.visitor_study": "{read}  This traveller used that word to study a text from {site} dated {year}.",

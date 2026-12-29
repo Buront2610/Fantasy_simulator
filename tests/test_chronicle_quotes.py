@@ -7,15 +7,16 @@ import pytest
 
 from fantasy_simulator.app.archaeology import preview, study
 from fantasy_simulator.app.teaching import teaching_options
-from fantasy_simulator.chronicles.archive import Archive
+from fantasy_simulator.chronicles.archive import Archive, Key
 from fantasy_simulator.chronicles.evidence import validate_research
 from fantasy_simulator.chronicles.grammar import FRAMES, scribal_grammar
+from fantasy_simulator.chronicles.threads import Thread
 from fantasy_simulator.i18n import tr, use_locale
 from fantasy_simulator.language.grammar_schema import UtteranceFrame
 from fantasy_simulator.language.state import LanguageEvolutionRecord as Change
 from fantasy_simulator.language.syntax import linearize
 from fantasy_simulator.simulation import Simulator
-from fantasy_simulator.ui.chronicle_presenter import show_citations, show_page
+from fantasy_simulator.ui.chronicle_presenter import show_citations, show_page, thread_title
 from fantasy_simulator.ui.chronicle_teaching import choose_lesson
 from fantasy_simulator.ui.chronicle_words import Entry, entries, loan_route, show_history
 from fantasy_simulator.ui.screen_chronicles import _browse
@@ -256,6 +257,23 @@ def test_teaching_directly_from_the_page_shows_only_that_tablet_and_returns_to_t
         assert tr("chronicle.teach_page") in ctx.out.text
         where = sim.world.location_name(lesson.location_id)
         assert tr("chronicle.lesson", site=where, year=lesson.year) in ctx.out.text
+
+
+@pytest.mark.parametrize("locale", ["ja", "en"])
+def test_two_translations_by_the_same_person_in_one_year_show_their_respective_findspots(locale):
+    sim, (keep, reader), (wood, _) = _two_sites()
+    reader.known_languages["sindral"] = 90
+    titles = []
+    with use_locale(locale):
+        for key in (keep, wood):
+            record = study(sim, key, reader.char_id)
+            assert record.render_params["chronicle"]["published"]
+            thread = Thread(record, "life", tuple(Key(record.record_id, t.site_id) for t in record.tablets))
+            title = thread_title(sim.world, thread)
+            assert reader.name in title and sim.world.location_name(key.site_id) in title
+            assert str(record.render_params["layer"]) in title and str(sim.world.year) in title
+            titles.append(title)
+    assert titles[0] != titles[1]
 
 
 def test_the_quote_is_dropped_when_the_host_has_already_adopted_this_pronunciation():
