@@ -152,7 +152,8 @@ def _show_summary(sim: Simulator, ctx: UIContext, archive: Archive) -> None:
         first = min(item.event.year for item in archive.originals.values()) + BURIAL_YEARS
         if first > world.year:
             out.print_dim(tr("chronicle.wait", age=BURIAL_YEARS, year=first))
-    out.print_dim(tr("chronicle.rule"))
+    regional = archive.usage and archive.usage.definition.regional_annals
+    out.print_dim(tr("chronicle.local_rule" if regional else "chronicle.rule"))
 
 
 def _show_missions(sim: Simulator, ctx: UIContext) -> bool:

@@ -6,6 +6,8 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Iterator
 
+from ..world_event.injury import death_subject
+
 if TYPE_CHECKING:
     from ..language.grammar import LanguageGrammar
     from ..world import World
@@ -56,6 +58,7 @@ class Archive:
         self.patterns: dict[tuple[str, str], str] = {}
         self.quotations: dict[tuple[str, str, int], Key] = {}
         self.studies: dict[str, WorldEventRecord] = {}
+        self.deceased: set[str] = set()
         self.shelves: dict[str, dict[str, WorldEventRecord]] = {}
         self.copies: dict[str, WorldEventRecord] = {}
         self.deliveries: dict[str, str] = {}
@@ -74,6 +77,8 @@ class Archive:
         return archive
 
     def add(self, event: WorldEventRecord) -> None:
+        if who := death_subject(event):
+            self.deceased.add(who)
         if self.usage:
             self.usage.observe(event)
         for tablet in event.tablets:
@@ -120,6 +125,7 @@ class Archive:
         """
         desk = Archive(self.usage)
         desk.desk_site = site
+        desk.deceased = self.deceased
         desk.originals, desk.finds, desk.notes = self.originals, self.finds, self.notes
         local = self.shelves.get(site, {})
         for study_id, note in self.studies.items():

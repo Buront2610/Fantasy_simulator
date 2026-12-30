@@ -14,7 +14,7 @@ from ..chronicles.grammar import scribal_grammar
 from ..i18n import get_locale, tr
 from ..world_event.models import WorldEventRecord
 from ..world_event.rendering import render_event_record
-from .chronicle_presenter import reader_label, show_citations, show_original
+from .chronicle_presenter import reader_label, show_citations, show_original, show_testimony
 from .screen_input import _get_numeric_choice
 
 if TYPE_CHECKING:
@@ -152,6 +152,8 @@ def _reader(sim: Simulator, ctx: UIContext, key: Key) -> str | None:
                    total=len(reading.forms), method=tr("chronicle.method." + reading.method))
         if reading.clues and any(c.transfers for c in reading.clues.values()):
             label = tr("chronicle.has_loan", reader=label)
+        if reading.testimony:
+            label = tr("chronicle.witness", reader=label)
         entries.append((actor.char_id, label))
     if not entries:
         ctx.out.print_warning(tr("chronicle.no_readers"))
@@ -166,6 +168,11 @@ def _study_turn(sim: Simulator, ctx: UIContext, key: Key, actor_id: str) -> bool
     parts = "  ·  ".join("-".join(token.segments) for token in reading.text.tokens)
     ctx.out.print_dim(tr("chronicle.parts", parts=parts))
     ctx.out.print_line(tr("chronicle.gloss", gloss=reading.gloss(get_locale())))
+    if reading.testimony:
+        actor = world.get_character_by_id(actor_id)
+        if actor:
+            show_testimony(world, ctx, reading.testimony, actor.name, world.year - archive.originals[key].event.year,
+                           reading.forms)
     if reading.unknown:
         ctx.out.print_dim(tr("chronicle.unknown_word"))
     show_citations(world, archive, reading, ctx)

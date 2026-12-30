@@ -41,6 +41,15 @@ def heading(world: World, archive: Archive, key: Key) -> str:
               culture=culture(world, item.tablet.culture_key), language=language(world, item.tablet.language_key))
 
 
+def show_testimony(
+    world: World, ctx: UIContext, testimony: dict[str, str], name: str, age: int, words: dict[str, str],
+) -> None:
+    verb = testimony["verb"]
+    root = scribal_grammar(world).lexicon.roots[verb]
+    meaning = (root.gloss_ja if get_locale() == "ja" else "") or root.gloss_en
+    ctx.out.print_line(tr("chronicle.testimony", name=name, age=age, word=words[verb], meaning=meaning))
+
+
 def show_original(world: World, archive: Archive, key: Key, ctx: UIContext) -> None:
     find = archive.finds[key]
     item = archive.originals[key]
@@ -57,6 +66,9 @@ def show_original(world: World, archive: Archive, key: Key, ctx: UIContext) -> N
             method = tr("chronicle.rejected_name", guess=receipt["guess"])
         ctx.out.print_dim(tr("chronicle.note", year=note.year, name=note.render_params["name"],
                              culture=culture(world, receipt["culture"]), method=method))
+        if testimony := receipt.get("testimony"):
+            show_testimony(world, ctx, testimony, note.render_params["name"], note.year - item.event.year,
+                           receipt["words"])
 
 
 def reference_titles(

@@ -38,7 +38,8 @@ def prepare(
         if not site:
             raise ValueError("Missing reader's desk")
         archive = archive.at_desk(key, site, actor.char_id, commissioned=commissioned)
-    return analyse(archive, key, grammar, skills, world.year, cursor), skills, cursor
+    witness = actor.char_id if commissioned and actor.alive and archive.desk_site else ""
+    return analyse(archive, key, grammar, skills, world.year, cursor, witness=witness), skills, cursor
 
 
 def study_note(
@@ -54,6 +55,8 @@ def study_note(
     published = method not in {"trace", "reject"}
     words = reading.forms if published else {root: reading.forms[root] for root in known}
     proof: dict[str, Any] = {}
+    if reading.testimony:
+        proof["testimony"] = reading.testimony
     if reading.deliveries:
         proof["deliveries"] = reading.deliveries
     if reading.quote_loans:

@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from ..language.loan_history import TEACHING
+from ..world_event.injury import DEATH_KINDS, death_subject
 from .archive import FIELD_KINDS, Archive, Key, citation
 from .copyists import CopyTrips
 from .decipher import analyse
@@ -22,8 +23,23 @@ def _dated(event: WorldEventRecord) -> tuple[int, int, int]:
     return event.year, event.month, event.day
 
 
+def _witness(world: World, archive: Archive, event: WorldEventRecord, note: dict[str, Any]) -> str:
+    # Older field notes predate interviews. Replay first-hand claims with the recorded
+    # researcher, never an id supplied by the claim or today's living roster.
+    if "testimony" not in note:
+        return ""
+    if (event.kind != "tablet_studied" or not archive.desk_site or "clues" not in note
+            or not event.primary_actor_id or event.render_params.get("player_action") is not True):
+        raise ValueError("Missing witness or commission")
+    if any(death_subject(death) == event.primary_actor_id and _dated(death) < _dated(event)
+           for kind in DEATH_KINDS for death in world.get_events_by_kind(kind)):
+        raise ValueError("Posthumous testimony")
+    return event.primary_actor_id
+
+
 def _verify_study(
     archive: Archive, key: Key, grammar: LanguageGrammar, event: WorldEventRecord, note: dict[str, Any],
+    witness: str,
 ) -> dict[str, Any]:
     cursor, skills = note.get("cursor"), note.get("skills")
     history = grammar.history.history
@@ -38,7 +54,8 @@ def _verify_study(
         raise ValueError("Invalid reader languages")
     # Pre-comparative field notes record only forms, and used the earlier recognition rule.
     reading = analyse(archive, key, grammar, skills, event.year, cursor, legacy="clues" not in note,
-                      compare_texts="comparisons" in note, quote_loans=note.get("quote_loans") is True)
+                      compare_texts="comparisons" in note, quote_loans=note.get("quote_loans") is True,
+                      witness=witness)
     claim = study_note(archive, key, reading, skills, cursor, note.get("culture"), note.get("guess"))
     cited = sources(archive, key, claim)
     if not set(cited).issubset(event.cause_event_ids):
@@ -103,7 +120,7 @@ def _check(
         claim = dig_params(original, name, culture)["chronicle"]
     else:
         desk = _local_view(archive, key, event) if regional else archive
-        claim = _verify_study(desk, key, grammar, event, note)
+        claim = _verify_study(desk, key, grammar, event, note, _witness(world, desk, event, note))
     if (json.dumps(claim, sort_keys=True) != json.dumps(note, sort_keys=True)
             or (event.kind == expected and event.summary_key != summary_key(claim))):
         raise ValueError("Inconsistent tablet evidence")

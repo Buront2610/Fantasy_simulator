@@ -148,28 +148,34 @@ def rescuers_and_patients(event: WorldEventRecord) -> tuple[str, str] | None:
     return None
 
 
-def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
-    if event.kind in ("adventure_medicine_given", "adventure_medicine_missed"):
+def participants(event: WorldEventRecord) -> tuple[str, str] | None:
+    """Return the two people in the account, in the order of the on-site version."""
+    if event.kind in ("marriage", "adventure_medicine_given", "adventure_medicine_missed"):
         if event.kind == "adventure_medicine_missed" and event.render_params.get("reason") != "late":
-            return
+            return None
         a = event.primary_actor_id
         b = event.secondary_actor_ids[0] if len(event.secondary_actor_ids) == 1 else None
+        return (a, b) if a and b and a != b else None
+    return rescuers_and_patients(event)
+
+
+def _pair(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    pair = participants(event)
+    if not pair:
+        return
+    a, b = pair
+    if event.kind in ("adventure_medicine_given", "adventure_medicine_missed"):
         x, y = _value(event, "name"), _value(event, "patient")
         normal, reverse = ("treat", "treated") if event.kind == "adventure_medicine_given" else ("late", "waited")
     elif event.kind == "marriage":
-        a = event.primary_actor_id
-        b = event.secondary_actor_ids[0] if len(event.secondary_actor_ids) == 1 else None
         normal = reverse = "wedding"
         x, y = _value(event, "name1"), _value(event, "name2")
     else:
-        a, b = rescuers_and_patients(event) or (None, None)
         normal, reverse = "rescue", "survival"
         if event.kind == "adventure_rescued":
             x, y = _value(event, "name"), _value(event, "target")
         else:
             x, y = _value(event, "rescuer"), _value(event, "name")
-    if not a or not b or a == b:
-        return
     place = inscribed_name(world, site)
     yield Account(_kin_seat(world, a, site), normal, dict(first=x, second=y, place=place))
     yield Account(_kin_seat(world, b, site), reverse, dict(first=y, second=x, place=place))

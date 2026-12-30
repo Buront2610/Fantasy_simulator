@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .accounts import participants
 from .archive import Archive, Key
 from .comparison import Comparison, compare, quotation
-from .grammar import read_text
+from .grammar import FRAMES, read_text
 from .word_clues import WordClue, recognize
 
 if TYPE_CHECKING:
@@ -32,6 +33,7 @@ class Reading:
     comparisons: dict[str, Comparison] | None = None
     quote_loans: bool = False
     deliveries: dict[str, str] | None = None
+    testimony: dict[str, str] | None = None
 
     @property
     def unknown(self) -> tuple[str, ...]:
@@ -144,9 +146,31 @@ def _recognize(
     return forms, known, citations, clues
 
 
+def _recall(
+    archive: Archive, key: Key, reader: str, text: GlossedUtterance, known: list[str], parallel: str | None,
+) -> dict[str, str] | None:
+    """People can recognize their own episode, even on the other family's tablet.
+
+    Only the predicate is supplied. Who the scribe put first, the case markers,
+    the word for the medicine and every other unknown still need evidence.
+    """
+    if not reader or parallel:
+        return None
+    original = archive.originals[key]
+    if reader in archive.deceased or reader not in (participants(original.event) or ()):
+        return None
+    if len({token.surface for token in text.tokens if token.root_keys == ("name",)}) != 3:
+        return None
+    verb = FRAMES[original.tablet.frame_key].predicate
+    if verb in known:
+        return None
+    known.append(verb)
+    return {"person": reader, "verb": verb}
+
+
 def analyse(
     archive: Archive, key: Key, grammar: LanguageGrammar, skills: dict[str, int], year: int, cursor: int,
-    *, legacy: bool = False, compare_texts: bool = True, quote_loans: bool = True,
+    *, legacy: bool = False, compare_texts: bool = True, quote_loans: bool = True, witness: str = "",
 ) -> Reading:
     if key not in archive.finds or key in archive.published:
         raise ValueError("A reading requires an excavated, unpublished tablet")
@@ -162,6 +186,7 @@ def analyse(
     forms, known, citations, clues = _recognize(
         archive, key, grammar, skills, year, cursor, text, legacy, None if parallel else references, quote_loans,
     )
+    testimony = _recall(archive, key, witness, text, known, parallel)
     choices, answer = _role_question(text, tablet)
     native = _native_syntax(grammar, skills, syntax, language, year, cursor)
     if native and len(known) == len(forms):
@@ -181,4 +206,4 @@ def analyse(
         choices = tuple(name for name in choices if name not in archive.rejected(key))
     return Reading(text, forms, tuple(known), syntax.clause_order, syntax.adposition, method,
                    tuple(dict.fromkeys(citations)), choices if method == "roles" else (), answer,
-                   None if legacy else clues, references, quote_loans, archive.cited_deliveries(citations))
+                   None if legacy else clues, references, quote_loans, archive.cited_deliveries(citations), testimony)
