@@ -136,7 +136,7 @@ def _attested(
             raise ValueError("A quotation requires a published translation")
         return quote.word, quote.cursor
     tablet = original.tablet
-    word = grammar.lexeme(tablet.language_key, entry.root, cursor=tablet.cursor)
+    word = grammar.retaining(tablet.retained).lexeme(tablet.language_key, entry.root, cursor=tablet.cursor)
     identity = (word.language_key, entry.root, word.surface)
     source = world.get_event_by_id(archive.words.get(identity, ""))
     if not source or citation(source) != entry.key or entry.key not in archive.finds:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Mapping
@@ -73,6 +74,14 @@ class Lexicon:
         self.authored = {(row.language_key, row.root_key): row.surface for row in world.language_root_realizations}
         self._cache: dict[tuple[str, str], Lexeme] = {}
         self._inventories: dict[str, Inventory] = {}
+        self._limits: dict[str, int] = {}
+
+    def retaining(self, limits: tuple[tuple[str, int], ...]) -> Lexicon:
+        """Retain older entries while still applying *all* later sound rules."""
+        local = copy(self)
+        local._limits = dict(limits)
+        local._cache = {}
+        return local
 
     def inventory(self, key: str) -> Inventory:
         if key not in self._inventories:
@@ -96,7 +105,7 @@ class Lexicon:
                 authored = self.authored.get((step.key, key))
                 if authored is not None:
                     return _Source(index, authored, "authored")
-            if step.change is not None and _replaces(step, key):
+            if step.change is not None and _replaces(step, key) and step.cursor <= self._limits.get(key, step.cursor):
                 data = step.change.payload
                 origin = "borrowed" if step.change.kind == "borrowing" else data.get("origin_kind", "coined")
                 return _Source(index, data["form"], origin, _etymon(data), data.get("source_stage_id", ""))

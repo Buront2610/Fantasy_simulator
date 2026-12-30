@@ -29,6 +29,25 @@ def donor_prefix(change: LanguageEvolutionRecord, index: int) -> int:
     return int(value)
 
 
+def donor_word(grammar: LanguageGrammar, change: LanguageEvolutionRecord, index: int) -> Lexeme:
+    """Reconstruct the precise spoken or written entry, including provincial usage."""
+    prefix = donor_prefix(change, index)
+    data = change.payload
+    root = data["source_root_key"]
+    if "source_limit" in data:
+        limit = data["source_limit"]
+        if (change.cause_key != TEACHING or not isinstance(limit, str) or not limit.isascii()
+                or not limit.isdecimal() or len(limit) > len(str(prefix)) or str(int(limit)) != limit
+                or int(limit) >= prefix):
+            raise ValueError("Invalid local entry on written source")
+        grammar = grammar.retaining(((root, int(limit)),))
+    stage = grammar.history.stage(data["source_language_key"], cursor=prefix)
+    source = grammar.lexicon.lookup(stage, root)
+    if not stage.matches(data["source_stage_id"]) or source.surface != data["source_form"]:
+        raise ValueError("Lexical source does not match the donor at the time of the change")
+    return source
+
+
 @dataclass(frozen=True)
 class Loan:
     cursor: int
@@ -60,10 +79,7 @@ def loan_at(grammar: LanguageGrammar, cursor: int) -> Loan:
         raise ValueError("Expected a borrowing at the supplied history cursor")
     change = records[cursor - 1]
     data = change.payload
-    donor = grammar.history.stage(data["source_language_key"], cursor=donor_prefix(change, cursor - 1))
-    source = grammar.lexicon.lookup(donor, data["source_root_key"])
-    if not donor.matches(data["source_stage_id"]) or source.surface != data["source_form"]:
-        raise ValueError("Borrowing does not match its recorded source")
+    source = donor_word(grammar, change, cursor - 1)
     try:
         previous = grammar.lexeme(change.language_key, data["root_key"], cursor=cursor - 1)
     except DeletedRoot:

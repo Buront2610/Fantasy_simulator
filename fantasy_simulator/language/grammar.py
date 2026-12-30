@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Mapping, Sequence
 
@@ -37,6 +38,14 @@ class LanguageGrammar:
         self.frames = {f.frame_key: f for f in world_definition.utterance_frames}
         self.history = Chronology(self.lexicon.languages, history)
         self._paradigms: dict[str, morphology.Paradigm] = {}
+
+    def retaining(self, limits: tuple[tuple[str, int], ...]) -> LanguageGrammar:
+        """A local dictionary shares syntax, inflection and dates with the reference variety."""
+        if not limits:
+            return self
+        local = copy(self)
+        local.lexicon = self.lexicon.retaining(limits)
+        return local
 
     def _paradigm(self, stage: Stage) -> morphology.Paradigm:
         if stage.stage_id not in self._paradigms:
@@ -101,7 +110,7 @@ class LanguageGrammar:
     def borrowing(self, language_key: str, root_key: str, *, source_language: str, source_root: str,
                   year: int, overrides: Mapping[str, str] | None = None, cause_key: str = "",
                   cause_event_id: str = "", cursor: int | None = None,
-                  source_cursor: int | None = None) -> LanguageEvolutionRecord:
+                  source_cursor: int | None = None, source_limit: int | None = None) -> LanguageEvolutionRecord:
         """Use contemporary speech or the historical donor form attested by a tablet."""
         if (source_cursor is not None) != (cause_key == TEACHING):
             raise ValueError("A written source cursor requires a teaching event")
@@ -113,7 +122,11 @@ class LanguageGrammar:
             if source_cursor and self.history.history[source_cursor - 1].year > year:
                 raise ValueError("Borrowing cannot predate the source")
         prefix = cursor if source_cursor is None else source_cursor
-        donor = self.lexeme(source_language, source_root, year=year, cursor=prefix)
+        if source_limit is not None and (source_cursor is None or type(source_limit) is not int
+                                         or not 0 <= source_limit < source_cursor):
+            raise ValueError("Invalid written lexical limit")
+        local = self if source_limit is None else self.retaining(((source_root, source_limit),))
+        donor = local.lexeme(source_language, source_root, year=year, cursor=prefix)
         if root_key not in self.lexicon.roots or language_key not in self.lexicon.languages:
             raise ValueError("Unknown borrowing target")
         shape = features.adapt(donor.surface, self.lexicon.inventory(source_language),
@@ -122,7 +135,8 @@ class LanguageGrammar:
             year, language_key, kind="borrowing", cause_key=cause_key, cause_event_id=cause_event_id,
             payload={"root_key": root_key, "form": shape, "source_language_key": source_language,
                      "source_root_key": source_root, "source_form": donor.surface, "source_stage_id": donor.stage_id,
-                     **({"source_cursor": str(source_cursor)} if source_cursor is not None else {})},
+                     **({"source_cursor": str(source_cursor)} if source_cursor is not None else {}),
+                     **({"source_limit": str(source_limit)} if source_limit is not None else {})},
         )
 
     def distance(self, first: str, second: str, roots: Sequence[str] | None = None, *,

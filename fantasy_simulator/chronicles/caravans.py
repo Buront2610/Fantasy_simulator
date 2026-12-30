@@ -77,6 +77,19 @@ def joins(world: World, route_id: object, origin: str, target: str) -> bool:
     return any(r.route_id == route_id and r.other_end(origin) == target for r in world.get_routes_for_site(origin))
 
 
+def check_carrier(world: World, event: WorldEventRecord, route: object, *, characters: bool) -> tuple[str, str]:
+    params = event.render_params
+    origin = params.get("from_location_id")
+    target = event.location_id
+    if (event.kind != "journey" or event.summary_key != "events.journey.summary" or event.visibility != "public"
+            or not event.primary_actor_id or (characters and not world.get_character_by_id(event.primary_actor_id))
+            or not isinstance(origin, str) or not target or origin == target or target != params.get("to_location_id")
+            or not isinstance(params.get("name"), str) or not params["name"].strip()
+            or event.year > world.year or not joins(world, route, origin, target)):
+        raise ValueError("Invalid carrier journey")
+    return origin, target
+
+
 def check_delivery(
     world: World, definition: WorldDefinition, event: WorldEventRecord, spent: set[tuple[str, int]],
 ) -> None:

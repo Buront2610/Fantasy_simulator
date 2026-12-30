@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Sequence
 from .forks import validate_branch_dates
 from .grammar import LanguageGrammar
 from .grammar_schema import require_key
-from .loan_history import TEACHING, donor_prefix
+from .loan_history import TEACHING, donor_word
 from .state import LanguageEvolutionRecord, LanguageRuntimeState, validate_sound_keys
 
 if TYPE_CHECKING:
@@ -37,13 +37,11 @@ def _validate_lexeme(grammar: LanguageGrammar, record: LanguageEvolutionRecord, 
             return
     if record.cause_key == TEACHING:
         source.add("source_cursor")
+        if "source_limit" in data:
+            source.add("source_limit")
     if data.keys() != fields | source:
         raise ValueError("Invalid lexical source fields")
-    prefix = donor_prefix(record, index)
-    donor = grammar.lexeme(data["source_language_key"], data["source_root_key"], cursor=prefix)
-    stage = grammar.history.stage(donor.language_key, cursor=prefix)
-    if donor.surface != data["source_form"] or not stage.matches(data["source_stage_id"]):
-        raise ValueError("Lexical source does not match the donor at the time of the change")
+    donor_word(grammar, record, index)
 
 
 def validate_language_history(

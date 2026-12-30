@@ -112,17 +112,25 @@ def _recognize(
     language = tablet.language_key
     # Cite the dictionary form *at the time of writing*. Underlying stems predate
     # sound changes, while an affixed surface may also contain boundary effects.
-    words = {root: grammar.lexeme(language, root, year=original.event.year, cursor=tablet.cursor)
+    written = grammar.retaining(tablet.retained)
+    words = {root: written.lexeme(language, root, year=original.event.year, cursor=tablet.cursor)
              for token in text.tokens for root in token.root_keys
              if root not in ("name", "quote") and root in grammar.lexicon.roots}
     forms = {root: word.surface for root, word in words.items()}
+    local = archive.local_speech(grammar, cursor)
     known, citations = [], []
     clues: dict[str, WordClue] = {}
     for root, word in words.items():
         quote = None if legacy else quotation(grammar, original, root)
-        clue = recognize(grammar, word, skills, year, cursor, tablet.cursor, legacy=legacy)
+        # A quoted name gives two independent readings. Check the visitor's
+        # history before asking a local speaker, or a surviving provincial
+        # title can conceal the return of a word borrowed across languages.
+        clue = recognize(grammar, word, skills, year, cursor, tablet.cursor, legacy=legacy,
+                         local=None if quote else local)
         if not clue and quote:
             clue = quote.clue(grammar, skills, year, cursor, loans=quote_loans)
+            if not clue and local:
+                clue = recognize(grammar, word, skills, year, cursor, tablet.cursor, local=local)
         if clue:
             clues[root] = clue
             known.append(root)

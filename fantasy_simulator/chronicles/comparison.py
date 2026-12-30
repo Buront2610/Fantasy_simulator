@@ -88,7 +88,7 @@ def compare(
             continue
         other = archive.originals[key]
         language, cursor = other.tablet.language_key, other.tablet.cursor
-        local = grammar.lexeme(language, root, year=other.event.year, cursor=cursor)
+        local = grammar.retaining(other.tablet.retained).lexeme(language, root, year=other.event.year, cursor=cursor)
         sources = [(local, cursor, "")]
         if cited := quotation(grammar, other, root):
             sources.append((cited.word, cited.cursor, local.surface))

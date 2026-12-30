@@ -276,11 +276,15 @@ def test_two_translations_by_the_same_person_in_one_year_show_their_respective_f
     assert titles[0] != titles[1]
 
 
-def test_the_quote_is_dropped_when_the_host_has_already_adopted_this_pronunciation():
+@pytest.mark.parametrize("regional,host", [(False, KEEP), (True, CITY)])
+def test_the_quote_is_dropped_when_the_host_has_already_adopted_this_pronunciation(regional, host):
     sim = _game()
+    bundle = sim.world.setting_bundle
+    bundle.world_definition.regional_annals = regional
+    sim.world.apply_setting_bundle(bundle)
     _arrive(sim, 0, 1000, KEEP)
     wave = _arrive(sim, 1, 1030, CITY)
-    later = _arrive(sim, 2, 1060, KEEP)
+    later = _arrive(sim, 2, 1060, host)
     assert "‹" in wave.tablets[0].surface
     assert "‹" not in later.tablets[0].surface
     assert later.tablets[0].frame_key == "annals_arrival"
@@ -288,3 +292,14 @@ def test_the_quote_is_dropped_when_the_host_has_already_adopted_this_pronunciati
         UtteranceFrame("bad", "come", {"agent": "$person", "agent_quote": "$word"})
     with pytest.raises(ValueError):
         UtteranceFrame("bad", "come", {"agent": "$person", "agent_title": "traveller", "agent_quote": "road"})
+
+
+def test_hearing_one_visitor_does_not_mean_the_capitals_later_borrowing_has_reached_the_keep():
+    sim = _game()
+    first = _arrive(sim, 0, 1000, KEEP)
+    _arrive(sim, 1, 1030, CITY)
+    later = _arrive(sim, 2, 1060, KEEP)
+    assert later.tablets[0].frame_key == "annals_arrival_quote"
+    assert later.tablets[0].retained == (("traveller", 0),)
+    assert dict(first.tablets[0].names)["word"] == dict(later.tablets[0].names)["word"]
+    assert Simulator.from_dict(sim.to_dict()).to_dict() == sim.to_dict()

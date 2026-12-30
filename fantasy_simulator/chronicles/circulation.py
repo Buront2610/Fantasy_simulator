@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from .archive import BURIAL_YEARS, Archive
-from .caravans import joins
+from .caravans import check_carrier
 
 if TYPE_CHECKING:
     from ..world import World
@@ -36,21 +36,15 @@ def carry_copy(world: World, event: WorldEventRecord, leg: tuple[str, str, str])
 
 
 def verify_copy(world: World, archive: Archive, event: WorldEventRecord, *, characters: bool) -> None:
-    params = event.render_params
-    origin = params.get("from_location_id")
-    target = event.location_id
-    copy = params["manuscript"]
-    if (event.kind != "journey" or event.summary_key != "events.journey.summary" or event.visibility != "public"
-            or not event.primary_actor_id or (characters and not world.get_character_by_id(event.primary_actor_id))
-            or not isinstance(origin, str) or not target or origin == target or target != params.get("to_location_id")
-            or not isinstance(params.get("name"), str) or not params["name"].strip()
-            or not isinstance(copy, dict) or not joins(world, copy.get("route"), origin, target)):
+    copy = event.render_params["manuscript"]
+    if not isinstance(copy, dict):
         raise ValueError("Invalid manuscript journey")
+    origin, target = check_carrier(world, event, copy.get("route"), characters=characters)
     selected = _select(archive, origin, target)
     if not selected:
         raise ValueError("No new translation to carry")
     publication, source = selected
     if (copy != dict(publication=publication, source=source.record_id, route=copy["route"])
-            or source.record_id not in event.cause_event_ids or event.year > world.year
+            or source.record_id not in event.cause_event_ids
             or (event.year, event.month, event.day) < (source.year, source.month, source.day)):
         raise ValueError("Invalid chain of manuscript deliveries")

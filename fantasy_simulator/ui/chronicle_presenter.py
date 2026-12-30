@@ -9,9 +9,9 @@ from ..chronicles.archive import BURIAL_YEARS, Archive, Key, citation
 from ..chronicles.grammar import read_text, scribal_grammar
 from ..chronicles.threads import Reference, Thread, follow, milestones
 from ..i18n import get_locale, tr
-from ..language.lexeme import DeletedRoot
 from ..world_event.rendering import render_event_record
 from .chronicle_dialects import show_dialect
+from .chronicle_usage import show_local_usage
 from .chronicle_words import entries, language, loan_route, show_comparisons
 from .distress import show_message
 
@@ -186,7 +186,8 @@ def thread_title(world: World, thread: Thread) -> str:
 def _show_arrival(world: World, item: Original, grammar: LanguageGrammar, ctx: UIContext) -> None:
     out = ctx.out
     speech = item.event.render_params["arrival_speech"]
-    local = grammar.lexeme(item.tablet.language_key, "traveller", cursor=item.tablet.cursor)
+    written = grammar.retaining(item.tablet.retained)
+    local = written.lexeme(item.tablet.language_key, "traveller", cursor=item.tablet.cursor)
     out.print_wrapped(tr("chronicle.arrival_words", name=item.event.render_params["name"],
                          donor=language(world, speech["donor"]), word=speech["form"],
                          recipient=language(world, local.language_key), local=local.surface))
@@ -237,12 +238,7 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
     if "road_search" in item.event.render_params:
         show_message(world, grammar, item, ctx)
     _show_evidence(world, archive, key, ctx)
-    try:
-        modern = read_text(grammar, item.tablet, world.year, modern=True).surface
-    except DeletedRoot:
-        modern = tr("chronicle.lost")
-    if modern != text.surface:
-        out.print_dim(tr("chronicle.now", surface=modern))
+    show_local_usage(world, grammar, item, ctx)
     if item.event.location_id:
         names = dict(item.tablet.names)
         then = names.get("place", item.tablet.place_name)

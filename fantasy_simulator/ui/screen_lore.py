@@ -9,6 +9,7 @@ from ..content.setting_bundle import default_aethoria_bundle
 from ..i18n import tr, tr_term
 from ..world import World
 from .chronicle_dialects import show_dialect
+from .chronicle_usage import show_distribution
 from .presenters import LanguagePresenter
 from .ui_context import UIContext, _default_ctx
 
@@ -60,6 +61,8 @@ def screen_world_lore(ctx: UIContext | None = None, *, world: World | None = Non
             if world:
                 show_dialect(world, status["language_key"], ctx)
             out.print_line()
+        if world:
+            show_distribution(world, ctx)
     ctx.inp.pause()
 
 

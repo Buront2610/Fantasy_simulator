@@ -116,6 +116,8 @@ def bound_clause(grammar: LanguageGrammar, tablet: Tablet, year: int, *, modern:
     frame = FRAMES.get(tablet.frame_key)
     if frame is None:
         raise ValueError("Unknown tablet frame")
+    if not modern:
+        grammar = grammar.retaining(tablet.retained)
     return grammar.utterance(tablet.language_key, frame, year=year,
                              cursor=None if modern else tablet.cursor, bindings=dict(tablet.names))
 

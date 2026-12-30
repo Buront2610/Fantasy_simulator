@@ -361,6 +361,8 @@ def render_event_record(
             rendered += " " + resolved_translate("chronicle.goods." + batch["goods"], loads=batch["loads"])
         if record.kind == "journey" and "manuscript" in params:
             rendered += " " + resolved_translate("chronicle.copy_delivered")
+        if record.kind == "journey" and "word_passage" in params:
+            rendered += " " + resolved_translate("chronicle.word_delivered")
         if record.kind == "migrant_speech" and "dialect" in params.get("arrival_speech", {}):
             rendered += " " + resolved_translate("chronicle.dialect_news",
                                                  dialect=params["arrival_speech"]["dialect"]["name"])

@@ -19,6 +19,7 @@ from .evidence import validate_research
 from .grammar import FRAMES, bound_clause, proposed_grammar, scribal_grammar
 from .model import Tablet
 from .orthography import spell_names
+from .word_routes import REGIONAL_WORDS, Usage, carry_words
 
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
@@ -35,6 +36,7 @@ _FACTS = frozenset({
     "new_faction_id", "old_faction_id", "old_name", "new_name", "from_location_id", "to_location_id",
     "route_id", "repair", "name", "target", "target_id", "child_id", "child", "name1", "name2", "rescuer", "loser",
     "chronicle", "medicine_speech", "arrival_speech", "lesson", "road_search", "consignment", "manuscript",
+    "word_passage",
 })
 
 
@@ -50,6 +52,7 @@ def _seal(event: WorldEventRecord, tablet: Tablet, text: GlossedUtterance) -> st
         event.primary_actor_id, event.secondary_actor_ids, event.location_id, facts,
         tablet.site_id, tablet.culture_key, tablet.place_name, tablet.language_key,
         tablet.frame_key, tablet.stage_id, text.surface, tablet.names, words,
+        *((tablet.retained,) if tablet.retained else ()),
     )
     return sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 
@@ -65,6 +68,10 @@ def _inscribe(
     key = "annals_" + account.voice
     if key + "_dose" in FRAMES and {"remedy", "with_tool"} <= grammar.lexicon.roots.keys():
         key += "_dose"
+    roots = set(FRAMES[key].roles.values())
+    retained = (Usage.current(world).limits(grammar, language, account.site_id, roots)
+                if roots.intersection(REGIONAL_WORDS.values()) else ())
+    grammar = grammar.retaining(retained)
     if key == "annals_arrival":
         speech = event.render_params["arrival_speech"]
         try:
@@ -84,7 +91,7 @@ def _inscribe(
         return None
     surface = spell_names(grammar, text).surface
     tablet = Tablet(account.site_id, culture, text.language_key, text.frame_key, text.stage_id,
-                    surface, place_name, tuple(sorted(account.names.items())), "draft")
+                    surface, place_name, tuple(sorted(account.names.items())), "draft", retained)
     return replace(tablet, seal=_seal(event, tablet, text))
 
 
@@ -95,9 +102,12 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
         raise ValueError("Market records must be issued on arrival")
     if "manuscript" in event.render_params:
         raise ValueError("Manuscripts must be copied on arrival")
+    if "word_passage" in event.render_params:
+        raise ValueError("Word passages must be recorded on arrival")
     if event.kind == "journey":
         if leg := journey_leg(world, event):
             event = carry_copy(world, event, leg)
+            event = carry_words(world, event, leg)
             carried = dispatch(world, event, leg)
             if "consignment" in carried.render_params:
                 result = _deposit(world, carried)
@@ -148,7 +158,7 @@ def _verify_arrival(
             or names.get("person") != event.render_params.get("name") or tablet.language_key != data["recipient"]):
         raise ValueError("Invalid record of an arrival")
     if tablet.frame_key == "annals_arrival_quote":
-        title = grammar.lexeme(tablet.language_key, "traveller", cursor=tablet.cursor)
+        title = grammar.retaining(tablet.retained).lexeme(tablet.language_key, "traveller", cursor=tablet.cursor)
         if (data["donor"] == tablet.language_key or names.get("word") != data["form"]
                 or title.surface == data["form"]):
             raise ValueError("Unattested migrant quotation")
@@ -156,7 +166,7 @@ def _verify_arrival(
 
 def _verify(
     world: World, definition: WorldDefinition, grammar: LanguageGrammar,
-    event: WorldEventRecord, tablet: Tablet, *, restoring: bool,
+    event: WorldEventRecord, tablet: Tablet, usage: Usage, *, restoring: bool,
 ) -> Tablet:
     if not world.get_location_by_id(tablet.site_id):
         raise ValueError(f"Missing tablet site {tablet.site_id}")
@@ -171,6 +181,9 @@ def _verify(
             or local_culture(definition, tablet.site_id) != tablet.culture_key):
         raise ValueError(f"Unknown tablet community at {tablet.site_id}")
     clause = bound_clause(grammar, tablet, event.year)
+    roots = set(FRAMES[tablet.frame_key].roles.values())
+    if usage.limits(grammar, local, tablet.site_id, roots, tablet.cursor) != tablet.retained:
+        raise ValueError("Tablet does not match the vocabulary at this settlement")
     if clause.stage_id != tablet.stage_id or _seal(event, tablet, clause) != tablet.seal:
         raise ValueError(f"Invalid tablet text or source on {event.record_id}")
     spelling = spell_names(grammar, clause).surface
@@ -188,6 +201,16 @@ def _require_tablet_source(world: World, event: WorldEventRecord) -> None:
         raise ValueError("Invalid source for contemporary tablet")
 
 
+def _verify_deposit(
+    world: World, grammar: LanguageGrammar, event: WorldEventRecord, usage: Usage, *, restoring: bool,
+) -> None:
+    _require_tablet_source(world, event)
+    checked = tuple(_verify(world, usage.definition, grammar, event, tablet, usage, restoring=restoring)
+                    for tablet in event.tablets)
+    if restoring:
+        event.tablets = checked
+
+
 def validate_tablets(
     world: World, proposed: WorldDefinition | None = None, *, reset: bool = False, characters: bool = False,
     restoring: bool = False,
@@ -196,20 +219,21 @@ def validate_tablets(
     grammar = None
     definition = proposed or world._setting_bundle.world_definition
     spent: set[tuple[str, int]] = set()
+    usage = Usage(definition, [] if reset else world.language_evolution_history)
     for event in world.event_records:
         check_delivery(world, definition, event, spent)
+        if "word_passage" in event.render_params:
+            usage.check(world, event, characters=characters)
         if not event.tablets and "distress" not in event.render_params:
+            usage.observe(event)
             continue
         if grammar is None:
             grammar = (scribal_grammar(world) if proposed is None
                        else proposed_grammar(proposed, [] if reset else world.language_evolution_history))
         if "distress" in event.render_params:
             verify_message(world, grammar, event)
-        if not event.tablets:
-            continue
-        _require_tablet_source(world, event)
-        checked = tuple(_verify(world, definition, grammar, event, tablet, restoring=restoring)
-                        for tablet in event.tablets)
-        if restoring:
-            event.tablets = checked
-    validate_research(world, grammar, characters=characters, regional=definition.regional_annals)
+        if event.tablets:
+            _verify_deposit(world, grammar, event, usage, restoring=restoring)
+        usage.observe(event)
+    # Replay the reader's vocabulary from the beginning, not from today's distribution.
+    validate_research(world, grammar, characters=characters, usage=Usage(definition, usage.history))

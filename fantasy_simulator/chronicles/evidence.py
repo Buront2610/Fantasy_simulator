@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from .archive import FIELD_KINDS, Archive, Key, citation
 from .circulation import verify_copy
 from .decipher import analyse
+from .word_routes import Usage
 from .fieldwork import dig_params, knowledge_discovery, sources, study_note, summary_key
 
 if TYPE_CHECKING:
@@ -165,11 +166,11 @@ def _missions(
 
 
 def validate_research(
-    world: World, grammar: LanguageGrammar | None, *, characters: bool, regional: bool | None = None,
+    world: World, grammar: LanguageGrammar | None, *, characters: bool, usage: Usage | None = None,
 ) -> None:
-    if regional is None:
-        regional = world._setting_bundle.world_definition.regional_annals
-    archive = Archive()
+    usage = usage or Usage(world._setting_bundle.world_definition, world.language_evolution_history)
+    regional = usage.definition.regional_annals
+    archive = Archive(usage)
     seen: dict[str, WorldEventRecord] = {}
     starts: dict[str, WorldEventRecord] = {}
     found: set[str] = set()

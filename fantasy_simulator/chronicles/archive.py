@@ -7,9 +7,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Iterator
 
 if TYPE_CHECKING:
+    from ..language.grammar import LanguageGrammar
     from ..world import World
     from ..world_event.models import WorldEventRecord
     from .model import Tablet
+    from .word_routes import Usage
 
 BURIAL_YEARS = 150
 FIELD_KINDS = {"tablet_excavated", "tablet_studied"}
@@ -42,7 +44,9 @@ def citation(record: WorldEventRecord) -> Key:
 class Archive:
     """Replay in insertion order. A forgotten or not-yet-found text cannot teach a reader."""
 
-    def __init__(self) -> None:
+    def __init__(self, usage: Usage | None = None) -> None:
+        self.usage = usage
+        self.desk_site = ""
         self.originals: dict[Key, Original] = {}
         self.finds: dict[Key, WorldEventRecord] = {}
         self.notes: dict[Key, list[WorldEventRecord]] = {}
@@ -58,7 +62,9 @@ class Archive:
 
     @classmethod
     def current(cls, world: World) -> Archive:
-        archive = cls()
+        from .word_routes import Usage
+
+        archive = cls(Usage(world._setting_bundle.world_definition, world.language_evolution_history))
         for event in world.event_records:
             archive.add(event)
         for run in world.active_adventures:
@@ -68,6 +74,8 @@ class Archive:
         return archive
 
     def add(self, event: WorldEventRecord) -> None:
+        if self.usage:
+            self.usage.observe(event)
         for tablet in event.tablets:
             original = Original(event, tablet)
             self.originals[original.key] = original
@@ -109,7 +117,8 @@ class Archive:
         remember personal work, but can't cite another team's unfinished notes.
         Rebuild the first usable attestation in historical order.
         """
-        desk = Archive()
+        desk = Archive(self.usage)
+        desk.desk_site = site
         desk.originals, desk.finds, desk.notes = self.originals, self.finds, self.notes
         local = self.shelves.get(site, {})
         for study_id, note in self.studies.items():
@@ -123,6 +132,11 @@ class Archive:
                 if copy.record_id != study_id:
                     desk.deliveries[study_id] = copy.record_id
         return desk
+
+    def local_speech(self, grammar: LanguageGrammar, cursor: int) -> dict[str, LanguageGrammar]:
+        if not self.desk_site or not self.usage:
+            return {}
+        return self.usage.speech(grammar, self.desk_site, cursor)
 
     def cited_deliveries(self, citations: list[str]) -> dict[str, str] | None:
         return {note: self.deliveries[note] for note in citations if note in self.deliveries} or None

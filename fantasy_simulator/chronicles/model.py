@@ -29,10 +29,13 @@ class Tablet:
     place_name: str
     names: tuple[tuple[str, str], ...]
     seal: str
+    # Only roots still in older local use. Each number limits replacements,
+    # not phonology or the date of the sentence.
+    retained: tuple[tuple[str, int], ...] = ()
 
     def __post_init__(self) -> None:
         for field in fields(self):
-            if field.name != "names":
+            if field.name not in ("names", "retained"):
                 _label(getattr(self, field.name))
         if not isinstance(self.names, tuple) or not self.names:
             raise ValueError("Missing tablet names")
@@ -46,23 +49,43 @@ class Tablet:
         stage = self.stage_id.split(":")
         if len(stage) != 3 or not stage[1].isascii() or not stage[1].isdigit():
             raise ValueError("Invalid tablet stage")
+        self._check_local_words()
+
+    def _check_local_words(self) -> None:
+        if not isinstance(self.retained, tuple):
+            raise ValueError("Invalid local vocabulary")
+        last = ""
+        for pair in self.retained:
+            if (not isinstance(pair, tuple) or len(pair) != 2 or _label(pair[0]) <= last
+                    or type(pair[1]) is not int or not 0 <= pair[1] < self.cursor):
+                raise ValueError("Invalid local vocabulary")
+            last = pair[0]
 
     @property
     def cursor(self) -> int:
         return int(self.stage_id.split(":")[1])
 
     def to_dict(self) -> dict[str, Any]:
-        return {**vars(self), "names": dict(self.names)}
+        data = {**vars(self), "names": dict(self.names)}
+        if self.retained:
+            data["retained"] = dict(self.retained)
+        else:
+            del data["retained"]
+        return data
 
     @classmethod
     def from_dict(cls, data: object) -> Tablet:
-        if not isinstance(data, dict) or data.keys() != {field.name for field in fields(cls)}:
+        if not isinstance(data, dict) or data.keys() | {"retained"} != {field.name for field in fields(cls)}:
             raise ValueError("Invalid tablet fields")
+        retained = data.get("retained", {})
+        if not isinstance(retained, dict) or ("retained" in data and not retained):
+            raise ValueError("Invalid local vocabulary")
+        limits = sorted((_label(k), v) for k, v in retained.items())
         names = data["names"]
         if not isinstance(names, dict):
             raise ValueError("Invalid tablet names")
         pairs = sorted((_label(k), _label(v)) for k, v in names.items())
-        return cls(**{**data, "names": tuple(pairs)})
+        return cls(**{**data, "names": tuple(pairs), "retained": tuple(limits)})
 
 
 def check_tablets(items: tuple[Tablet, ...]) -> None:

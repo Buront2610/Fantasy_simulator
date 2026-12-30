@@ -78,6 +78,7 @@ def propose(
         donor, written = quote.word.language_key, quote.cursor
     loan = grammar.borrowing(recipient, root, source_language=donor, source_root=root,
                              cursor=cursor, source_cursor=written, year=year,
+                             source_limit=None if quoted else dict(original.tablet.retained).get(root),
                              cause_key=TEACHING, cause_event_id=event_id)
     form = loan.payload["form"]
     if form == previous:

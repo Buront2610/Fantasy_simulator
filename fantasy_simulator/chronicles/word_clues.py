@@ -58,7 +58,7 @@ def _compare(
 
 def recognize(
     grammar: LanguageGrammar, old: Lexeme, skills: dict[str, int], year: int, cursor: int, written: int,
-    *, legacy: bool = False,
+    *, legacy: bool = False, local: dict[str, LanguageGrammar] | None = None,
 ) -> WordClue | None:
     """Prefer a speaker's own form, then an attested transfer, then a close relative."""
     candidates = []
@@ -66,7 +66,8 @@ def recognize(
         if score < 35:
             continue
         try:
-            new = grammar.lexeme(language, old.root_key, year=year, cursor=cursor)
+            spoken = local.get(language, grammar) if local else grammar
+            new = spoken.lexeme(language, old.root_key, year=year, cursor=cursor)
         except DeletedRoot:
             continue
         clue = _compare(grammar, old, new, score, written, cursor, legacy)

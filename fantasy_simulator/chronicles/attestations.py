@@ -18,8 +18,9 @@ if TYPE_CHECKING:
 def _uses(grammar: LanguageGrammar, item: Original, roots: set[str]) -> Iterator[tuple[Lexeme, int]]:
     """Scribal names and coincidental substrings in the text never count as uses."""
     tablet = item.tablet
+    local = grammar.retaining(tablet.retained)
     for root in sorted(roots.intersection(FRAMES[tablet.frame_key].roles.values())):
-        yield grammar.lexeme(tablet.language_key, root, cursor=tablet.cursor), tablet.cursor
+        yield local.lexeme(tablet.language_key, root, cursor=tablet.cursor), tablet.cursor
         if quote := quotation(grammar, item, root):
             yield quote.word, quote.cursor
 
