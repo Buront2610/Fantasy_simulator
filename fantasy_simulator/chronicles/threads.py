@@ -57,7 +57,7 @@ def references(archive: Archive, key: Key) -> list[Reference]:
 
 
 def _people(event: WorldEventRecord) -> set[str]:
-    if is_publication(event) and event.primary_actor_id:
+    if (is_publication(event) or "consignment" in event.render_params) and event.primary_actor_id:
         return {event.primary_actor_id}
     if event.kind in {"birth", "marriage", "migrant_speech", "word_taught", "adventure_road_repaired",
                       "adventure_medicine_given", "adventure_medicine_missed"}:
@@ -79,7 +79,7 @@ def _war(event: WorldEventRecord) -> str | None:
 
 def _road(event: WorldEventRecord) -> set[str]:
     params = event.render_params
-    if event.kind in {"route_blocked", "route_reopened"}:
+    if event.kind in {"route_blocked", "route_reopened"} or "consignment" in params:
         return {params["from_location_id"], params["to_location_id"]}
     if event.kind == "adventure_road_repaired":
         repair = params["repair"]
@@ -90,6 +90,10 @@ def _road(event: WorldEventRecord) -> set[str]:
 def _reason(anchor: WorldEventRecord, other: WorldEventRecord) -> str | None:
     if anchor.record_id == other.record_id:
         return "same"
+    if other.record_id in anchor.render_params.get("word_passage", {}).get("words", {}):
+        return "word_source"
+    if anchor.record_id in other.render_params.get("word_passage", {}).get("words", {}):
+        return "word_carrier"
     if anchor.kind == other.kind == "migrant_speech":
         if (anchor.render_params["arrival_speech"]["earlier"] == other.record_id
                 or other.render_params["arrival_speech"]["earlier"] == anchor.record_id):
@@ -178,7 +182,8 @@ def follow(archive: Archive, key: Key, grammar: LanguageGrammar | None = None) -
             if copies:
                 links.append(Thread(other, reason, copies))
     priority = {"same": 0, "source": 1, "reversed": 2, "interpreter": 3, "arrival": 3, "lesson": 3,
-                "later_use": 2, "earlier_lesson": 2, "reader_visit": 2, "visitor_study": 2}
+                "later_use": 2, "earlier_lesson": 2, "reader_visit": 2, "visitor_study": 2,
+                "word_source": 2, "word_carrier": 3}
     return sorted(links, key=lambda t: (priority.get(t.reason, 4), t.event.year, t.event.month, t.event.day))
 
 

@@ -13,10 +13,11 @@ from ..chronicles.grammar import read_text, scribal_grammar
 from ..chronicles.threads import references
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
+from ..world_language.regional import DIALECT
 from .chronicle_actions import PAGE_SIZE, choose, read_rubbing, request_dig
 from .chronicle_copyists import choose_trip
 from .chronicle_eras import follow_into_future, read_lineage, show_scribes
-from .chronicle_inquiries import choose_inquiry, has_inquiries
+from .chronicle_inquiries import choose_dialect, choose_inquiry, has_inquiries
 from .chronicle_presenter import heading, reference_titles, show_page, status, thread_title
 from .chronicle_teaching import choose_lesson
 from .chronicle_words import entries, show_history
@@ -188,6 +189,8 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         choices.append("teach")
         if world._setting_bundle.world_definition.regional_annals and sim.adventure_steps_per_year > 0:
             choices.append("fetch")
+    if any(change.cause_key == DIALECT for change in world.language_evolution_history):
+        choices.append("dialects")
     return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
 
 
@@ -209,6 +212,8 @@ def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
             _new_tablets(sim, ctx, archive)
         elif section == "inquiries":
             changed |= _browse(sim, ctx, choose_inquiry(sim, ctx, archive))
+        elif section == "dialects":
+            changed |= _browse(sim, ctx, choose_dialect(sim, ctx, archive))
         elif section == "lineage":
             changed |= _browse(sim, ctx, read_lineage(sim, ctx, archive))
         elif section == "future":

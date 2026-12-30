@@ -168,6 +168,13 @@ def thread_title(world: World, thread: Thread) -> str:
         return title
     if thread.reason == "arrival":
         return tr("chronicle.arrival_link", year=event.year, site=world.location_name(thread.copies[0].site_id))
+    if thread.reason in {"word_source", "word_carrier"}:
+        site = event.render_params.get("from_location_id") if event.kind == "route_reopened" else event.location_id
+        return tr("chronicle." + thread.reason, year=event.year, site=world.location_name(site or ""))
+    if "consignment" in event.render_params:
+        return tr("chronicle.other_consignment", year=event.year,
+                  origin=world.location_name(event.render_params["from_location_id"]),
+                  target=world.location_name(event.render_params["to_location_id"]))
     if event.kind in {"migrant_speech", "word_taught"}:
         label = "chronicle.other_arrival" if event.kind == "migrant_speech" else "chronicle.other_lesson"
         return tr(label, year=event.year, site=world.location_name(thread.copies[0].site_id))

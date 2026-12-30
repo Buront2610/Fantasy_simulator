@@ -7,10 +7,14 @@ from typing import TYPE_CHECKING, Iterator
 from ..app.archive_visits import available_readers
 from ..chronicles.archive import Archive, Key
 from ..i18n import tr
+from ..world_language.practice import SPEAKER
+from ..world_language.regional import DIALECT
 from .chronicle_actions import choose
+from .chronicle_dialects import show_dialect
 from .chronicle_presenter import status
 
 if TYPE_CHECKING:
+    from ..world_event.models import WorldEventRecord
     from .screen_simulation import Simulator
     from .ui_context import UIContext
 
@@ -30,6 +34,16 @@ _TOPICS = {
 }
 
 
+def _topic(event: WorldEventRecord) -> str | None:
+    # Two markets can disagree about a single word even when they share the same language.
+    if "consignment" in event.render_params and len(event.tablets) == 2:
+        return "market"
+    if (event.kind in _TOPICS and len({t.language_key for t in event.tablets}) > 1
+            and len({t.culture_key for t in event.tablets}) > 1):
+        return _TOPICS[event.kind]
+    return None
+
+
 def _leads(archive: Archive, year: int) -> Iterator[tuple[str, list[Key]]]:
     arrivals: dict[str, Key] = {}
     for original in archive.originals.values():
@@ -42,10 +56,8 @@ def _leads(archive: Archive, year: int) -> Iterator[tuple[str, list[Key]]]:
             if previous:
                 yield "arrivals", [previous, original.key]
             arrivals[event.record_id] = original.key
-        elif (event.kind in _TOPICS and event.tablets[0].site_id == original.tablet.site_id
-              and len({t.language_key for t in event.tablets}) > 1
-              and len({t.culture_key for t in event.tablets}) > 1):
-            yield _TOPICS[event.kind], [Key(event.record_id, t.site_id) for t in event.tablets]
+        elif event.tablets[0].site_id == original.tablet.site_id and (topic := _topic(event)):
+            yield topic, [Key(event.record_id, t.site_id) for t in event.tablets]
 
 
 def has_inquiries(archive: Archive, year: int) -> bool:
@@ -96,4 +108,52 @@ def choose_inquiry(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | No
         if separate_dates:
             label = tr("chronicle.thread", year=archive.originals[key].event.year, text=label)
         rows.append((key, tr("chronicle.nearby", text=label) if on_site(key) else label))
+    return choose(ctx, tr("chronicle.locate"), rows)
+
+
+def _show_readers(sim: Simulator, ctx: UIContext, dialect: str) -> None:
+    if sim.get_pending_adventure_choices():
+        return
+    readers = sorted((-actor.known_languages[dialect], actor.name, sim.world.location_name(site))
+                     for actor, site in available_readers(sim) if actor.known_languages.get(dialect, 0) >= SPEAKER)
+    if readers:
+        ctx.out.print_highlighted(tr("chronicle.dialect_readers"))
+        for score, name, site in readers:
+            ctx.out.print_line(tr("chronicle.dialect_reader", name=name, site=site, score=-score))
+    else:
+        ctx.out.print_dim(tr("chronicle.no_dialect_reader"))
+
+
+def choose_dialect(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | None:
+    """Trace a public split to its two earlier witnesses and the numbered deposits left by its speakers."""
+    world = sim.world
+    branches = []
+    for change in world.language_evolution_history:
+        if change.cause_key != DIALECT:
+            continue
+        texts = [k for k, item in archive.originals.items() if item.tablet.language_key == change.language_key]
+        label = tr("chronicle.dialect_branch", year=change.year, dialect=change.payload["display_name"],
+                   total=len(texts), read=sum(k in archive.published for k in texts))
+        branches.append(((change, texts), label))
+    selection = choose(ctx, tr("chronicle.dialects"), branches)
+    if not selection:
+        return None
+    branch, texts = selection
+    show_dialect(world, branch.language_key, ctx)
+    _show_readers(sim, ctx, branch.language_key)
+    origin = world.get_event_by_id(branch.cause_event_id)
+    if not origin:
+        raise ValueError("Missing dialect origin")
+    prior = origin.render_params["arrival_speech"]["earlier"]
+    sources = {prior: "early", origin.record_id: "founding"}
+    numbers = archive.trench_numbers()
+    rows = []
+    # Surface recovered texts before the long list of buried strata. Keep chronological order in each group.
+    texts.sort(key=lambda key: key not in archive.finds)
+    for key in [k for k in archive.originals if k.source_id in sources] + texts:
+        label = tr("chronicle.dialect_deposit", year=archive.originals[key].event.year,
+                   site=world.location_name(key.site_id), number=numbers[key],
+                   role=tr("chronicle.phase_" + sources.get(key.source_id, "later")),
+                   status=status(world, archive, key))
+        rows.append((key, label))
     return choose(ctx, tr("chronicle.locate"), rows)
