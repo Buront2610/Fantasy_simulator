@@ -90,7 +90,7 @@ def teaching_options(
             if not evidence:
                 continue
             pair = propose(grammar, archive.originals[key], root, language, world.year, cursor, publication, skill,
-                           quoted=quoted)
+                           quoted=quoted, usage=archive.usage, site=site)
             if not pair:
                 continue
             lesson, _ = pair
@@ -124,7 +124,8 @@ def teach(sim: Simulator, plan: Teaching) -> WorldEventRecord:
             raise ValueError("The lesson could not be recorded")
         grammar = scribal_grammar(world)
         result = propose(grammar, source, lesson.root, lesson.recipient, world.year, plan.cursor,
-                         lesson.publication, lesson.fluency, event.record_id, quoted=lesson.quoted)
+                         lesson.publication, lesson.fluency, event.record_id, quoted=lesson.quoted,
+                         usage=archive.usage, site=plan.site)
         if not result or result[0] != lesson:
             raise ValueError("The published source has changed")
         world.language_evolution_history.append(result[1])

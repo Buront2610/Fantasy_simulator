@@ -6,11 +6,10 @@ from typing import TYPE_CHECKING
 
 from ..chronicles.grammar import FRAMES, read_text, scribal_grammar
 from ..chronicles.orthography import spell_names
-from ..chronicles.word_routes import REGIONAL_WORDS, Usage
+from ..chronicles.word_routes import Usage
 from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
 from ..world_language.regional import local_language
-from .chronicle_words import language
 
 if TYPE_CHECKING:
     from ..chronicles.archive import Original
@@ -19,31 +18,38 @@ if TYPE_CHECKING:
     from .ui_context import UIContext
 
 
+def language(world: World, key: str) -> str:
+    languages = world.language_engine.language_definitions
+    return next((item.display_name for item in languages if item.language_key == key), key)
+
+
 def _meaning(grammar: LanguageGrammar, root: str) -> str:
     definition = grammar.lexicon.roots[root]
     return (definition.gloss_ja if get_locale() == "ja" else "") or definition.gloss_en
 
 
-def show_distribution(world: World, ctx: UIContext) -> None:
-    usage = Usage.current(world)
+def show_distribution(
+    world: World, ctx: UIContext, *, entry: tuple[str, str] | None = None, usage: Usage | None = None,
+) -> None:
+    usage = usage or Usage.current(world)
     if not usage.origins:
         return
     grammar = scribal_grammar(world)
-    words = {(usage.history[n - 1].language_key, usage.history[n - 1].payload["root_key"])
-             for n in usage.origins.values()}
-    for key, root in sorted(words):
+    for key, root in sorted(usage.words):
+        if entry and entry != (key, root):
+            continue
         places: dict[str, list[str]] = {}
         for seed in usage.definition.site_seeds:
             site = seed.location_id
             if local_language(world, site) != key or not world.get_location_by_id(site):
                 continue
-            local = usage.speech(grammar, site, len(usage.history)).get(key, grammar)
+            local = usage.at_site(grammar, key, site)
             try:
                 form = local.lexeme(key, root).surface
             except DeletedRoot:
                 form = tr("chronicle.lost")
             places.setdefault(form, []).append(world.location_name(site))
-        if len(places) > 1:
+        if len(places) > 1 or (entry and places):
             ctx.out.print_highlighted(tr("chronicle.usage", language=language(world, key),
                                          meaning=_meaning(grammar, root)))
             for word, sites in places.items():
@@ -84,7 +90,7 @@ def show_local_usage(world: World, grammar: LanguageGrammar, item: Original, ctx
     tablet = item.tablet
     usage = Usage.current(world)
     frame = FRAMES[tablet.frame_key]
-    for root in sorted(set(frame.roles.values()).intersection(REGIONAL_WORDS.values())):
+    for root in sorted(set(frame.roles.values()).intersection(usage.roots)):
         _show_history(world, grammar, item, usage, root, ctx)
     key = local_language(world, tablet.site_id)
     modern = usage.speech(grammar, tablet.site_id, len(usage.history)).get(key, grammar)

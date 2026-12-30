@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Sequence
 
 from ..language.innovation_rules import MIGRATION_CONTACT
+from ..language.loan_history import TEACHING
 from ..world_language.regional import language_at
 from .caravans import check_carrier
 
@@ -34,10 +35,13 @@ class Usage:
         self.origins = {
             change.cause_event_id: index for index, change in enumerate(history, 1)
             if definition.regional_annals and change.kind == "borrowing" and change.cause_event_id
-            and change.cause_key in REGIONAL_WORDS
-            and change.payload.get("root_key") == REGIONAL_WORDS[change.cause_key]
+            and ((change.cause_key in REGIONAL_WORDS
+                  and change.payload.get("root_key") == REGIONAL_WORDS[change.cause_key])
+                 or (change.cause_key == TEACHING and "taught_at" in change.payload))
         }
         self.sites: dict[int, dict[str, WorldEventRecord]] = {index: {} for index in self.origins.values()}
+        self.words = {(history[n - 1].language_key, history[n - 1].payload["root_key"]) for n in self.sites}
+        self.roots = {root for _, root in self.words}
 
     @classmethod
     def current(cls, world: World) -> Usage:
@@ -51,6 +55,16 @@ class Usage:
                     index.observe(journey)
         return index
 
+    @classmethod
+    def for_tablet(
+        cls, world: World, grammar: LanguageGrammar, language: str, site: str, roots: set[str],
+    ) -> Limits:
+        if roots.isdisjoint(REGIONAL_WORDS.values()) and not any(
+            e.render_params.get("lesson", {}).get("root") in roots for e in world.get_events_by_kind(TEACHING)
+        ):
+            return ()
+        return cls.current(world).limits(grammar, language, site, roots)
+
     def observe(self, event: WorldEventRecord) -> None:
         if index := self.origins.get(event.record_id):
             site = (event.render_params.get("from_location_id") if event.kind == "route_reopened"
@@ -59,13 +73,17 @@ class Usage:
                 raise ValueError("Missing birthplace of a local word")
             self.sites[index][site] = event
         if "word_passage" in event.render_params:
-            for loan in event.render_params["word_passage"]["words"]:
+            data = event.render_params["word_passage"]
+            if (not isinstance(data, dict) or not isinstance(data.get("words"), dict)
+                    or not data["words"].keys() <= self.origins.keys()):
+                raise ValueError("Invalid word passage or unknown origin")
+            for loan in data["words"]:
                 self.sites[self.origins[loan]][event.location_id or ""] = event
 
     def limits(
         self, grammar: LanguageGrammar, language: str, site: str, roots: set[str], cursor: int | None = None,
     ) -> Limits:
-        pending = roots.intersection(REGIONAL_WORDS.values())
+        pending = roots.intersection(self.roots)
         if not self.origins or not pending:
             return ()
         limits = {}
@@ -84,13 +102,18 @@ class Usage:
                 pending.remove(root)
         return tuple(sorted(limits.items()))
 
+    def at_site(
+        self, grammar: LanguageGrammar, language: str, site: str, cursor: int | None = None,
+    ) -> LanguageGrammar:
+        return grammar.retaining(self.limits(grammar, language, site, self.roots, cursor))
+
     def speech(self, grammar: LanguageGrammar, site: str, cursor: int) -> dict[str, LanguageGrammar]:
         """A researcher can consult local speakers. Foreign languages retain their reference forms."""
         language = language_at(self.definition, self.history, site, cursor=cursor)
         if not language:
             return {}
-        limits = self.limits(grammar, language, site, set(REGIONAL_WORDS.values()), cursor)
-        return {language: grammar.retaining(limits)} if limits else {}
+        local = self.at_site(grammar, language, site, cursor)
+        return {language: local} if local is not grammar else {}
 
     def itinerary(self, index: int, site: str) -> list[WorldEventRecord]:
         """The contact and each successive handoff, including after a later replacement."""
@@ -108,7 +131,7 @@ class Usage:
 
     def _parcel(self, language: str, origin: str, target: str, cursor: int) -> dict[str, str]:
         """For each meaning send only the newest entry at the source, never revert the target."""
-        pending = set(REGIONAL_WORDS.values())
+        pending = self.roots.copy()
         result = {}
         for index in range(cursor, 0, -1):
             change = self.history[index - 1]

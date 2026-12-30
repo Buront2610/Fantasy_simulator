@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..chronicles.archive import Original
 from ..chronicles.comparison import quotation
+from ..chronicles.word_routes import Usage
 from ..language.lexeme import DeletedRoot
 from ..language.loan_history import TEACHING
 from .regional import language_at
@@ -31,6 +32,7 @@ class Lesson:
     form: str
     fluency: int
     quoted: bool = False
+    site: str = ""
 
     @property
     def voice(self) -> str:
@@ -50,24 +52,39 @@ class Lesson:
         data = asdict(self)
         if not self.quoted:
             del data["quoted"]
+        if not self.site:
+            del data["site"]
         return data
+
+
+def _recent_lesson(
+    grammar: LanguageGrammar, cursor: int, year: int, recipient: str, root: str, site: str,
+) -> bool:
+    for change in reversed(grammar.history.history[:cursor]):
+        if year - change.year >= GENERATION:
+            break
+        if (change.cause_key == TEACHING and change.language_key == recipient
+                and change.payload.get("root_key") == root
+                and (not site or change.payload.get("taught_at", site) == site)):
+            return True
+    return False
 
 
 def propose(
     grammar: LanguageGrammar, original: Original, root: str, recipient: str, year: int,
     cursor: int, publication: str, fluency: int, event_id: str = "", *, quoted: bool = False,
+    usage: Usage | None = None, site: str = "",
 ) -> tuple[Lesson, LanguageEvolutionRecord] | None:
     entry = grammar.lexicon.roots.get(root)
     if not entry or entry.part_of_speech != "noun" or not 35 <= fluency <= 100:
         return None
-    for change in reversed(grammar.history.history[:cursor]):
-        if year - change.year >= GENERATION:
-            break
-        if (change.cause_key == TEACHING and change.language_key == recipient
-                and change.payload.get("root_key") == root):
-            return None
+    if not usage or not usage.definition.regional_annals:
+        site = ""
+    if _recent_lesson(grammar, cursor, year, recipient, root, site):
+        return None
+    limits = usage.limits(grammar, recipient, site, {root}, cursor) if usage and site else ()
     try:
-        previous = grammar.lexeme(recipient, root, cursor=cursor).surface
+        previous = grammar.retaining(limits).lexeme(recipient, root, cursor=cursor).surface
     except DeletedRoot:
         previous = ""
     donor, written = original.tablet.language_key, original.tablet.cursor
@@ -83,7 +100,11 @@ def propose(
     form = loan.payload["form"]
     if form == previous:
         return None
-    lesson = Lesson(publication, root, loan.payload["source_form"], recipient, previous, form, fluency, quoted)
+    if site:
+        loan.payload["taught_at"] = site
+        if limits:
+            loan.payload["previous_limit"] = str(dict(limits)[root])
+    lesson = Lesson(publication, root, loan.payload["source_form"], recipient, previous, form, fluency, quoted, site)
     return lesson, loan
 
 
@@ -108,9 +129,10 @@ def _source(
 
 
 def _verify(
-    definition: WorldDefinition, grammar: LanguageGrammar, events: dict[str, WorldEventRecord],
+    usage: Usage, grammar: LanguageGrammar, events: dict[str, WorldEventRecord],
     event: WorldEventRecord, index: int, change: LanguageEvolutionRecord,
 ) -> None:
+    definition = usage.definition
     data = event.render_params.get("lesson")
     site = definition.site_seed_by_id(event.location_id or "")
     if (not isinstance(data, dict) or not isinstance(data.get("root"), str)
@@ -122,7 +144,8 @@ def _verify(
     original = _source(events, event, data)
     target = language_at(definition, grammar.history.history, site.location_id, cursor=index)
     result = propose(grammar, original, data["root"], target, event.year, index,
-                     data["publication"], data["fluency"], event.record_id, quoted=data.get("quoted", False))
+                     data["publication"], data["fluency"], event.record_id, quoted=data.get("quoted", False),
+                     usage=usage, site=site.location_id if "taught_at" in change.payload else "")
     if not result or result[0].to_dict() != data or result[1] != change:
         raise ValueError("The teaching does not match the attested word or its adaptation")
     _verify_inscription(event, result[0], grammar, index)
@@ -151,8 +174,12 @@ def validate_lessons(
     if not grammar or not lessons:
         return
     events = {e.record_id: e for e in records}
-    for index, change in changes:
-        lesson = lessons.pop(change.cause_event_id, None)
-        if lesson is None:
-            raise ValueError("Unmatched teaching")
-        _verify(definition, grammar, events, lesson, index, change)
+    usage = Usage(definition, grammar.history.history)
+    pending = iter(changes)
+    for event in records:
+        if event.kind == TEACHING:
+            index, change = next(pending)
+            if event.record_id != change.cause_event_id:
+                raise ValueError("Unmatched teaching")
+            _verify(usage, grammar, events, event, index, change)
+        usage.observe(event)

@@ -20,7 +20,7 @@ from .evidence import validate_research
 from .grammar import FRAMES, bound_clause, proposed_grammar, scribal_grammar
 from .model import Tablet
 from .orthography import spell_names
-from .word_routes import REGIONAL_WORDS, Usage, carry_words
+from .word_routes import Usage, carry_words
 
 if TYPE_CHECKING:
     from ..content.setting_bundle_schema import WorldDefinition
@@ -70,8 +70,7 @@ def _inscribe(
     if key + "_dose" in FRAMES and {"remedy", "with_tool"} <= grammar.lexicon.roots.keys():
         key += "_dose"
     roots = set(FRAMES[key].roles.values())
-    retained = (Usage.current(world).limits(grammar, language, account.site_id, roots)
-                if roots.intersection(REGIONAL_WORDS.values()) else ())
+    retained = Usage.for_tablet(world, grammar, language, account.site_id, roots)
     grammar = grammar.retaining(retained)
     if key == "annals_arrival":
         speech = event.render_params["arrival_speech"]

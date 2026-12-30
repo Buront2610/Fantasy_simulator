@@ -14,6 +14,18 @@ if TYPE_CHECKING:
     from ..content.setting_bundle import WorldDefinition
 
 
+def _lesson_fields(data: dict[str, str]) -> set[str]:
+    fields = {"source_cursor"}
+    if "source_limit" in data:
+        fields.add("source_limit")
+    if "taught_at" in data:
+        require_key(data["taught_at"], "lesson site")
+        fields.add("taught_at")
+        if "previous_limit" in data:
+            fields.add("previous_limit")
+    return fields
+
+
 def _validate_lexeme(grammar: LanguageGrammar, record: LanguageEvolutionRecord, index: int) -> None:
     data = record.payload
     root = require_key(data.get("root_key"), "root_key")
@@ -36,9 +48,7 @@ def _validate_lexeme(grammar: LanguageGrammar, record: LanguageEvolutionRecord, 
         if data.keys() == fields:
             return
     if record.cause_key == TEACHING:
-        source.add("source_cursor")
-        if "source_limit" in data:
-            source.add("source_limit")
+        source.update(_lesson_fields(data))
     if data.keys() != fields | source:
         raise ValueError("Invalid lexical source fields")
     donor_word(grammar, record, index)

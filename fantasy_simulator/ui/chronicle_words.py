@@ -12,6 +12,8 @@ from ..i18n import get_locale, tr
 from ..language.lexeme import DeletedRoot
 from ..language.loan_history import TEACHING
 from ..language.word_history import changes_after, sounds_between, surviving_loans
+from ..world_language.regional import local_language
+from .chronicle_usage import language as language, show_distribution
 
 if TYPE_CHECKING:
     from ..language.grammar import LanguageGrammar
@@ -19,11 +21,6 @@ if TYPE_CHECKING:
     from ..world import World
     from ..world_event import WorldEventRecord
     from .ui_context import UIContext
-
-
-def language(world: World, key: str) -> str:
-    languages = world.language_engine.language_definitions
-    return next((item.display_name for item in languages if item.language_key == key), key)
 
 
 def _teaching_route(world: World, cursor: int) -> str:
@@ -42,6 +39,8 @@ def _teaching_route(world: World, cursor: int) -> str:
                 year=change.year, speaker=lesson.render_params["name"], layer=original.year,
                 site=world.location_name(key.site_id), source=data["source_form"],
                 language=language(world, change.language_key), form=data["form"])
+    if site := data.get("taught_at"):
+        detail = tr("chronicle.taught_here", site=world.location_name(site), detail=detail)
     if lesson.render_params["lesson"].get("quoted"):
         return tr("chronicle.taught_quote", detail=detail, speaker=original.render_params["name"],
                   language=language(world, data["source_language_key"]))
@@ -98,16 +97,21 @@ class Entry:
 
 def _entry(
     world: World, grammar: LanguageGrammar, note: WorldEventRecord, layer: int, root: str, lang: str, old: str,
-    *, quoted: bool = False,
+    *, quoted: bool = False, site: str = "",
 ) -> Entry:
     definition = grammar.lexicon.roots[root]
     meaning = (definition.gloss_ja if get_locale() == "ja" else "") or definition.gloss_en
+    current = local_language(world, site) if site else lang
     try:
-        modern = grammar.lexeme(lang, root, year=world.year).surface
+        modern = grammar.lexeme(current, root, year=world.year).surface
     except DeletedRoot:
         modern = tr("chronicle.lost")
     if quoted:
         old = tr("chronicle.quote_entry", word=old)
+    if site:
+        if current != lang:
+            modern = tr("chronicle.word_child", language=language(world, current), word=modern)
+        modern = tr("chronicle.word_here", site=world.location_name(site), word=modern)
     title = tr("chronicle.word", language=language(world, lang), gloss=meaning, old=old,
                layer=layer, new=modern, year=note.year, name=note.render_params["name"])
     return Entry(citation(note), root, title, quoted)
@@ -119,8 +123,14 @@ def entries(world: World, archive: Archive) -> Iterator[Entry]:
         note = world.get_event_by_id(source)
         if note is None:
             raise ValueError("Missing lexicon entry")
-        layer = archive.originals[citation(note)].event.year
-        yield _entry(world, grammar, note, layer, root, lang, old)
+        original = archive.originals[citation(note)]
+        site = original.tablet.site_id
+        usage = archive.usage
+        if usage and (lang, root) in usage.words:
+            current = usage.at_site(grammar, local_language(world, site), site)
+            yield _entry(world, current, note, original.event.year, root, lang, old, site=site)
+        else:
+            yield _entry(world, grammar, note, original.event.year, root, lang, old)
     for (lang, old, _), key in sorted(archive.quotations.items()):
         layer = archive.originals[key].event.year
         yield _entry(world, grammar, archive.published[key], layer, "traveller", lang, old, quoted=True)
@@ -150,11 +160,15 @@ def show_history(world: World, archive: Archive, entry: Entry, ctx: UIContext) -
     word, cursor = _attested(world, grammar, archive, entry)
     out = ctx.out
     out.print_heading(entry.title)
+    if archive.usage and (word.language_key, entry.root) in archive.usage.words:
+        show_distribution(world, ctx, entry=(word.language_key, entry.root), usage=archive.usage)
+        out.print_dim(tr("chronicle.word_history_scope", language=language(world, word.language_key)))
     changes = list(changes_after(grammar, word, cursor, world.year))
     if not changes:
         out.print_dim(tr("chronicle.unchanged", year=archive.originals[entry.key].event.year, form=word.surface))
     for change in changes:
-        old = change.before or tr("chronicle.lost")
+        prior = change.loan.previous if change.loan else None
+        old = prior.surface if prior else change.before or tr("chronicle.lost")
         new = change.after or tr("chronicle.lost")
         if change.loan:
             detail = loan_route(world, [change.cursor])

@@ -58,8 +58,14 @@ def choose_lesson(
     if plan.delivery:
         show_deliveries(world, archive, {plan.lesson.publication: plan.delivery}, ctx)
     ctx.out.print_wrapped(_label(world, archive, plan))
-    ctx.out.print_warning(tr("chronicle.lesson_scope", language=language(world, plan.lesson.recipient)))
-    if not choose(ctx, tr("chronicle.lesson_day", years=GENERATION), [(True, tr("chronicle.lesson_confirm"))]):
+    if plan.lesson.site:
+        ctx.out.print_warning(tr("chronicle.local_lesson", site=world.location_name(plan.site),
+                                 language=language(world, plan.lesson.recipient)))
+        cost = tr("chronicle.local_lesson_day", years=GENERATION)
+    else:
+        ctx.out.print_warning(tr("chronicle.lesson_scope", language=language(world, plan.lesson.recipient)))
+        cost = tr("chronicle.lesson_day", years=GENERATION)
+    if not choose(ctx, cost, [(True, tr("chronicle.lesson_confirm"))]):
         return False
     event = teach(sim, plan)
     ctx.out.print_success(render_event_record(event, world=world))

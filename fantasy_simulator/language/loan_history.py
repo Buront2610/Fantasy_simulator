@@ -29,18 +29,24 @@ def donor_prefix(change: LanguageEvolutionRecord, index: int) -> int:
     return int(value)
 
 
+def _limit(change: LanguageEvolutionRecord, field: str, prefix: int) -> int:
+    value = change.payload[field]
+    if (change.cause_key != TEACHING or not isinstance(value, str) or not value.isascii()
+            or not value.isdecimal() or len(value) > len(str(prefix)) or str(int(value)) != value
+            or int(value) >= prefix):
+        raise ValueError("Invalid local entry in word history")
+    return int(value)
+
+
 def donor_word(grammar: LanguageGrammar, change: LanguageEvolutionRecord, index: int) -> Lexeme:
     """Reconstruct the precise spoken or written entry, including provincial usage."""
     prefix = donor_prefix(change, index)
     data = change.payload
     root = data["source_root_key"]
+    if "previous_limit" in data:
+        _limit(change, "previous_limit", index)
     if "source_limit" in data:
-        limit = data["source_limit"]
-        if (change.cause_key != TEACHING or not isinstance(limit, str) or not limit.isascii()
-                or not limit.isdecimal() or len(limit) > len(str(prefix)) or str(int(limit)) != limit
-                or int(limit) >= prefix):
-            raise ValueError("Invalid local entry on written source")
-        grammar = grammar.retaining(((root, int(limit)),))
+        grammar = grammar.retaining(((root, _limit(change, "source_limit", prefix)),))
     stage = grammar.history.stage(data["source_language_key"], cursor=prefix)
     source = grammar.lexicon.lookup(stage, root)
     if not stage.matches(data["source_stage_id"]) or source.surface != data["source_form"]:
@@ -80,6 +86,8 @@ def loan_at(grammar: LanguageGrammar, cursor: int) -> Loan:
     change = records[cursor - 1]
     data = change.payload
     source = donor_word(grammar, change, cursor - 1)
+    if "previous_limit" in data:
+        grammar = grammar.retaining(((data["root_key"], int(data["previous_limit"])),))
     try:
         previous = grammar.lexeme(change.language_key, data["root_key"], cursor=cursor - 1)
     except DeletedRoot:
