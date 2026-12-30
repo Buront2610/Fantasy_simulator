@@ -104,7 +104,8 @@ def _compact_event_records(world: Any, *, max_records: int, recent_years: int) -
 
 
 def _is_required_record(record: WorldEventRecord) -> bool:
-    durable = {"chronicle", "distress", "first_exit_id", "road_search", "manuscript", "copy_request", "word_passage"}
+    durable = {"chronicle", "distress", "first_exit_id", "road_search", "manuscript", "copy_request",
+               "word_passage", "practice"}
     if record.tablets or not durable.isdisjoint(record.render_params):
         return True
     if record.kind in _ESSENTIAL_EVENT_KINDS or record.kind.startswith(_ESSENTIAL_KIND_PREFIXES):

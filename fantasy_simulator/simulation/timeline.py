@@ -24,6 +24,7 @@ from ..events.lifecycle import natural_death_chance, should_record_aging_event
 from ..i18n import tr
 from ..adventure.roles import party_care_factor, party_recovery_factor
 from ..world_history.retention import compact_world_history
+from ..world_language.practice import Conversation, practice_dialects
 from .calendar import annual_probability_to_fraction, distributed_budget
 from .population import population_pressure_factor, run_population_maintenance
 from .timeline_calendar import propagation_month_window
@@ -41,8 +42,12 @@ from .timeline_seasons import (
 )
 
 
-def record_aging_event_if_notable(simulator, char, result) -> None:
-    if should_record_aging_event(char, simulator.world) or "teacher_id" in result.metadata.get("render_params", {}):
+def age_character(simulator, char, conversation: Conversation | None) -> None:
+    result = simulator.event_system.event_aging(char, simulator.world, rng=simulator.rng)
+    if conversation:
+        conversation.annotate(char, result)
+    params = result.metadata.get("render_params", {})
+    if should_record_aging_event(char, simulator.world) or "teacher_id" in params or "practice" in params:
         simulator._record_event(result, location_id=simulator.world.character_presence_location_id(char))
 
 
@@ -283,11 +288,11 @@ class TimelineMixin(_TimelineHost):
 
     def _age_characters(self) -> None:
         """Advance every living character by one year exactly once per 360 days."""
+        conversations = practice_dialects(self.world)
         for char in self.world.characters:
             if not char.alive:
                 continue
-            result = self.event_system.event_aging(char, self.world, rng=self.rng)
-            record_aging_event_if_notable(self, char, result)
+            age_character(self, char, conversations.get(char.char_id))
 
     def _resolve_dying_characters(self, year_fraction: float | None = None) -> None:
         """Give dying characters a daily chance at rescue, decline, or stasis."""

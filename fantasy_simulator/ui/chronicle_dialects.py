@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..i18n import tr
+from ..world_event.rendering import render_event_record
+from ..world_language.practice import FLUENT, SPEAKER
 from ..world_language.regional import ALIGNMENT, DIALECT
 from .chronicle_words import language
 
@@ -45,6 +47,20 @@ def show_dialect(world: World, key: str, ctx: UIContext) -> None:
             out.print_dim(tr("chronicle.dialect_order", before=before, after=shift.payload["value"]))
         else:
             out.print_dim(tr("chronicle." + shift.payload["value"]))
-    speakers = [a for a in world.characters if a.alive and a.known_languages.get(key, 0) >= 35]
-    local = sum(world.character_presence_location_id(a) == event.location_id for a in speakers)
-    out.print_dim(tr("chronicle.dialect_speakers", count=len(speakers), local=local, site=site))
+    _show_speakers(world, key, event.location_id, ctx)
+
+
+def _show_speakers(world: World, key: str, origin: str, ctx: UIContext) -> None:
+    out = ctx.out
+    speakers = [a for a in world.characters if a.alive and a.known_languages.get(key, 0) >= SPEAKER]
+    local = sum(world.character_presence_location_id(a) == origin for a in speakers)
+    out.print_dim(tr("chronicle.dialect_speakers", count=len(speakers), local=local, site=world.location_name(origin)))
+    fluent = sum(a.known_languages[key] >= FLUENT for a in speakers)
+    learners = sum(a.alive and 0 < a.known_languages.get(key, 0) < SPEAKER for a in world.characters)
+    out.print_dim(tr("chronicle.dialect_learners", fluent=fluent, learners=learners))
+    milestones = [r for r in world.event_records if r.render_params.get("practice", {}).get("language") == key]
+    for mark in milestones[-2:]:
+        if mark.location_id:
+            out.print_wrapped(tr("chronicle.dialect_witness", year=mark.year,
+                                 site=world.location_name(mark.location_id),
+                                 account=render_event_record(mark, world=world)))
