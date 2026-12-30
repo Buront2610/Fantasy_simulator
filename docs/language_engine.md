@@ -241,16 +241,69 @@ reader can use that evidence even after the speakers die.
   quotation when available. The donor cursor points to the original
   tablet. The recipient adapts that old form using its current sound
   system. Each lesson takes a day, leaves a tablet and starts a 25-year
-  interval per receiving language and noun. It leaves road and speech
+  interval per receiving town, language and noun in regional campaigns. It leaves road and speech
   intervals alone.
 
-Adoption changes the receiving language across all its sites. The
-simulation does not model gradual diffusion among individual households.
 From a published lesson, follow later uses through sound changes and
 further loans. Following a link still requires excavating the exact
 tablet and studying it to see its translation. The archive records which
 published comparison or sequence of transfers helped a reader. See the
 [worked example in Japanese](chronicles.md#古代の旅人が自分をどう呼んだか).
+
+### How a settlement keeps its own vocabulary
+
+New Aethoria campaigns opt into `regional_annals`. Existing worlds
+without this flag keep the shared archive and language-wide lessons.
+The regional vocabulary covers salt borrowed on a road reopening,
+the traveller noun learned from migration, and nouns taught by a player.
+A community starts using the entry locally. A speaker with at least 35
+proficiency can carry it between towns that speak the same language
+on a completed journey. Each transfer records the road and the previous
+attestation. Earlier tablets preserve the local vocabulary at their
+date, including regular changes to the sounds of older words.
+
+The first eligible merchant journey each year from each origin leaves
+a pair of market records. Smithies export iron, mills export bread and
+ordinary markets export salt. The two loads exercise the plural,
+accusative and genitive in actual clauses. The recipient records the
+delivery before adopting any vocabulary carried on that same journey.
+The load is a scribal convention and has no effect on inventories.
+
+### From a dialect to a recovered voice
+
+Two qualifying visitors reaching the same settlement 50 to 150 years
+apart can found a dialect. All direct routes to other parent-language
+settlements must have been closed for at least 50 years, or there must
+be no such route. The second visitor's tablet precedes the split. The
+child inherits the parent's history up to that point. It may borrow
+clause order or adposition placement from the donor. Its future sound
+changes and vocabulary have their own history.
+
+Adults can practise one dialect each year with a speaker present at
+the same site. Beginners need a shared language and a local, personal
+or prior language connection. Partners are selected from the same
+pre-birthday snapshot. A learner gains five points up to 90. The
+ledger names the partner at 35 and 75. Children have separate rules
+for learning from parents and local speakers.
+
+A surviving participant in a wedding, rescue or treatment can identify
+an unknown verb in a commissioned study if the two people and place
+remain distinguishable. The archived study still has to justify the
+syntax and other words. A learner at proficiency 1–34 can read a
+published verb aloud once per dialect and verb, gaining up to five
+points with a ceiling of 35. The local scribe records the old verb as
+a quotation. The source page links the recitals to subsequent recorded
+conversations. See the [wedding and its readers](chronicles.md#婚礼の言葉を町に取り戻す).
+
+### Who can use a translation
+
+Readers share the rubbing they are studying. Other evidence comes
+from their own work, copies held in town and, for commissioned work,
+completed player projects. A traveller can take a missing edition to
+the next town. A player can also dispatch a copyist. Copying happens
+on arrival and deposit happens on the return home. A study citing a
+copy keeps the publication and delivery IDs, so later discoveries
+cannot retroactively supply evidence for an earlier reading.
 
 ### Reading a call for help
 
@@ -325,6 +378,10 @@ die later without invalidating an earlier note. A recorded death rules out
 subsequent participation in a study, lesson or reading trip.
 
 ## Registering a daughter language during a campaign
+
+This option adds a named language to the setting. It leaves settlement
+languages and individual proficiencies intact. A settlement adopts its
+own daughter through the contact and isolation rules above.
 
 Take a normal simulation save and create a **new** save at the same in-world
 date. This command refuses to overwrite the original or an existing output:

@@ -62,6 +62,14 @@ this precedence:
   ignores them and current serialization never writes them.
 - Language evolution: `world.language_evolution_history` beats
   `world.language_runtime_states`.
+- Regional annals use the embedded world definition's optional
+  `regional_annals` flag. An absent flag preserves shared research and
+  language-wide adoption. Rebuild local vocabulary, copies available at
+  each desk, earlier deaths and rehearsed verbs from dated events in
+  ledger order. Retain the founding contacts, relevant road closures,
+  transfers and their citations across history compaction. A tablet's
+  `retained` entries record the local exceptions to the vocabulary at
+  its original cursor. Omit empty exceptions to preserve legacy seals.
 - Bundle-backed world structure: embedded `world.setting_bundle` site/route
   seeds beat serialized structure; serialized route/grid data may overlay
   runtime state only after validation.

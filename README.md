@@ -248,6 +248,11 @@ to investigate a letter costs a day and may reveal a different road.
   A scholar's own translation may become the subject of another excavation
   centuries later.
   See the [Japanese walkthrough and reproducible trials](docs/chronicles.md).
+- In a new campaign, merchant routes carry local words and copies of
+  translations. Isolated settlements can develop distinct dialects.
+  [Follow a wedding over three centuries](docs/chronicles.md#婚礼の言葉を町に取り戻す)
+  to ask a surviving spouse about an ancient verb or help two readers
+  bring a dialect back into conversation.
 - In new campaigns a scribe can quote how a traveller introduces
   themselves. Open a published translation and choose **Teach a word
   from this tablet**. The local term and the visitor's own word can lead
