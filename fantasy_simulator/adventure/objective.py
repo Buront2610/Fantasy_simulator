@@ -27,6 +27,7 @@ class AdventureObjective:
     study_estate: str | None = None
     excavation_id: str | None = None
     first_exit_id: str | None = None
+    study_volume: str | None = None
 
     @property
     def work_pace(self) -> str:
@@ -39,22 +40,28 @@ class AdventureObjective:
         if self.status not in ("active", "rescued", "completed", "failed", "invalidated"):
             raise ValueError("Unknown objective status")
         for value in (self.target_id, self.source_adventure_id, self.evidence_event_id, self.reason,
-                      self.study_root, self.study_recovery, self.study_estate, self.excavation_id, self.first_exit_id):
+                      self.study_root, self.study_recovery, self.study_estate, self.excavation_id, self.first_exit_id,
+                      self.study_volume):
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError("Objective references must be nonempty strings")
         if (self.purpose == "rescue") != (self.target_id is not None):
             raise ValueError("Rescue requires a real target; exploration has no target")
         if (self.purpose == "transport") != (self.cargo is not None):
             raise ValueError("Transport requires a real cargo manifest")
+        self._validate_study()
+        self._validate_search()
+        self._validate_manifest()
+
+    def _validate_study(self) -> None:
         study = self.purpose == "study"
         if self.study_estate and (self.study_root or self.study_recovery):
             raise ValueError("An estate reading cannot take a family original or cite a lesson")
-        if study != bool(self.study_root or self.study_recovery or self.study_estate):
-            raise ValueError("A study trip needs a word, a family original or an estate record")
+        if self.study_volume and (self.study_root or self.study_recovery or self.study_estate):
+            raise ValueError("Copying a translation needs its own trip")
+        if study != bool(self.study_root or self.study_recovery or self.study_estate or self.study_volume):
+            raise ValueError("A study trip needs a word, a family original, an estate record or a translation")
         if study and (not self.evidence_event_id or self.source_adventure_id or self.status == "rescued"):
             raise ValueError("A study trip needs a dated source")
-        self._validate_search()
-        self._validate_manifest()
 
     def _validate_search(self) -> None:
         if self.first_exit_id and (self.purpose != "rescue" or not self.evidence_event_id):
@@ -93,6 +100,8 @@ class AdventureObjective:
             result.pop("sought_asset")
         if self.study_estate is None:
             result.pop("study_estate")
+        if self.study_volume is None:
+            result.pop("study_volume")
         if self.study_root is None:
             result.pop("study_root")
         if self.study_recovery is None:

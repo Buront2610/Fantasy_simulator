@@ -7,6 +7,7 @@ from math import ceil
 
 from ..character_model.life_stages import can_depart, require_departure
 from ..adventure.archive import visit_source
+from ..adventure.scribes import copy_request
 from ..adventure.excavation import dig_source
 from ..adventure.schedule import AdventureSchedule, mission_intervals
 from ..adventure.cargo import load_cargo
@@ -79,6 +80,9 @@ def _departure_event(world: World, run: AdventureRun, party: str) -> tuple[str, 
     if goal.purpose == "rescue":
         return "events.rescue_departure.summary", rescue_dispatch_params(world, run)
     params: dict[str, Any] = {"name": run.character_name, "destination": world.location_name(run.destination)}
+    if goal.study_volume:
+        params.update(copy_request=copy_request(run), cause_event_id=goal.evidence_event_id)
+        return "events.manuscript_departure.summary", params
     archive = visit_source(world, run)
     if archive is not None:
         params.update(archive=archive, adventure_id=run.adventure_id, cause_event_id=goal.evidence_event_id)
@@ -283,7 +287,7 @@ class AdventureStartMixin:
             text = tr(key, **params)
             run.summary_log[:] = [text]
             if (objective.purpose == "rescue" or objective.sought_asset or objective.excavation_id
-                    or is_local_repair(run)):
+                    or objective.study_volume or is_local_repair(run)):
                 run.detail_log.append(text)
             record = self._record_world_event(
                 text, kind="adventure_started", location_id=run.origin,

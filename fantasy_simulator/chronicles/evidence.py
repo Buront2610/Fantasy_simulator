@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..language.loan_history import TEACHING
 from .archive import FIELD_KINDS, Archive, Key, citation
-from .circulation import verify_copy
+from .copyists import CopyTrips
 from .decipher import analyse
 from .word_routes import Usage
 from .fieldwork import dig_params, knowledge_discovery, sources, study_note, summary_key
@@ -184,14 +184,14 @@ def validate_research(
     usage = usage or Usage(world._setting_bundle.world_definition, world.language_evolution_history)
     regional = usage.definition.regional_annals
     archive = Archive(usage)
+    trips = CopyTrips()
     seen: dict[str, WorldEventRecord] = {}
     starts: dict[str, WorldEventRecord] = {}
     found: set[str] = set()
     for event in world.event_records:
         if event.kind == TEACHING:
             _verify_lesson_access(archive, event)
-        if "manuscript" in event.render_params:
-            verify_copy(world, archive, event, characters=characters)
+        if trips.observe(world, archive, event, characters=characters):
             seen[event.record_id] = event
         if "excavation_id" in event.render_params or event.summary_key == "events.excavation_departure.summary":
             _departure(event, archive, starts)
@@ -206,3 +206,4 @@ def validate_research(
             seen[event.record_id] = event
         archive.add(event)
     _missions(world, archive, starts, found)
+    trips.verify_runs(world)

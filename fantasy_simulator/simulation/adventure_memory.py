@@ -60,17 +60,25 @@ class AdventureMemoryMixin:
             key = "live_trace_rescue_completed" if run.objective.status == "completed" else "live_trace_rescue_failed"
             return tr(key, name=run.character_name, destination=dest_name, year=self.world.year)
         if run.objective is not None and run.objective.purpose == "study":
-            success = run.objective.status == "completed"
-            if run.objective.study_estate:
-                key = "estate.trace" if success else "estate.failed"
-            else:
-                key = "study.trace" if run.objective.study_root else "study.revisit_trace"
-                if not success:
-                    key = "study.failed"
-            return tr(key, name=run.character_name, destination=dest_name, year=self.world.year)
+            return self._study_trace(run, dest_name)
         if run.objective is not None and run.objective.cargo is not None:
             return self._cargo_trace(run, run.objective.cargo, dest_name)
         return self._exploration_trace(run, dest_name)
+
+    def _study_trace(self, run: AdventureRun, dest_name: str) -> str:
+        goal = run.objective
+        if not goal:
+            raise ValueError("Missing study objective")
+        success = goal.status == "completed"
+        if goal.study_volume:
+            key = "chronicle.trip_success" if run.outcome == "safe_return" and success else "chronicle.trip_failed"
+        elif goal.study_estate:
+            key = "estate.trace" if success else "estate.failed"
+        elif success:
+            key = "study.trace" if goal.study_root else "study.revisit_trace"
+        else:
+            key = "study.failed"
+        return tr(key, name=run.character_name, destination=dest_name, year=self.world.year)
 
     def _cargo_trace(self, run: AdventureRun, cargo: CargoLoad, dest_name: str) -> str:
         if cargo.repair is not None and cargo.state == "delivered":

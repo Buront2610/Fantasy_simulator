@@ -81,7 +81,8 @@ class Archive:
             self.originals[original.key] = original
         if "manuscript" in event.render_params and event.location_id:
             volume = event.render_params["manuscript"]["publication"]
-            self.shelves.setdefault(event.location_id, {})[volume] = event
+            # A traveller might have beaten the returning copyist home.
+            self.shelves.setdefault(event.location_id, {}).setdefault(volume, event)
             self.copies[event.record_id] = event
         receipt = event.render_params.get("chronicle")
         if receipt is None:

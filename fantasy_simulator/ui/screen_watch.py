@@ -73,6 +73,8 @@ def _purpose(goal: AdventureObjective | None) -> str:
         return tr("watch.repair")
     if goal.study_estate:
         return tr("estate.purpose")
+    if goal.study_volume:
+        return tr("chronicle.trip")
     if goal.sought_asset:
         return tr("search.goal", item=tr(f"assets.kind_{goal.sought_asset}"))
     return tr(f"adventure.purpose_{goal.purpose}")

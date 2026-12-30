@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
+from ..app.manuscripts import copy_trips
 from ..app.teaching import teaching_options
 from ..app.watch import advance_until_watch
 from ..chronicles.accounts import is_publication
@@ -13,6 +14,7 @@ from ..chronicles.threads import references
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from .chronicle_actions import PAGE_SIZE, choose, read_rubbing, request_dig
+from .chronicle_copyists import choose_trip
 from .chronicle_eras import follow_into_future, read_lineage, show_scribes
 from .chronicle_inquiries import choose_inquiry, has_inquiries
 from .chronicle_presenter import heading, reference_titles, show_page, status, thread_title
@@ -34,11 +36,13 @@ def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> tuple
     world = sim.world
     links = show_page(world, archive, key, ctx)
     plans = teaching_options(sim, archive, source=key)
-    actions: list[tuple[Thread | Literal["teach", "references"], str]] = [
+    actions: list[tuple[Thread | Literal["teach", "references", "fetch"], str]] = [
         (item, thread_title(world, item)) for item in links
     ]
     if plans:
         actions.append(("teach", tr("chronicle.teach_page")))
+    if copy_trips(sim, key, archive):
+        actions.append(("fetch", tr("chronicle.fetch_page")))
     evidence = references(archive, key)
     title = tr("chronicle.references", count=len(evidence))
     if evidence:
@@ -53,6 +57,8 @@ def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> tuple
         return choose_lesson(sim, ctx, archive, plans=plans), key
     if pick == "references":
         return False, choose(ctx, title, reference_titles(world, archive, key, evidence))
+    if pick == "fetch":
+        return choose_trip(sim, ctx, archive, key), None
     thread = pick
     rows = [(k, tr("chronicle.entry", site=world.location_name(k.site_id), status=status(world, archive, k)))
             for k in thread.copies]
@@ -148,13 +154,24 @@ def _show_summary(sim: Simulator, ctx: UIContext, archive: Archive) -> None:
     out.print_dim(tr("chronicle.rule"))
 
 
+def _show_missions(sim: Simulator, ctx: UIContext) -> bool:
+    world, out = sim.world, ctx.out
+    missions = [run for run in world.active_adventures if run.objective
+                and (run.objective.excavation_id or run.objective.study_volume)]
+    for run in missions:
+        travel = "chronicle.transit"
+        if run.objective and run.objective.study_volume:
+            travel = "chronicle.carrying" if run.objective.status == "completed" else "chronicle.copy_transit"
+        out.print_dim(tr(travel, name=run.character_name, site=world.location_name(run.destination),
+                         home=world.location_name(run.origin)))
+    return bool(missions)
+
+
 def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
     _show_summary(sim, ctx, archive)
-    world, out = sim.world, ctx.out
+    world = sim.world
     choices = ["dig", "open", "read", "words"]
-    missions = [run for run in world.active_adventures if run.objective and run.objective.excavation_id]
-    for run in missions:
-        out.print_dim(tr("chronicle.transit", name=run.character_name, site=world.location_name(run.destination)))
+    missions = _show_missions(sim, ctx)
     if sim.get_pending_adventure_choices():
         choices.append("decision")
     elif missions:
@@ -169,6 +186,8 @@ def _menu(sim: Simulator, ctx: UIContext, archive: Archive) -> str | None:
         choices.append("inquiries")
     if archive.published and not sim.get_pending_adventure_choices():
         choices.append("teach")
+        if world._setting_bundle.world_definition.regional_annals and sim.adventure_steps_per_year > 0:
+            choices.append("fetch")
     return choose(ctx, tr("chronicle.menu"), [(name, tr("chronicle." + name)) for name in choices])
 
 
@@ -183,6 +202,9 @@ def show_chronicles(sim: Simulator, ctx: UIContext) -> bool:
             changed |= _watch(sim, ctx)
         elif section == "teach":
             changed |= choose_lesson(sim, ctx, archive)
+        elif section == "fetch":
+            if key := _index(sim, ctx, archive, "read"):
+                changed |= choose_trip(sim, ctx, archive, key)
         elif section == "fresh":
             _new_tablets(sim, ctx, archive)
         elif section == "inquiries":

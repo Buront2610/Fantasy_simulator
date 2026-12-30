@@ -15,6 +15,7 @@ from ..world_language.regional import language_at
 from .accounts import PUBLICATION_KINDS, WRITERS, Account, is_publication
 from .caravans import check_delivery, dispatch, journey_leg
 from .circulation import carry_copy
+from .copyists import deposit_on_return
 from .evidence import validate_research
 from .grammar import FRAMES, bound_clause, proposed_grammar, scribal_grammar
 from .model import Tablet
@@ -104,6 +105,8 @@ def contemporary_accounts(world: World, event: WorldEventRecord) -> WorldEventRe
         raise ValueError("Manuscripts must be copied on arrival")
     if "word_passage" in event.render_params:
         raise ValueError("Word passages must be recorded on arrival")
+    if event.kind == "adventure_study_returned":
+        return deposit_on_return(world, event)
     if event.kind == "journey":
         if leg := journey_leg(world, event):
             event = carry_copy(world, event, leg)

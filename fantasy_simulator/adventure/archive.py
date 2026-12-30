@@ -8,6 +8,7 @@ from typing import Any
 from .archive_recovery import recover_original
 from .estate import copy_at_destination, estate_reference
 from .results import AdventureStepResult, step_fact_result
+from .scribes import copy_on_site
 
 
 def archived_words(note: Any) -> frozenset[str]:
@@ -34,7 +35,7 @@ def archive_reference(
 
 def visit_source(world: Any, run: Any) -> dict[str, Any] | None:
     goal = run.objective
-    if goal is None or goal.purpose != "study":
+    if goal is None or goal.purpose != "study" or goal.study_volume:
         return None
     note = world.get_event_by_id(goal.evidence_event_id)
     if goal.study_estate:
@@ -50,6 +51,8 @@ def consult_archive(world: Any, run: Any) -> AdventureStepResult | None:
     goal = run.objective
     if goal is None or goal.purpose != "study":
         return None
+    if goal.study_volume:
+        return copy_on_site(world, run)
     if (goal.status != "active" or run.itinerary.presence_location_id != run.destination
             or not world.archive_source):
         raise ValueError("The student must reach this archive to consult the note")

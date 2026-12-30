@@ -42,6 +42,8 @@ def _scholar_return(run: AdventureRunLike, destination: str) -> tuple[AdventureF
         return "excavation_returned", "summary_excavation_returned", text
     if goal.purpose == "study":
         key = "summary_estate_returned" if goal.study_estate else "summary_adventure_study_returned"
+        if goal.study_volume:
+            key = "summary_manuscript_returned"
         return "adventure_study_returned", key, tr(key, name=run.character_name, destination=destination)
     return None
 
