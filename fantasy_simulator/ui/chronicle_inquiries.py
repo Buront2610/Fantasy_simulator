@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Iterator
 
 from ..app.archive_visits import available_readers
+from ..app.recitation import recitations
 from ..chronicles.archive import Archive, Key
 from ..i18n import tr
 from ..world_language.practice import SPEAKER
@@ -155,5 +156,7 @@ def choose_dialect(sim: Simulator, ctx: UIContext, archive: Archive) -> Key | No
                    site=world.location_name(key.site_id), number=numbers[key],
                    role=tr("chronicle.phase_" + sources.get(key.source_id, "later")),
                    status=status(world, archive, key))
+        if key in archive.published and (readers := recitations(sim, archive, key)):
+            label = tr("chronicle.can_recite", entry=label, count=len(readers))
         rows.append((key, label))
     return choose(ctx, tr("chronicle.locate"), rows)

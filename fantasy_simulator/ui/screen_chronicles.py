@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from ..app.manuscripts import copy_trips
+from ..app.recitation import recitations
 from ..app.teaching import teaching_options
 from ..app.watch import advance_until_watch
 from ..chronicles.accounts import is_publication
@@ -19,7 +20,7 @@ from .chronicle_copyists import choose_trip
 from .chronicle_eras import follow_into_future, read_lineage, show_scribes
 from .chronicle_inquiries import choose_dialect, choose_inquiry, has_inquiries
 from .chronicle_presenter import heading, reference_titles, show_page, status, thread_title
-from .chronicle_teaching import choose_lesson
+from .chronicle_teaching import choose_lesson, choose_recital
 from .chronicle_words import entries, show_history
 from .screen_adventures import _resolve_pending_adventure_choice
 
@@ -37,9 +38,12 @@ def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> tuple
     world = sim.world
     links = show_page(world, archive, key, ctx)
     plans = teaching_options(sim, archive, source=key)
-    actions: list[tuple[Thread | Literal["teach", "references", "fetch"], str]] = [
+    actions: list[tuple[Thread | Literal["teach", "references", "fetch", "recite"], str]] = [
         (item, thread_title(world, item)) for item in links
     ]
+    readers = recitations(sim, archive, key)
+    if readers:
+        actions.insert(0, ("recite", tr("chronicle.recite_page", dialect=readers[0].recital.dialect)))
     if plans:
         actions.append(("teach", tr("chronicle.teach_page")))
     if copy_trips(sim, key, archive):
@@ -53,6 +57,8 @@ def _follow(sim: Simulator, ctx: UIContext, archive: Archive, key: Key) -> tuple
     pick = choose(ctx, tr("chronicle.see"), actions)
     if pick is None:
         return False, None
+    if pick == "recite":
+        return choose_recital(sim, ctx, archive, readers), key
     if pick == "teach":
         # Reopen the same page with its new link to the teacher's account.
         return choose_lesson(sim, ctx, archive, plans=plans), key

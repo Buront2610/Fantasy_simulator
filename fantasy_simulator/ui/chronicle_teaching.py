@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..app.recitation import ReadingAloud, recite
 from ..app.teaching import Teaching, teach, teaching_options
 from ..chronicles.archive import Archive
+from ..chronicles.grammar import scribal_grammar
 from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
+from ..world_language.practice import SPEAKER
 from ..world_language.teaching import GENERATION
 from .chronicle_actions import choose
 from .chronicle_presenter import show_deliveries
@@ -70,4 +73,28 @@ def choose_lesson(
     event = teach(sim, plan)
     ctx.out.print_success(render_event_record(event, world=world))
     ctx.out.print_line(tr("chronicle.inscribed", surface=event.tablets[0].surface))
+    return True
+
+
+def choose_recital(sim: Simulator, ctx: UIContext, archive: Archive, readers: list[ReadingAloud]) -> bool:
+    world = sim.world
+    options = [(r, tr("chronicle.recital_label", name=r.name, site=world.location_name(r.recital.site),
+                      before=r.recital.before, after=r.recital.after)) for r in readers]
+    choice = choose(ctx, tr("chronicle.recital_choose", threshold=SPEAKER), options)
+    if not choice:
+        return False
+    plan = choice.recital
+    root = scribal_grammar(world).lexicon.roots[plan.verb]
+    meaning = (root.gloss_ja if get_locale() == "ja" else "") or root.gloss_en
+    ctx.out.print_line(tr("chronicle.inscribed", surface=archive.originals[plan.source].tablet.surface))
+    if len(plan.sources) == 2:
+        show_deliveries(world, archive, {plan.sources[0]: plan.sources[1]}, ctx)
+    ctx.out.print_wrapped(tr("chronicle.recital_day", dialect=plan.dialect, form=plan.form, meaning=meaning))
+    if not choose(ctx, tr("chronicle.recital_confirm"), [(True, tr("chronicle.recital_read", name=choice.name))]):
+        return False
+    event = recite(sim, choice)
+    ctx.out.print_success(render_event_record(event, world=world))
+    ctx.out.print_line(tr("chronicle.inscribed", surface=event.tablets[0].surface))
+    if plan.after == SPEAKER:
+        ctx.out.print_success(tr("chronicle.recital_speaker", name=choice.name, dialect=plan.dialect))
     return True

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from ..world_event.models import EventResult, WorldEventRecord
 
 SPEAKER, FLUENT = 35, 75
-_GAIN = 5
+PRACTICE_GAIN = 5
 _CLOSE = {"family", "parent", "child", "spouse", "friend", "mentor", "disciple"}
 _MILESTONES = {SPEAKER: "events.aging_conversation.summary", FLUENT: "events.aging_fluency.summary"}
 
@@ -30,7 +30,7 @@ class Conversation:
 
     @property
     def after(self) -> int:
-        return min(90, self.before + _GAIN)
+        return min(90, self.before + PRACTICE_GAIN)
 
     def annotate(self, learner: Character, result: EventResult) -> None:
         """Only the two thresholds that change reading ability go into the permanent ledger."""
@@ -126,7 +126,7 @@ def _milestone(record: WorldEventRecord, prior: dict[str, WorldEventRecord]) -> 
             or record.secondary_actor_ids != [partner] or partner == record.primary_actor_id):
         raise ValueError("Invalid conversation partners or language")
     before, after = data.get("before"), data.get("after")
-    if type(before) is int and type(after) is int and after == before + _GAIN:
+    if type(before) is int and type(after) is int and after == before + PRACTICE_GAIN:
         for threshold, summary in _MILESTONES.items():
             if before < threshold <= after and record.summary_key == summary:
                 return record.primary_actor_id, data["language"], threshold

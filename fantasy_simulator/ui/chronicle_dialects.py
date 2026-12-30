@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..chronicles.recital import voices
 from ..i18n import tr
 from ..world_event.rendering import render_event_record
 from ..world_language.practice import FLUENT, SPEAKER
@@ -15,7 +16,7 @@ if TYPE_CHECKING:
     from .ui_context import UIContext
 
 
-def show_dialect(world: World, key: str, ctx: UIContext) -> None:
+def show_dialect(world: World, key: str, ctx: UIContext, *, publication: str = "") -> None:
     history = world.language_evolution_history
     split = next((c for c in history if c.cause_key == DIALECT and c.language_key == key), None)
     if not split:
@@ -47,10 +48,10 @@ def show_dialect(world: World, key: str, ctx: UIContext) -> None:
             out.print_dim(tr("chronicle.dialect_order", before=before, after=shift.payload["value"]))
         else:
             out.print_dim(tr("chronicle." + shift.payload["value"]))
-    _show_speakers(world, key, event.location_id, ctx)
+    _show_speakers(world, key, event.location_id, ctx, publication)
 
 
-def _show_speakers(world: World, key: str, origin: str, ctx: UIContext) -> None:
+def _show_speakers(world: World, key: str, origin: str, ctx: UIContext, publication: str) -> None:
     out = ctx.out
     speakers = [a for a in world.characters if a.alive and a.known_languages.get(key, 0) >= SPEAKER]
     local = sum(world.character_presence_location_id(a) == origin for a in speakers)
@@ -58,9 +59,17 @@ def _show_speakers(world: World, key: str, origin: str, ctx: UIContext) -> None:
     fluent = sum(a.known_languages[key] >= FLUENT for a in speakers)
     learners = sum(a.alive and 0 < a.known_languages.get(key, 0) < SPEAKER for a in world.characters)
     out.print_dim(tr("chronicle.dialect_learners", fluent=fluent, learners=learners))
-    milestones = [r for r in world.event_records if r.render_params.get("practice", {}).get("language") == key]
-    for mark in milestones[-2:]:
-        if mark.location_id:
+    milestones = voices(world, publication, key) if publication else []
+    if milestones:
+        out.print_heading(tr("chronicle.dialect_chain", count=len(milestones)))
+    else:
+        milestones = [r for r in world.event_records
+                      if r.render_params.get("practice", r.render_params.get("recital", {})).get("language") == key]
+        milestones = milestones[-2:]
+    for mark in milestones:
+        account = render_event_record(mark, world=world)
+        if mark.kind == "tablet_recited":
+            out.print_wrapped(tr("chronicle.recital_date", year=mark.year, account=account))
+        elif mark.location_id:
             out.print_wrapped(tr("chronicle.dialect_witness", year=mark.year,
-                                 site=world.location_name(mark.location_id),
-                                 account=render_event_record(mark, world=world)))
+                                 site=world.location_name(mark.location_id), account=account))

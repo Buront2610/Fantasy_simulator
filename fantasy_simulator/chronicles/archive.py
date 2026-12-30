@@ -59,6 +59,7 @@ class Archive:
         self.quotations: dict[tuple[str, str, int], Key] = {}
         self.studies: dict[str, WorldEventRecord] = {}
         self.deceased: set[str] = set()
+        self.recited: dict[tuple[str, str], set[str]] = {}
         self.shelves: dict[str, dict[str, WorldEventRecord]] = {}
         self.copies: dict[str, WorldEventRecord] = {}
         self.deliveries: dict[str, str] = {}
@@ -79,6 +80,9 @@ class Archive:
     def add(self, event: WorldEventRecord) -> None:
         if who := death_subject(event):
             self.deceased.add(who)
+        if event.kind == "tablet_recited" and event.primary_actor_id:
+            recital = event.render_params["recital"]
+            self.recited.setdefault((event.primary_actor_id, recital["language"]), set()).add(recital["verb"])
         if self.usage:
             self.usage.observe(event)
         for tablet in event.tablets:

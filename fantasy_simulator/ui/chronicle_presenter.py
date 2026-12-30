@@ -173,7 +173,7 @@ def thread_title(world: World, thread: Thread) -> str:
                   reader=thread.research.render_params["name"], read=thread.research.year)
     if thread.reason == "source":
         return tr("chronicle.origin", year=event.year, site=world.location_name(thread.copies[0].site_id))
-    if thread.reason in {"lesson", "later_use", "earlier_lesson"}:
+    if thread.reason in {"lesson", "later_use", "earlier_lesson", "recital"}:
         title = tr("chronicle." + thread.reason, year=event.year, site=world.location_name(thread.copies[0].site_id))
         if thread.forms:
             return tr("chronicle.lesson_forms", title=title, taught=thread.forms[0], used=thread.forms[1])
@@ -187,6 +187,8 @@ def thread_title(world: World, thread: Thread) -> str:
         return tr("chronicle.other_consignment", year=event.year,
                   origin=world.location_name(event.render_params["from_location_id"]),
                   target=world.location_name(event.render_params["to_location_id"]))
+    if event.kind == "tablet_recited":
+        return tr("chronicle.other_recital", year=event.year, site=world.location_name(thread.copies[0].site_id))
     if event.kind in {"migrant_speech", "word_taught"}:
         label = "chronicle.other_arrival" if event.kind == "migrant_speech" else "chronicle.other_lesson"
         return tr(label, year=event.year, site=world.location_name(thread.copies[0].site_id))
@@ -253,10 +255,10 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
     if item.event.kind == "migrant_speech":
         _show_arrival(world, item, grammar, ctx)
     dialect = item.event.render_params.get("arrival_speech", {}).get("dialect", {})
-    show_dialect(world, dialect.get("key", item.tablet.language_key), ctx)
+    show_dialect(world, dialect.get("key", item.tablet.language_key), ctx, publication=archive.published[key].record_id)
     if "road_search" in item.event.render_params:
         show_message(world, grammar, item, ctx)
-    if item.event.kind == "word_taught" and len(item.event.cause_event_ids) == 2:
+    if item.event.kind in {"word_taught", "tablet_recited"} and len(item.event.cause_event_ids) == 2:
         volume, delivery = item.event.cause_event_ids
         show_deliveries(world, archive, {volume: delivery}, ctx)
     _show_evidence(world, archive, key, ctx)

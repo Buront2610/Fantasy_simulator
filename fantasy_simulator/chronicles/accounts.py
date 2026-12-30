@@ -117,6 +117,11 @@ def _lesson(world: World, event: WorldEventRecord, site: str) -> Iterator[Accoun
     yield Account(site, lesson.voice, lesson.bindings(_value(event, "name")))
 
 
+def _recital(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
+    word = event.render_params["recital"]["form"]
+    yield Account(site, "recital", dict(person=_value(event, "name"), form=f"‹{word}›"))
+
+
 def _arrival(world: World, event: WorldEventRecord, site: str) -> Iterator[Account]:
     if event.primary_actor_id and not event.secondary_actor_ids and "arrival_speech" in event.render_params:
         yield Account(site, "arrival", dict(person=_value(event, "name"), place=inscribed_name(world, site)))
@@ -208,6 +213,7 @@ WRITERS = {
     "migrant_speech": _arrival,
     "journey": _journey,
     "word_taught": _lesson,
+    "tablet_recited": _recital,
     "adventure_medicine_given": _pair,
     "adventure_medicine_missed": _pair,
     "location_renamed": _rename,

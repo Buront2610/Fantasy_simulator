@@ -10,6 +10,7 @@ from ..world_event.injury import DEATH_KINDS, death_subject
 from .archive import FIELD_KINDS, Archive, Key, citation
 from .copyists import CopyTrips
 from .decipher import analyse
+from .recital import RECITAL, SUMMARY, check_recital
 from .word_routes import Usage
 from .fieldwork import dig_params, knowledge_discovery, sources, study_note, summary_key
 
@@ -195,6 +196,13 @@ def _verify_lesson_access(archive: Archive, event: WorldEventRecord) -> None:
         raise ValueError("Translation was not available to this teacher")
 
 
+def _instruction(world: World, archive: Archive, event: WorldEventRecord, *, characters: bool) -> None:
+    if event.kind == RECITAL or "recital" in event.render_params or event.summary_key == SUMMARY:
+        check_recital(world, archive, event, characters=characters)
+    if event.kind == TEACHING:
+        _verify_lesson_access(archive, event)
+
+
 def validate_research(
     world: World, grammar: LanguageGrammar | None, *, characters: bool, usage: Usage | None = None,
 ) -> None:
@@ -206,8 +214,7 @@ def validate_research(
     starts: dict[str, WorldEventRecord] = {}
     found: set[str] = set()
     for event in world.event_records:
-        if event.kind == TEACHING:
-            _verify_lesson_access(archive, event)
+        _instruction(world, archive, event, characters=characters)
         if trips.observe(world, archive, event, characters=characters):
             seen[event.record_id] = event
         if "excavation_id" in event.render_params or event.summary_key == "events.excavation_departure.summary":
