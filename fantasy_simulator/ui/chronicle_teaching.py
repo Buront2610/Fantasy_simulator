@@ -10,6 +10,7 @@ from ..i18n import get_locale, tr
 from ..world_event.rendering import render_event_record
 from ..world_language.teaching import GENERATION
 from .chronicle_actions import choose
+from .chronicle_presenter import show_deliveries
 from .chronicle_words import language
 
 if TYPE_CHECKING:
@@ -54,6 +55,8 @@ def choose_lesson(
         return False
     item = archive.originals[plan.source]
     ctx.out.print_line(tr("chronicle.inscribed", surface=item.tablet.surface))
+    if plan.delivery:
+        show_deliveries(world, archive, {plan.lesson.publication: plan.delivery}, ctx)
     ctx.out.print_wrapped(_label(world, archive, plan))
     ctx.out.print_warning(tr("chronicle.lesson_scope", language=language(world, plan.lesson.recipient)))
     if not choose(ctx, tr("chronicle.lesson_day", years=GENERATION), [(True, tr("chronicle.lesson_confirm"))]):

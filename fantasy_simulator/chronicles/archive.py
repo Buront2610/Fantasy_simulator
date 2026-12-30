@@ -138,6 +138,19 @@ class Archive:
             return {}
         return self.usage.speech(grammar, self.desk_site, cursor)
 
+    def lesson_sources(self, volume: str, site: str, teacher: str) -> tuple[str, ...]:
+        """A public lesson can cite the teacher's work, a commission, or a local edition."""
+        note = self.studies.get(volume)
+        if not note or self.published.get(citation(note)) is not note:
+            return ()
+        if (not self.usage or not self.usage.definition.regional_annals
+                or note.primary_actor_id == teacher or note.kind == "tablet_studied"):
+            return (volume,)
+        local = self.shelves.get(site, {}).get(volume)
+        if not local:
+            return ()
+        return (volume,) if local is note else (volume, local.record_id)
+
     def cited_deliveries(self, citations: list[str]) -> dict[str, str] | None:
         return {note: self.deliveries[note] for note in citations if note in self.deliveries} or None
 

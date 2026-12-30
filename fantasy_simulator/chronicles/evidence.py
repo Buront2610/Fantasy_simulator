@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
+from ..language.loan_history import TEACHING
 from .archive import FIELD_KINDS, Archive, Key, citation
 from .circulation import verify_copy
 from .decipher import analyse
@@ -165,6 +166,18 @@ def _missions(
             archive.reserved.add(key)
 
 
+def _verify_lesson_access(archive: Archive, event: WorldEventRecord) -> None:
+    data = event.render_params.get("lesson")
+    volume = data.get("publication") if isinstance(data, dict) else None
+    if not isinstance(volume, str):
+        raise ValueError("Missing lesson publication")
+    sources = archive.lesson_sources(volume, event.location_id or "", event.primary_actor_id or "")
+    if not sources or tuple(event.cause_event_ids) != sources or any(
+        _dated(archive.copies[delivery]) > _dated(event) for delivery in sources[1:]
+    ):
+        raise ValueError("Translation was not available to this teacher")
+
+
 def validate_research(
     world: World, grammar: LanguageGrammar | None, *, characters: bool, usage: Usage | None = None,
 ) -> None:
@@ -175,9 +188,9 @@ def validate_research(
     starts: dict[str, WorldEventRecord] = {}
     found: set[str] = set()
     for event in world.event_records:
+        if event.kind == TEACHING:
+            _verify_lesson_access(archive, event)
         if "manuscript" in event.render_params:
-            if not regional:
-                raise ValueError("No manuscript network in this world")
             verify_copy(world, archive, event, characters=characters)
             seen[event.record_id] = event
         if "excavation_id" in event.render_params or event.summary_key == "events.excavation_departure.summary":

@@ -36,6 +36,8 @@ def carry_copy(world: World, event: WorldEventRecord, leg: tuple[str, str, str])
 
 
 def verify_copy(world: World, archive: Archive, event: WorldEventRecord, *, characters: bool) -> None:
+    if not archive.usage or not archive.usage.definition.regional_annals:
+        raise ValueError("No manuscript network in this world")
     copy = event.render_params["manuscript"]
     if not isinstance(copy, dict):
         raise ValueError("Invalid manuscript journey")

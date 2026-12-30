@@ -92,7 +92,7 @@ def _source(
 ) -> Original:
     publication = events.get(data["publication"])
     if (not publication or publication.absolute_day > event.absolute_day
-            or event.cause_event_ids != [publication.record_id]):
+            or event.cause_event_ids[:1] != [publication.record_id]):
         raise ValueError("Missing teaching publication")
     note = publication.render_params.get("chronicle")
     if (not isinstance(note, dict) or note.get("action") != "study" or note.get("published") is not True

@@ -105,7 +105,7 @@ def _show_clues(
         ctx.out.print_dim(tr("chronicle.clue." + kind, language=known, pairs="  ·  ".join(pairs)))
 
 
-def _deliveries(world: World, archive: Archive, volumes: dict[str, str], ctx: UIContext) -> None:
+def show_deliveries(world: World, archive: Archive, volumes: dict[str, str], ctx: UIContext) -> None:
     for publication, delivery in volumes.items():
         source = archive.studies[publication]
         ctx.out.print_dim(tr("chronicle.copy_of", year=source.year, name=source.render_params["name"]))
@@ -117,7 +117,7 @@ def _deliveries(world: World, archive: Archive, volumes: dict[str, str], ctx: UI
 
 
 def show_citations(world: World, archive: Archive, reading: Reading, ctx: UIContext) -> None:
-    _deliveries(world, archive, reading.deliveries or {}, ctx)
+    show_deliveries(world, archive, reading.deliveries or {}, ctx)
     if reading.clues:
         _show_clues(world, reading.forms, {k: c.to_dict() for k, c in reading.clues.items()}, ctx)
     if reading.comparisons:
@@ -212,7 +212,7 @@ def _show_evidence(world: World, archive: Archive, key: Key, ctx: UIContext) -> 
             comparisons.setdefault(root, proof)
     _show_clues(world, forms, clues, ctx)
     show_comparisons(world, forms, comparisons, ctx)
-    _deliveries(world, archive, deliveries, ctx)
+    show_deliveries(world, archive, deliveries, ctx)
     volume = archive.published[key].record_id
     sites = [world.location_name(site) for site, books in archive.shelves.items() if volume in books]
     if len(sites) > 1:
@@ -237,6 +237,9 @@ def show_page(world: World, archive: Archive, key: Key, ctx: UIContext) -> list[
     show_dialect(world, dialect.get("key", item.tablet.language_key), ctx)
     if "road_search" in item.event.render_params:
         show_message(world, grammar, item, ctx)
+    if item.event.kind == "word_taught" and len(item.event.cause_event_ids) == 2:
+        volume, delivery = item.event.cause_event_ids
+        show_deliveries(world, archive, {volume: delivery}, ctx)
     _show_evidence(world, archive, key, ctx)
     show_local_usage(world, grammar, item, ctx)
     if item.event.location_id:

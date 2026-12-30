@@ -3,6 +3,7 @@
 import pytest
 
 from fantasy_simulator.app.archaeology import excavate, excavation_options, preview, study
+from fantasy_simulator.app.teaching import teach, teaching_options
 from fantasy_simulator.chronicles.archive import Archive, Key, citation
 from fantasy_simulator.simulation import Simulator
 from fantasy_simulator.world_event.models import WorldEventRecord
@@ -38,6 +39,23 @@ def two_desks():
     plan, = excavation_options(sim, reader.char_id)
     excavate(sim, plan)
     return sim, publication, plan.key, author, reader
+
+
+def test_a_teacher_needs_the_same_local_copy_as_a_reader_and_must_cite_its_delivery():
+    sim, publication, key, author, teacher = two_desks()
+    teacher.known_languages["aethic_common"] = 90
+    assert not any(plan.teacher_id == teacher.char_id for plan in teaching_options(sim))
+    copy = journey(sim, author, teacher.location_id)
+    plan = next(p for p in teaching_options(sim) if p.teacher_id == teacher.char_id and p.lesson.root == "salt")
+    assert plan.delivery == copy.record_id and plan.lesson.original == "liala"
+    lesson = teach(sim, plan)
+    assert lesson.cause_event_ids == [publication.record_id, copy.record_id]
+    assert Simulator.from_dict(sim.to_dict()).to_dict() == sim.to_dict()
+    state = sim.to_dict()
+    row = next(e for e in state["world"]["event_records"] if e["record_id"] == lesson.record_id)
+    row["cause_event_ids"] = [publication.record_id]
+    with pytest.raises(ValueError, match="available to this teacher"):
+        Simulator.from_dict(state)
 
 
 @pytest.mark.parametrize("locale", ["ja", "en"])

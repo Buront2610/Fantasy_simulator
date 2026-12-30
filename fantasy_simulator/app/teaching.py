@@ -32,6 +32,7 @@ class Teaching:
     teacher_id: str
     site: str
     lesson: Lesson
+    delivery: str | None = None
 
 
 def _teachers(sim: Simulator) -> Iterator[tuple[Character, str, str, int]]:
@@ -85,6 +86,9 @@ def teaching_options(
         return []
     for actor, site, language, skill in _teachers(sim):
         for key, publication, root, quoted in sources:
+            evidence = archive.lesson_sources(publication, site, actor.char_id)
+            if not evidence:
+                continue
             pair = propose(grammar, archive.originals[key], root, language, world.year, cursor, publication, skill,
                            quoted=quoted)
             if not pair:
@@ -92,7 +96,8 @@ def teaching_options(
             lesson, _ = pair
             if not _can_inscribe(grammar, lesson, actor.name, world.year):
                 continue
-            options.append(Teaching(sim.elapsed_days, world.year, cursor, key, actor.char_id, site, lesson))
+            delivery = evidence[1] if len(evidence) > 1 else None
+            options.append(Teaching(sim.elapsed_days, world.year, cursor, key, actor.char_id, site, lesson, delivery))
     return options
 
 
@@ -113,7 +118,7 @@ def teach(sim: Simulator, plan: Teaching) -> WorldEventRecord:
         event = sim._record_world_event(
             tr(lesson.summary, **params), kind=TEACHING, summary_key=lesson.summary,
             render_params=params, location_id=plan.site, primary_actor_id=teacher.char_id,
-            cause_event_ids=[lesson.publication],
+            cause_event_ids=list(archive.lesson_sources(lesson.publication, plan.site, plan.teacher_id)),
         )
         if not event.tablets:
             raise ValueError("The lesson could not be recorded")
